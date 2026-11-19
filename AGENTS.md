@@ -31,6 +31,17 @@ These instructions apply to the entire directory tree rooted at this file. More 
 - Chat and other conversational responses have no fixed language. Respond in the language and regional variety used by the user unless the user requests another language. Preserve established technical terms when translating them would be inaccurate, ambiguous, or unnatural.
 - Preserve non-English text in repository content only when it is a load-bearing external value, such as an exact protocol field, quoted source passage, legal name, or compatibility fixture. Explain the exception in United States English within the relevant repository content.
 
+## Third-Party Library Source
+
+- Do not modify the source code of any third-party library, including installed, vendored, or copied source.
+  An exception requires an explicit user request for the change and a separate explicit user authorization
+  during execution, before editing the library source.
+- When investigating a problem involving a third-party library, reproduce the case directly with the unmodified
+  library version used by the project. Use the same input and relevant settings as the failing case.
+- If the library causes the problem, document it as a limitation with the library version, reproduction steps,
+  and observed result. Do not implement a workaround.
+- If project code causes the problem, fix it at its source in the project.
+
 ## Supported Validation Platforms
 
 - Windows and Linux are the project's required build, integration, and acceptance platforms.
