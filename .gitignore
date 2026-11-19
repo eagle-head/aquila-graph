@@ -1,8 +1,8 @@
 # Project documents
 pdf/
 books/
-/private-docs/
-/diagrams/
+private-docs/
+diagrams/
 
 # Local CodeGraph configuration and index
 codegraph.json
