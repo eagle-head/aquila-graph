@@ -96,10 +96,10 @@ class CanonicalAstEmissionTest {
     }
     assertEquals("java-source/24", result.identity().sourceModelVersion());
     assertEquals("java-source-expanded/7", result.identity().astProfileVersion());
-    assertEquals("javac-public/15", revision);
-    assertEquals("ast-content:fc7f3f12440fc47683f0eb13f0002640d9511d69b76c73c65b45c84ee85a70d8", outcome.sourceSubjectDigest());
+    assertEquals("javac-public/17", revision);
+    assertEquals("ast-content:be763c188d4aaed37e5e31225c928b7dd56528ff62ec8de537686879fd940de5", outcome.sourceSubjectDigest());
     assertNotEquals(outcome.sourceSubjectDigest(), reorderedOutcome.sourceSubjectDigest());
-    assertEquals("c0b8ed4b49e6034d6bff533f6bede8fe9e2c333354331171389bf5542e0e2b8b",
+    assertEquals("1ef607b2bc618ea3ba71890fe7f8ae6825fc869a91756ebbd30839273f45bb97",
         HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(retained)));
     assertArrayEquals(retained, AstCodec.encode(decoded));
   }

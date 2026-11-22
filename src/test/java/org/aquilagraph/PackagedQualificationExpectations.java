@@ -62,7 +62,7 @@ final class PackagedQualificationExpectations {
         Publication software signature: "%2$s"
         Publication source model: "java-source/24"
         Publication AST profile: "java-source-bounded/1"
-        Publication production revision: "javac-public/15"
+        Publication production revision: "javac-public/17"
         Publication content digest: "%4$s"
         Commit knowledge: NOT_STARTED
         """.formatted(run.identity().key(), identity.softwareSignature(), identity.astResultKey(), identity.canonicalContentDigest()));

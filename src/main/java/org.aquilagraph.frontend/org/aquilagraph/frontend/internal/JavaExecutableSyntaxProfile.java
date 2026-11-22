@@ -58,6 +58,7 @@ import java.util.Objects;
 import java.util.Optional;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
+import org.aquilagraph.frontend.internal.ParsedInvocationSelector.Form;
 import org.aquilagraph.source.api.InvocationForm;
 import org.aquilagraph.source.api.InvocationSemantics;
 import org.aquilagraph.source.api.InvocationSelection;
@@ -77,10 +78,12 @@ final class JavaExecutableSyntaxProfile extends SimpleTreeVisitor<SyntaxNodeMapp
   private static final String SUPER_NAME = "super";
   private static final String CONSTRUCTOR_NAME = "<init>";
   private final SemanticResolver semantics;
+  private final ParsedTreeInventory inventory;
   private final JavaExecutableProjectionContext context;
 
-  JavaExecutableSyntaxProfile(SemanticResolver semantics, JavaExecutableProjectionContext context) {
+  JavaExecutableSyntaxProfile(SemanticResolver semantics, ParsedTreeInventory inventory, JavaExecutableProjectionContext context) {
     this.semantics = Objects.requireNonNull(semantics, "semantics");
+    this.inventory = Objects.requireNonNull(inventory, "inventory");
     this.context = Objects.requireNonNull(context, "context");
   }
 
@@ -396,71 +399,79 @@ final class JavaExecutableSyntaxProfile extends SimpleTreeVisitor<SyntaxNodeMapp
 
   @Override
   public SyntaxNodeMapping visitMethodInvocation(MethodInvocationTree invocation, MappingContext context) {
+    if (!JavaProjectionIdentity.sameInstance(invocation, context.treePath().getLeaf())) {
+      throw new IllegalArgumentException("Method invocation requires its exact compiler tree path");
+    }
     var selector = invocation.getMethodSelect();
-    var writtenName = selectorName(selector);
+    var parsed = inventory.invocationSelector(context.treePath());
     var children = new ChildMappings(context);
+    if (parsed.isPresent()) {
+      var original = parsed.orElseThrow();
+      if (!original.representsSelector(selector)) {
+        children.addAll(SyntaxRole.ARGUMENT, original.corroboratedArguments(invocation));
+        return unsupported(invocation, children);
+      }
+    }
+    var label = ParsedInvocationSelector.selectorLabel(selector).orElseThrow(
+        () -> new IllegalArgumentException("Method invocation requires an identifier or member selector: " + selector.getKind()));
+    if (parsed.isEmpty() && !inventory.corroboratesCompilerPath(context.treePath())) {
+      throw new IllegalArgumentException("Method invocation requires its actual compiler occurrence");
+    }
+    var grammar = parsed.map(ParsedInvocationSelector::form).orElseGet(() -> ParsedInvocationSelector.classify(selector, label));
+    var expectedReference = grammar == Form.NAMED ? ReferenceKind.METHOD : ReferenceKind.CONSTRUCTOR;
     var element = semantics.element(context.treePath());
     var executable = element instanceof ExecutableElement candidate ? candidate : null;
-    var expectedReference = executable != null && executable.getKind() == ElementKind.CONSTRUCTOR
-        ? ReferenceKind.CONSTRUCTOR
-        : ReferenceKind.METHOD;
-    var description = invocationDescription(selector, writtenName, context, executable, children);
+    var form = invocationForm(invocation, grammar, context, executable, children);
+    var name = expectedReference == ReferenceKind.CONSTRUCTOR
+        ? CONSTRUCTOR_NAME
+        : parsed.flatMap(ParsedInvocationSelector::name).orElse(label);
+    var description = invocationValue(name, form, context, executable);
     children.addAll(SyntaxRole.ARGUMENT, invocation.getArguments());
     var intrinsic = description.semantics().filter(value -> value.selection() == InvocationSelection.ARRAY_CLONE).isPresent();
     return accepted(SyntaxKind.INVOCATION, description, children,
         intrinsic ? Optional.empty() : semantics.reference(context.treePath(), expectedReference));
   }
 
-  private SyntaxValue.Invocation invocationDescription(Tree selector, String writtenName, MappingContext context,
+  private InvocationForm invocationForm(MethodInvocationTree invocation, Form grammar, MappingContext context,
       @Nullable ExecutableElement executable, ChildMappings children) {
-    var name = executable == null ? writtenName : executable.getSimpleName().toString();
-    if (selector instanceof IdentifierTree identifier) {
-      if (identifier.getName().contentEquals(THIS_NAME)) {
-        return invocationValue(CONSTRUCTOR_NAME, InvocationForm.THIS_CONSTRUCTOR, context, executable);
-      }
-      if (identifier.getName().contentEquals(SUPER_NAME)) {
-        return invocationValue(CONSTRUCTOR_NAME, InvocationForm.SUPER_CONSTRUCTOR, context, executable);
-      }
-      if (executable != null && semantics.isStatic(executable)) {
-        return invocationValue(name, InvocationForm.STATIC_UNQUALIFIED, context, executable);
-      }
-      return invocationValue(name, InvocationForm.INSTANCE_IMPLICIT, context, executable);
+    if (grammar == Form.THIS_CONSTRUCTOR) {
+      return InvocationForm.THIS_CONSTRUCTOR;
     }
-
-    var selection = (MemberSelectTree) selector;
-    var qualifier = selection.getExpression();
+    if (grammar == Form.SUPER_CONSTRUCTOR) {
+      return InvocationForm.SUPER_CONSTRUCTOR;
+    }
+    var selector = invocation.getMethodSelect();
+    if (selector instanceof IdentifierTree) {
+      return executable != null && semantics.isStatic(executable) ? InvocationForm.STATIC_UNQUALIFIED : InvocationForm.INSTANCE_IMPLICIT;
+    }
+    var qualifier = ((MemberSelectTree) selector).getExpression();
     var qualifierPath = new TreePath(new TreePath(context.treePath(), selector), qualifier);
-    if (selection.getIdentifier().contentEquals(SUPER_NAME) && executable != null && executable.getKind() == ElementKind.CONSTRUCTOR) {
+    var form = grammar == Form.QUALIFIED_SUPER_CONSTRUCTOR
+        ? InvocationForm.QUALIFIED_SUPER_CONSTRUCTOR
+        : namedMemberForm(qualifierPath, executable);
+    if (form.hasReceiverExpression()) {
       children.add(SyntaxRole.RECEIVER, qualifier, qualifierPath);
-      return invocationValue(CONSTRUCTOR_NAME, InvocationForm.QUALIFIED_SUPER_CONSTRUCTOR, context, executable);
-    }
-    if (isSuper(qualifier)) {
+    } else if (form != InvocationForm.STATIC_TYPE) {
       children.add(SyntaxRole.QUALIFIER, qualifier, qualifierPath);
-      return invocationValue(name, InvocationForm.SUPER, context, executable);
+    }
+    return form;
+  }
+
+  private InvocationForm namedMemberForm(TreePath qualifierPath, @Nullable ExecutableElement executable) {
+    var qualifier = qualifierPath.getLeaf();
+    if (isSuper(qualifier)) {
+      return InvocationForm.SUPER;
     }
     if (isQualifiedSuper(qualifier)) {
-      children.add(SyntaxRole.QUALIFIER, qualifier, qualifierPath);
-      return executable != null && executable.getKind() == ElementKind.CONSTRUCTOR
-          ? invocationValue(CONSTRUCTOR_NAME, InvocationForm.QUALIFIED_SUPER_CONSTRUCTOR, context, executable)
-          : invocationValue(name, InvocationForm.QUALIFIED_SUPER, context, executable);
+      return InvocationForm.QUALIFIED_SUPER;
     }
     if (executable != null && semantics.isStatic(executable)) {
-      if (semantics.isTypeOrPackage(qualifierPath)) {
-        return invocationValue(name, InvocationForm.STATIC_TYPE, context, executable);
-      }
-      children.add(SyntaxRole.RECEIVER, qualifier, qualifierPath);
-      return invocationValue(name, InvocationForm.STATIC_EXPRESSION, context, executable);
+      return semantics.isTypeOrPackage(qualifierPath) ? InvocationForm.STATIC_TYPE : InvocationForm.STATIC_EXPRESSION;
     }
     if (isThis(qualifier)) {
-      children.add(SyntaxRole.QUALIFIER, qualifier, qualifierPath);
-      return invocationValue(name, InvocationForm.INSTANCE_THIS, context, executable);
+      return InvocationForm.INSTANCE_THIS;
     }
-    if (isQualifiedThis(qualifier)) {
-      children.add(SyntaxRole.QUALIFIER, qualifier, qualifierPath);
-      return invocationValue(name, InvocationForm.INSTANCE_QUALIFIED_THIS, context, executable);
-    }
-    children.add(SyntaxRole.RECEIVER, qualifier, qualifierPath);
-    return invocationValue(name, InvocationForm.INSTANCE_EXPRESSION, context, executable);
+    return isQualifiedThis(qualifier) ? InvocationForm.INSTANCE_QUALIFIED_THIS : InvocationForm.INSTANCE_EXPRESSION;
   }
 
   private SyntaxValue.Invocation invocationValue(String name, InvocationForm form, MappingContext context,
@@ -741,14 +752,6 @@ final class JavaExecutableSyntaxProfile extends SimpleTreeVisitor<SyntaxNodeMapp
       case CONDITIONAL_AND -> SyntaxOperator.CONDITIONAL_AND;
       case CONDITIONAL_OR -> SyntaxOperator.CONDITIONAL_OR;
       default -> throw new IllegalArgumentException("Not a supported operator: " + kind);
-    };
-  }
-
-  private static String selectorName(Tree selector) {
-    return switch (selector) {
-      case IdentifierTree identifier -> identifier.getName().toString();
-      case MemberSelectTree selection -> selection.getIdentifier().toString();
-      default -> throw new IllegalArgumentException("Method invocation requires an identifier or member selector: " + selector.getKind());
     };
   }
 

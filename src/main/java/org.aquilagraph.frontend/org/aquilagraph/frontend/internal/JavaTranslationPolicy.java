@@ -27,7 +27,7 @@ final class JavaTranslationPolicy {
   }
 
   String semanticRevision() {
-    return "javac-public/15";
+    return "javac-public/17";
   }
 
   boolean supportsMemberInitialization() {

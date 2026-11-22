@@ -104,7 +104,9 @@ public final class CfgAdmission {
       List<CfgBlocker> blockers) {
     if (node.syntaxKind() == SyntaxKind.UNSUPPORTED) {
       blockers.add(blocker(ast, methodKey, Optional.of(node), MethodCfgState.SOURCE_UNAVAILABLE, "source-form",
-          "Required source facts for this form are unavailable"));
+          node.sourceKind() == JavaSourceKind.METHOD_INVOCATION
+              ? "The method invocation has no represented executable form for control-flow lowering"
+              : "Required source facts for this form are unavailable"));
       return;
     }
     if (!supports(node, syntax.source())

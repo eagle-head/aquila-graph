@@ -117,7 +117,7 @@ class EnclosingConstructorCompositionTest {
           assertTrue(outcome.diagnostics().isEmpty(), outcome.diagnostics().toString());
           var original = outcome.result().orElseThrow();
           assertEquals("java-source/24", original.identity().sourceModelVersion());
-          assertEquals("javac-public/15", original.identity().semanticProductionRevision());
+          assertEquals("javac-public/17", original.identity().semanticProductionRevision());
           var encoded = AstCodec.encode(original);
           var decoded = AstCodec.decode(encoded, original.identity());
           for (var ast : List.of(original, decoded)) {

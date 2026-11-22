@@ -4,6 +4,7 @@ import com.sun.source.tree.BindingPatternTree;
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.LambdaExpressionTree;
+import com.sun.source.tree.MethodInvocationTree;
 import com.sun.source.tree.Tree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.util.TreePath;
@@ -48,7 +49,7 @@ final class JavaExecutableSyntaxProjector {
     this.diagnosticProducer = Objects.requireNonNull(diagnosticProducer, "diagnosticProducer");
     this.syntaxContext = Objects.requireNonNull(syntaxContext, "syntaxContext");
     this.context = Objects.requireNonNull(context, "context");
-    syntaxProfile = new JavaExecutableSyntaxProfile(semantics, context);
+    syntaxProfile = new JavaExecutableSyntaxProfile(semantics, treeInventory, context);
     bindings = new JavaLocalBindingProjector(semantics, sourceEvidence, treeInventory);
     patterns = new JavaPatternBindingProjector(semantics, sourceEvidence);
   }
@@ -231,7 +232,7 @@ final class JavaExecutableSyntaxProjector {
         : Optional.<AnalysisDiagnostic>empty();
     nodeProjections
         .add(new NodeProjection(node, path, compilerPath, mapping.children(), treeInventory.sourceAssociation(node, path), erroneousType));
-    var diagnostics = diagnostics(ownerKey, node, children, erroneousType);
+    var diagnostics = diagnostics(ownerKey, node, path, children, erroneousType);
     if (!generated) {
       switch (sourceEvidence.position(unit, sourceFile, tree)) {
         case JavaSourceEvidence.Position.Missing _ ->
@@ -278,12 +279,12 @@ final class JavaExecutableSyntaxProjector {
     return List.copyOf(translations);
   }
 
-  private DiagnosticEmissionCollector diagnostics(String ownerKey, SyntaxNode node, List<SyntaxTreeTranslation> children,
+  private DiagnosticEmissionCollector diagnostics(String ownerKey, SyntaxNode node, TreePath path, List<SyntaxTreeTranslation> children,
       Optional<AnalysisDiagnostic> erroneousType) {
     DiagnosticEmissionCollector diagnostics = new DiagnosticEmissionCollector(diagnosticProducer, ownerKey + ':' + node.structuralPath(),
         DiagnosticSubject.None.INSTANCE);
     if (node.syntaxKind() == SyntaxKind.UNSUPPORTED) {
-      diagnostics.emit(diagnosticProducer, unsupportedDiagnostic(ownerKey, node));
+      diagnostics.emit(diagnosticProducer, unsupportedDiagnostic(ownerKey, node, path));
     } else {
       if (node.type() == SyntaxType.Erroneous.INSTANCE) {
         diagnostics.emit(diagnosticProducer, erroneousType.orElseThrow());
@@ -312,9 +313,15 @@ final class JavaExecutableSyntaxProjector {
     return diagnostics;
   }
 
-  private AnalysisDiagnostic unsupportedDiagnostic(String ownerKey, SyntaxNode node) {
+  private AnalysisDiagnostic unsupportedDiagnostic(String ownerKey, SyntaxNode node, TreePath path) {
     var compilerKind = node.value(SyntaxValue.Unsupported.class).compilerKind();
     var message = "Unsupported Java construct in " + syntaxContext + ": " + compilerKind;
+    if (path.getLeaf() instanceof MethodInvocationTree invocation) {
+      var original = treeInventory.invocationSelector(path).orElseThrow();
+      message = original.matchesSelector(invocation.getMethodSelect())
+          ? "Unsupported method invocation selector in " + syntaxContext + ": " + original.selectorPath().getLeaf().getKind()
+          : "Method invocation selector in " + syntaxContext + " no longer matches its parsed occurrence";
+    }
     return new AnalysisDiagnostic(StableId.sha256("diagnostic", ownerKey, node.nodeId(), "frontend.unsupported-syntax"),
         "frontend.unsupported-syntax", DiagnosticStage.FRONTEND, DiagnosticSeverity.ERROR, message, node.origin().stream().toList(),
         AnalysisOutcomeKind.UNSUPPORTED_LANGUAGE_FEATURE);

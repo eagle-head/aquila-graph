@@ -101,6 +101,25 @@ final class JavaTranslatedSource {
     return OptionalInt.of(index);
   }
 
+  /** Matches the complete interval, allowing trivia before, between and after the expected punctuation. */
+  boolean separatedBy(long leftEnd, String punctuation, long rightStart) {
+    var start = translatedOffset(leftEnd);
+    var end = translatedOffset(rightStart);
+    if (start.isEmpty() || end.isEmpty() || start.orElseThrow() > end.orElseThrow()) {
+      return false;
+    }
+    var limit = end.orElseThrow();
+    var cursor = start.orElseThrow();
+    for (var index = 0; index < punctuation.length(); index++) {
+      cursor = triviaEnd(cursor, limit).orElse(limit);
+      if (cursor == limit || translatedText.charAt(cursor) != punctuation.charAt(index)) {
+        return false;
+      }
+      cursor++;
+    }
+    return triviaEnd(cursor, limit).orElse(-1) == limit;
+  }
+
   /** An unfinished block comment is unknown at a bounded consumer, not evidence of absent syntax. */
   OptionalInt triviaEnd(int start, int end) {
     var index = start;

@@ -50,7 +50,7 @@ class CanonicalMethodTypeAvailabilityTest {
 
           // Act
           var unchanged = captured.withFacts(input.program(), input.aggregate());
-          var admitted = AstResultAdmission.admit(unchanged, profile, "javac-public/15");
+          var admitted = AstResultAdmission.admit(unchanged, profile, original.identity().semanticProductionRevision());
           var decoded = AstCodec.decode(AstCodec.encode(admitted), admitted.identity());
 
           // Assert
@@ -101,7 +101,7 @@ class CanonicalMethodTypeAvailabilityTest {
           assertEquals(evidence.writtenInventory(), captured.inventory());
           assertEquals(evidence.attributedExpectations(), captured.attributed());
           var unchanged = captured.withFacts(input.program(), input.aggregate());
-          assertEquals(AstCompletion.INCOMPLETE, AstResultAdmission.admit(unchanged, profile, "javac-public/15").completion());
+          assertEquals(AstCompletion.INCOMPLETE, AstResultAdmission.admit(unchanged, profile, original.identity().semanticProductionRevision()).completion());
           var changed = new JavaMethod(method.methodKey(), method.ownerTypeKey(), method.name(), change.signature(), method.returnType(),
               method.parameters(), method.modifiers(), method.constructor(), method.sourceDeclared(), method.hasBody(), method.origins());
           var program = new JavaProgram(original.program().types().stream().map(type -> withMethod(type, changed)).toList());
