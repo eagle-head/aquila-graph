@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.lang.model.element.Modifier;
 import org.aquilagraph.identity.api.SourceFile;
@@ -49,6 +50,7 @@ import org.aquilagraph.source.api.SyntaxType;
 final class ParsedTreeInventory {
   private static final int SINGLE_ORIGINAL_OWNER_COUNT = 1;
   private final Map<CompilationUnitTree, JavaSourceTokens> sourceTokens;
+  private final Map<MethodInvocationTree, List<ParsedInvocationSelector>> invocationSelectors;
   private final Map<Tree, List<Expression>> writtenExpressions;
   private final JavaSourceEvidence expressionEvidence;
   private final Set<Tree> writtenTrees;
@@ -74,8 +76,10 @@ final class ParsedTreeInventory {
       Map<Tree, List<ParsedSourceOwner>> owners, Map<VariableTree, Boolean> inferredTypes,
       Map<LambdaExpressionTree, SyntaxValue.Lambda> lambdas, Map<VariableTree, LocalBindingEvidence.TypeForm> parameterTypes,
       Map<ClassTree, List<SourceSpan>> emptyDeclarations, Map<CompilationUnitTree, List<SourceSpan>> unitEmptyDeclarations,
-      Map<CompilationUnitTree, SourceFile> sources, Map<CompilationUnitTree, JavaSourceTokens> tokens, JavaSourceEvidence evidence) {
+      Map<CompilationUnitTree, SourceFile> sources, Map<CompilationUnitTree, JavaSourceTokens> tokens,
+      Map<MethodInvocationTree, List<ParsedInvocationSelector>> selectors, JavaSourceEvidence evidence) {
     this.sourceTokens = tokens;
+    invocationSelectors = selectors;
     expressionEvidence = evidence;
     this.writtenTrees = writtenTrees;
     this.annotations = annotations;
@@ -116,25 +120,36 @@ final class ParsedTreeInventory {
     var unitEmptyDeclarations = new IdentityHashMap<CompilationUnitTree, List<SourceSpan>>();
     var capturedSources = new IdentityHashMap<CompilationUnitTree, SourceFile>();
     var tokenViews = new IdentityHashMap<CompilationUnitTree, JavaSourceTokens>();
+    var selectors = new IdentityHashMap<MethodInvocationTree, List<ParsedInvocationSelector>>();
     for (var unit : units) {
       tokenViews.put(unit, JavaSourceTokens.capture(sources.apply(unit).map(SourceFile::content).orElse("")));
     }
-    JavaCoverageTopology.owners(units, sources, evidence).forEach(owner -> {
+    var topology = JavaCoverageTopology.owners(units, sources, evidence);
+    var operandOrder = ParsedOperandOrder.capture(topology, evidence);
+    topology.forEach(owner -> {
       owners.computeIfAbsent(owner.tree(), ignored -> new ArrayList<>()).add(new ParsedSourceOwner(owner.treePath(),
           owner.source().sourceFileKey(), owner.path(), JavaSourceKind.valueOf(owner.tree().getKind().name()), owner.origin()));
+      if (owner.tree() instanceof MethodInvocationTree invocation) {
+        var tokens = Objects.requireNonNull(tokenViews.get(owner.unit()), "captured unit tokens");
+        selectors.computeIfAbsent(invocation, ignored -> new ArrayList<>())
+            .add(ParsedInvocationSelector.capture(owner, invocation, evidence, tokens, operandOrder));
+      }
       if (owner.tree() instanceof LambdaExpressionTree lambda) {
         captureLambda(owner, lambda, evidence, Objects.requireNonNull(tokenViews.get(owner.unit()), "captured unit tokens"), lambdas,
             parameterTypes);
       }
     });
     owners.replaceAll((tree, values) -> List.copyOf(values));
+    retainUnambiguousSelectorNames(selectors);
     for (var unit : units) {
-      sources.apply(unit).ifPresent(source -> capturedSources.put(unit, source));
-      sources.apply(unit).ifPresent(source -> unitEmptyDeclarations.put(unit,
-          captureUnitEmptyDeclarations(unit, source, evidence, Objects.requireNonNull(tokenViews.get(unit), "captured unit tokens"))));
-      scanUnit(unit, sources.apply(unit), evidence, writtenTrees, annotations, annotationTypePaths, annotationPaths, annotationArguments,
-          annotationsByOwner, variableAnnotations, modifiers, inferredTypes, emptyDeclarations,
-          Objects.requireNonNull(tokenViews.get(unit), "captured unit tokens"));
+      var unitSource = sources.apply(unit);
+      var tokens = Objects.requireNonNull(tokenViews.get(unit), "captured unit tokens");
+      unitSource.ifPresent(source -> {
+        capturedSources.put(unit, source);
+        unitEmptyDeclarations.put(unit, captureUnitEmptyDeclarations(unit, source, evidence, tokens));
+      });
+      scanUnit(unit, unitSource, evidence, writtenTrees, annotations, annotationTypePaths, annotationPaths, annotationArguments,
+          annotationsByOwner, variableAnnotations, modifiers, inferredTypes, emptyDeclarations, tokens);
     }
     return new ParsedTreeInventory(writtenTrees, Collections.unmodifiableMap(annotations), Collections.unmodifiableMap(annotationTypePaths),
         Collections.unmodifiableMap(annotationPaths), Collections.unmodifiableMap(annotationArguments),
@@ -142,7 +157,35 @@ final class ParsedTreeInventory {
         Collections.unmodifiableMap(modifiers), Collections.unmodifiableMap(owners), Collections.unmodifiableMap(inferredTypes),
         Collections.unmodifiableMap(lambdas), Collections.unmodifiableMap(parameterTypes), Collections.unmodifiableMap(emptyDeclarations),
         Collections.unmodifiableMap(unitEmptyDeclarations), Collections.unmodifiableMap(capturedSources),
-        Collections.unmodifiableMap(tokenViews), evidence);
+        Collections.unmodifiableMap(tokenViews), Collections.unmodifiableMap(selectors), evidence);
+  }
+
+  private static void retainUnambiguousSelectorNames(Map<MethodInvocationTree, List<ParsedInvocationSelector>> selectors) {
+    var claims = selectors.values().stream().flatMap(List::stream).flatMap(selector -> selector.nameRange().stream())
+        .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+    selectors.replaceAll((tree, values) -> values.stream()
+        .map(selector -> selector.nameRange().filter(range -> claims.getOrDefault(range, 0L) != 1L).isPresent()
+            ? selector.withoutNameRange()
+            : selector)
+        .toList());
+  }
+
+  Optional<ParsedInvocationSelector> invocationSelector(TreePath callPath) {
+    if (!(callPath.getLeaf() instanceof MethodInvocationTree invocation)) {
+      return Optional.empty();
+    }
+    return invocationSelectors.getOrDefault(invocation, List.of()).stream()
+        .filter(selector -> JavaProjectionIdentity.sameTreePath(selector.selectorPath().getParentPath(), callPath)).findFirst();
+  }
+
+  /** An attributed-only path must reach a captured owner through actual compiler child slots. */
+  boolean corroboratesCompilerPath(TreePath path) {
+    if (capturedOwners.containsKey(path.getLeaf())) {
+      return parsedOwnerPath(path).isPresent();
+    }
+    var parent = path.getParentPath();
+    return parent != null && corroboratesCompilerPath(parent) && JavaParsedChildRoles.children(parent.getLeaf()).stream()
+        .anyMatch(child -> JavaProjectionIdentity.sameInstance(child.tree(), path.getLeaf()));
   }
 
   void requireSource(CompilationUnitTree unit, SourceFile source) {

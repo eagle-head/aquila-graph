@@ -152,6 +152,53 @@ class LexicalCorrespondenceTest {
   }
 
   @TestFactory
+  Stream<DynamicTest> givenMalformedQuotedLiteral_whenFollowingMethodIsProjected_thenItsWrittenAdditionSurvives() {
+    return Stream.of(
+        new MalformedCase("unclosed string", "\"broken", "compiler.err.unclosed.str.lit"),
+        new MalformedCase("escape before newline", "\"broken\\", "compiler.err.illegal.esc.char"),
+        new MalformedCase("unclosed character", "'x", "compiler.err.unclosed.char.lit"),
+        new MalformedCase("unclosed octal character", "'\\123", "compiler.err.unclosed.char.lit"),
+        new MalformedCase("invalid text block opening", "\"\"\"oops", "compiler.err.illegal.text.block.open"),
+        new MalformedCase("unclosed text block", "\"\"\" \t\nfirst\\\r\nsecond", "compiler.err.unclosed.text.block"))
+        .map(example -> DynamicTest.dynamicTest(example.name(), () -> {
+          // Arrange
+          var source = "class Example { void broken() { Object x = " + example.source()
+              + "\r\n; } String value() { return \"a\" + \"b\"; } }";
+
+          // Act
+          var outcome = produce(source);
+
+          // Assert
+          assertEquals(AstCompletion.INCOMPLETE, outcome.completion());
+          assertTrue(outcome.diagnostics().stream().anyMatch(diagnostic -> diagnostic.isError() && diagnostic.code().equals(example.code())));
+          var result = outcome.result().orElseThrow();
+          var addition = occurrence(result, SyntaxKind.BINARY, "\"a\" + \"b\"");
+          var scope = result.aggregate().methodSyntax(methodKey("Example", "value()")).orElseThrow();
+          assertTrue(scope.root().descendantsAndSelf().contains(addition));
+          assertSame(occurrence(result, SyntaxKind.LITERAL, "\"a\""), addition.children(SyntaxRole.LEFT_OPERAND).getFirst());
+          assertSame(occurrence(result, SyntaxKind.LITERAL, "\"b\""), addition.children(SyntaxRole.RIGHT_OPERAND).getFirst());
+        }));
+  }
+
+  @Test
+  void givenQuotedDelimitersAndLineContinuations_whenCapturingTokens_thenLiteralContentsStayInsideTheirPhysicalBounds() {
+    // Arrange
+    var literals = List.of("\"/* ( \\\" ) */\"", "'\\''", "'\\177'", "\"\"\" \t\r\n\\\"\"\" /* }\r\n(\\\r\n) */\n\"\"\"",
+        "'\\\r\n/* } */'", "\"\"\"\ncontinued\\\r\ninside\n\"\"\"");
+    for (var literal : literals) {
+      var source = literal + " /* } */ }";
+
+      // Act
+      var tokens = JavaSourceTokens.capture(source);
+
+      // Assert
+      assertEquals(List.of(literal, "}"), tokens.all().stream().map(JavaSourceTokens.Token::value).toList());
+      assertEquals(literal.length(), tokens.all().getFirst().end());
+      assertEquals(source.length() - 1, tokens.closingBrace(0, source.length()).orElseThrow().start());
+    }
+  }
+
+  @TestFactory
   Stream<DynamicTest> givenMalformedLexicalInput_whenProductionIsFollowedByValidInput_thenCompilerErrorsAndHealthyRecoveryRemainVisible() {
     // Arrange
     var cases = List.of(

@@ -40,7 +40,7 @@ final class JavaExecutableProjectionProof {
 
   static JavaExecutableProjectionProof corroborate(Projection projection, List<NodeProjection> projections, SemanticResolver semantics) {
     projection.requireSemantics(semantics);
-    var profile = new JavaExecutableSyntaxProfile(semantics, projection.context());
+    var profile = new JavaExecutableSyntaxProfile(semantics, projection.inventory(), projection.context());
     var root = projection.translation().value();
     var compilerRoot = projection.compilerRoot();
     var source = projection.source();

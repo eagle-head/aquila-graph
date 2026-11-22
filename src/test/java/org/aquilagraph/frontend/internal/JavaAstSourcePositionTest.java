@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.CompilationUnitTree;
+import com.sun.source.tree.ExpressionStatementTree;
+import com.sun.source.tree.MethodInvocationTree;
 import com.sun.source.tree.MethodTree;
 import com.sun.source.tree.ParameterizedTypeTree;
 import com.sun.source.tree.Tree;
@@ -50,12 +52,14 @@ import org.aquilagraph.source.api.AnalysisOutcomeKind;
 import org.aquilagraph.source.api.DiagnosticSeverity;
 import org.aquilagraph.source.api.DiagnosticStage;
 import org.aquilagraph.source.api.JavaType;
+import org.aquilagraph.source.api.JavaTypeDeclarationIdentity;
 import org.aquilagraph.source.api.JavaSourceKind;
 import org.aquilagraph.source.api.MethodBodyOrigin;
 import org.aquilagraph.source.internal.AstResultAdmission;
 import org.aquilagraph.source.api.AstCompletion;
 import org.aquilagraph.source.api.SourceQualificationReason;
 import org.aquilagraph.source.api.AstOutcome;
+import org.aquilagraph.source.retention.AstCodec;
 import org.aquilagraph.cfg.CfgDerivers;
 import org.aquilagraph.cfg.api.CfgRequest;
 import org.aquilagraph.cfg.api.CfgProfile;
@@ -135,6 +139,90 @@ class JavaAstSourcePositionTest {
       assertEquals(ast.bodyRef(available.methodKey()).orElseThrow(), cfg.methods().getLast().graph().orElseThrow().body());
       assertEquals(AnalysisCompletion.PARTIAL, run.completion());
       assertEquals(ast, run.representation().ast().result().orElseThrow());
+    }
+  }
+
+  @Test
+  void givenRecoveredCallOrMethodWithoutItsPosition_whenCanonicalBodiesAreRegistered_thenOnlyIndependentWrittenOwnersSurvive()
+      throws IOException {
+    // Arrange
+    var content = "class Sample { void ok() {} void run() { x.@A f(); ok(); } } class Healthy { void live() {} }";
+    Files.writeString(sourceRoot.resolve("Sample.java"), content);
+    var snapshot = new JavaSourceLoader().discover(sourceRoot);
+    var sources = new SnapshotSourceCatalog(snapshot);
+    var source = snapshot.sourceFiles().getFirst();
+    var configuration = CompilerConfiguration.forRelease(JavaRelease.JAVA_25);
+    var policy = JavaTranslationPolicy.forProfile(AstProfile.JAVA_SOURCE_MODULE_SERVICES);
+    var baseline = new JavaAnalysisPipeline(new AnalysisEnvironmentCapture(new CompilerDependencyCapture())).analyze(snapshot, configuration, policy);
+    var capture = JavaCoverageTestSupport.capture(baseline, policy.profile());
+    var sampleKey = new JavaTypeDeclarationIdentity(Optional.empty(), "Sample").declarationKey();
+    var runKey = sampleKey + "#run()";
+    var okKey = sampleKey + "#ok()";
+    var liveKey = new JavaTypeDeclarationIdentity(Optional.empty(), "Healthy").declarationKey() + "#live()";
+    try (var session = CompilerSessionAcquisition.open(ToolProvider.getSystemJavaCompiler(), JavaCompilerInvocation.from(configuration), sources)) {
+      var compilation = session.analyze(session.parse(), policy);
+      var unit = compilation.units().getFirst();
+      var sample = (ClassTree) unit.getTypeDecls().getFirst();
+      var run = sample.getMembers().stream().filter(MethodTree.class::isInstance).map(MethodTree.class::cast)
+          .filter(method -> method.getName().contentEquals("run")).findFirst().orElseThrow();
+      var statement = (ExpressionStatementTree) run.getBody().getStatements().getFirst();
+      var call = (MethodInvocationTree) statement.getExpression();
+      var callStart = content.indexOf("x.@A f()");
+      var callOrigin = new SourceSpan(source.sourceFileKey(), callStart, callStart + "x.@A f()".length());
+      for (var fault : List.<Tree>of(call, run)) {
+        var evidence = new JavaSourceEvidence(new SourcePositions() {
+          @Override public long getStartPosition(CompilationUnitTree owner, Tree tree) {
+            return tree == fault ? Diagnostic.NOPOS : compilation.sourceEvidence().rawStart(owner, tree);
+          }
+          @Override public long getEndPosition(CompilationUnitTree owner, Tree tree) {
+            return compilation.sourceEvidence().rawEnd(owner, tree);
+          }
+        });
+
+        // Act
+        var translated = new JavaProgramTranslator(sources, compilation.semantics(), evidence, compilation.treeInventory(), policy)
+            .translate(snapshot, compilation.units(), true);
+        var emissions = DiagnosticEmissions.combine(new CompilerDiagnosticTranslator(sources).translate(compilation.diagnostics()), translated.emissions());
+        var input = capture.withFacts(translated.value().program(), translated.value().aggregate(), emissions);
+        var original = AstResultAdmission.admit(input, policy.profile(), policy.semanticRevision());
+        var decoded = AstCodec.decode(AstCodec.encode(original), original.identity());
+
+        // Assert
+        assertEquals(Tree.Kind.ANNOTATED_TYPE, call.getMethodSelect().getKind());
+        assertEquals(Optional.of(callOrigin), compilation.sourceEvidence().origin(unit, source, call));
+        assertTrue(translated.diagnostics().stream().anyMatch(value -> value.code().equals("frontend.missing-source-position")
+            && value.origins().isEmpty()));
+        for (var ast : List.of(original, decoded)) {
+          var aggregate = ast.aggregate();
+          assertEquals(List.of("Healthy"), aggregate.roots().getFirst().children(SyntaxRole.TYPE_DECLARATION).stream()
+              .map(type -> type.value(SyntaxValue.TypeDeclaration.class).name()).toList());
+          assertTrue(ast.method(runKey).isPresent());
+          assertTrue(ast.method(okKey).isPresent());
+          assertEquals(Optional.of(MethodBodyOrigin.COMPILER_ATTRIBUTED_BODY), aggregate.methodBodyOrigin(okKey));
+          assertEquals(Optional.of(MethodBodyOrigin.SOURCE_AST), aggregate.methodBodyOrigin(liveKey));
+          var origin = fault == call ? MethodBodyOrigin.UNAVAILABLE_SOURCE_POSITION : MethodBodyOrigin.COMPILER_ATTRIBUTED_BODY;
+          assertEquals(Optional.of(origin), aggregate.methodBodyOrigin(runKey));
+          var cfg = CfgDerivers.standard().derive(ast, new CfgRequest(ast.identity(), List.of(runKey, liveKey),
+              CfgProfile.JAVA_BOUNDED));
+          var refused = cfg.methods().stream().filter(method -> method.methodKey().equals(runKey)).findFirst().orElseThrow();
+          assertTrue(refused.graph().isEmpty());
+          assertTrue(cfg.methods().stream().filter(method -> method.methodKey().equals(liveKey))
+              .findFirst().orElseThrow().graph().isPresent());
+          var blockers = refused.blockers().stream().filter(blocker -> blocker.kind() == MethodCfgState.SOURCE_UNAVAILABLE).toList();
+          assertEquals(1, blockers.size());
+          var blocker = blockers.getFirst();
+          assertTrue(blocker.occurrence().isEmpty());
+          if (fault == call) {
+            assertEquals("body", blocker.slot());
+            assertTrue(refused.body().isEmpty());
+            assertTrue(blocker.diagnostic().origins().isEmpty());
+          } else {
+            assertEquals("source-form", blocker.slot());
+            assertTrue(refused.body().orElseThrow().sourceOccurrenceKey().isEmpty());
+            assertEquals(List.of(callOrigin), blocker.diagnostic().origins());
+          }
+        }
+      }
     }
   }
 

@@ -129,10 +129,14 @@ final class JavaWrittenAttachmentProjector {
         children.sort(Comparator.comparingInt(child -> child.role() == SyntaxRole.QUALIFIER ? 0 : 1));
       }
       case MethodInvocationTree invocation -> {
+        if (original.syntaxKind() == SyntaxKind.UNSUPPORTED
+            && !treeInventory.invocationSelector(creatingPath).orElseThrow().matchesTypeArguments(invocation)) {
+          return false;
+        }
         for (var index = 0; index < invocation.getTypeArguments().size(); index++) {
           complete &= appendType(invocation.getTypeArguments().get(index), SyntaxRole.TYPE_ARGUMENT, index, path, children, context);
         }
-        if (original.value(SyntaxValue.Invocation.class).form() == InvocationForm.STATIC_TYPE
+        if (original.value() instanceof SyntaxValue.Invocation value && value.form() == InvocationForm.STATIC_TYPE
             && invocation.getMethodSelect() instanceof MemberSelectTree selection) {
           complete &= appendType(selection.getExpression(), SyntaxRole.QUALIFIER, 0, path, children, context);
         }
