@@ -6,6 +6,8 @@ import org.aquilagraph.source.api.CoverageFactReference;
 import org.aquilagraph.source.api.CoverageFactValue;
 import org.aquilagraph.source.api.CoverageValidationEvidence;
 import org.aquilagraph.source.api.FeatureContextOutcome;
+import org.aquilagraph.source.api.FeatureContextOutcome.Mode;
+import org.aquilagraph.source.api.FeatureContextOutcome.Support;
 import org.aquilagraph.source.api.JavaAstAggregate;
 import org.aquilagraph.source.api.JavaMethod;
 import org.aquilagraph.source.api.JavaProgram;
@@ -99,7 +101,7 @@ public record SyntaxAnalysisInput(InputSnapshot snapshot, AnalysisEnvironmentSna
     }
     var facts = CoverageActualFacts.capture(program, aggregate);
     var contexts = new CoverageContextIndex(evidence.writtenInventory(), evidence.attributedExpectations(), aggregate);
-    aggregate.ifPresent(value -> MethodSelectorAdmission.validate(value, contexts, evidence.writtenInventory()));
+    aggregate.ifPresent(value -> MethodSelectorAdmission.validate(value, contexts));
     ModuleServiceFacts.validateKnownOperands(evidence, facts);
     aggregate.ifPresent(value -> CoverageActualFacts.validateDeclarationMemberOrders(program, value));
     for (var fact : facts.references()) {
@@ -117,6 +119,9 @@ public record SyntaxAnalysisInput(InputSnapshot snapshot, AnalysisEnvironmentSna
       for (var reference : outcome.support().facts()) {
         accounted.add(facts.reference(reference).orElseThrow(
             () -> new IllegalArgumentException("Claimed positive coverage support must match an exact actual owned fact value")));
+      }
+      if (context.address().partition() == SourceContext.Partition.TREE) {
+        validateTreeSupport(context, outcome.support(), facts, contexts);
       }
       if (outcome.support().mode() == FeatureContextOutcome.Mode.FACTS) {
         if (context.address().partition() == SourceContext.Partition.WRITTEN_EXPRESSION) {
@@ -146,11 +151,6 @@ public record SyntaxAnalysisInput(InputSnapshot snapshot, AnalysisEnvironmentSna
         if (context.address().partition() == SourceContext.Partition.WRITTEN_TYPE_USE
             && !writtenTypeUseSupport(context, outcome.support().facts(), facts, contexts)) {
           throw new IllegalArgumentException("Recursive written type support requires its exact actual source occurrence");
-        }
-        if (context.address().partition() == SourceContext.Partition.TREE
-            && !treeSupport(context, outcome.support().facts(), facts, contexts)) {
-          throw new IllegalArgumentException("Tree support must match the exact retained kind and captured owner topology: "
-              + context.address() + " claimed " + outcome.support().facts().stream().map(CoverageFactReference::identity).toList());
         }
         if (outcome.support().facts().stream().noneMatch(owned::contains)
             && context.address().partition() != SourceContext.Partition.TREE) {
@@ -194,12 +194,26 @@ public record SyntaxAnalysisInput(InputSnapshot snapshot, AnalysisEnvironmentSna
     }
   }
 
+  private static void validateTreeSupport(SourceContext context, Support support, CoverageActualFactView facts,
+      CoverageContextIndex contexts) {
+    var requiredName = contexts.requiredMethodNameFacts(context, facts);
+    if (requiredName.isPresent()) {
+      var expected = requiredName.orElseThrow();
+      var mode = expected.isEmpty() ? Mode.FAILED : Mode.FACTS;
+      if (support.mode() != mode || !support.facts().equals(expected)) {
+        throw new IllegalArgumentException("Method selector support must match its exact retained method name: " + context.address());
+      }
+    } else if (support.mode() == Mode.FACTS && !treeSupport(context, support.facts(), facts, contexts)) {
+      throw new IllegalArgumentException("Tree support must match the exact retained kind and captured owner topology: " + context.address()
+          + " claimed " + support.facts().stream().map(CoverageFactReference::identity).toList());
+    }
+  }
+
   private static boolean treeSupport(SourceContext context, List<CoverageFactReference> claimed, CoverageActualFactView facts,
       CoverageContextIndex contexts) {
     var kind = context.feature().orElseThrow().identifier();
     if (claimed.stream()
-        .anyMatch(fact -> facts.isSource(fact, syntax -> CoverageActualFacts.supportsNormalizedCompilerOccurrence(context, syntax)
-            || syntax.sourceAssociation().filter(association -> association.supportsMethodSelector(context)).isPresent()))) {
+        .anyMatch(fact -> facts.isSource(fact, syntax -> CoverageActualFacts.supportsNormalizedCompilerOccurrence(context, syntax)))) {
       return true;
     }
     var candidates = facts.atOwner(context.address().sourceFileKey(), context.address().ownerPath()).stream()

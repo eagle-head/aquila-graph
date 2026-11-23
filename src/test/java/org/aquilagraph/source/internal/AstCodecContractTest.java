@@ -122,6 +122,37 @@ import org.junit.jupiter.api.io.TempDir;
 
 class AstCodecContractTest {
   @Test
+  void givenAResolvedCallWithoutItsNameLocation_whenOnlyFramedCompletionChanges_thenReadmissionRejectsTheCompleteClaim()
+      throws IOException {
+    // Arrange
+    var complete = referenceResult("void f() {} void run(Example obj) { obj.f(); }");
+    var file = complete.snapshot().sourceFiles().getFirst();
+    var start = file.content().indexOf("obj.f()");
+    var partial = withoutNameRange(complete, new SourceSpan(file.sourceFileKey(), start, start + "obj.f()".length()));
+    var payload = AstCodec.encode(partial);
+    var inconsistent = replaceExactFrame(payload, completionHeader(partial, AstCompletion.INCOMPLETE),
+        completionHeader(partial, AstCompletion.COMPLETE));
+
+    // Act
+    var read = AstCodec.decode(payload, partial.identity());
+    var failure = assertThrows(AstContractException.class, () -> AstCodec.decode(inconsistent, partial.identity()));
+
+    // Assert
+    assertEquals(AstCompletion.COMPLETE, complete.completion());
+    assertEquals(AstCompletion.INCOMPLETE, read.completion());
+    assertEquals(partial.qualification(), read.qualification());
+    assertEquals("Retained AST content or source qualification differs from its admitted identity", deepestCause(failure).getMessage());
+  }
+
+  private static byte[] completionHeader(AstResult result, AstCompletion completion) {
+    var writer = new CanonicalValueWriter(AstCodec.FORMAT_VERSION);
+    writer.text(result.profile().version());
+    writer.text(result.identity().semanticProductionRevision());
+    writer.text(completion.name());
+    return writer.toByteArray();
+  }
+
+  @Test
   void givenIgnorableCodePointsInInterpretedNames_whenPublicOrCopiedValuesAreConstructed_thenEveryNameOwnerRejectsThem() {
     // Arrange
     var span = new SourceSpan("source", 0, 2);
@@ -257,9 +288,18 @@ class AstCodecContractTest {
       }
       for (var control : List.of(produced, AstCodec.decode(AstCodec.encode(produced), produced.identity()), result, truthful)) {
         var retained = control.aggregate().node(call.nodeId()).orElseThrow();
-        assertEquals(fixture.completion(), control.completion(), expression);
-        assertEquals(produced.diagnostics(), control.diagnostics(), expression);
         var unlocatedControl = control == result || control == truthful;
+        assertEquals(unlocatedControl ? AstCompletion.INCOMPLETE : fixture.completion(), control.completion(), expression);
+        var retainedDiagnostics = control.diagnostics();
+        var originalCount = produced.diagnostics().size();
+        assertEquals(produced.diagnostics(), retainedDiagnostics.subList(0, originalCount), expression);
+        if (unlocatedControl && !expression.equals("obj.<String>f()")) {
+          assertEquals(originalCount + 1, retainedDiagnostics.size(), expression);
+          assertEquals("frontend.missing-source-evidence", retainedDiagnostics.getLast().code(), expression);
+          assertEquals(selector.origins(), retainedDiagnostics.getLast().origins(), expression);
+        } else {
+          assertEquals(originalCount, retainedDiagnostics.size(), expression);
+        }
         assertEquals(unlocatedControl ? new InvocationName.Unlocated("f") : verifiedName, retained.invocationName(), expression);
         assertEquals(unlocatedControl ? 0 : 1, retained.children(SyntaxRole.METHOD_NAME).size(), expression);
         if (nested) {
@@ -2377,7 +2417,7 @@ class AstCodecContractTest {
       var copying = assertThrows(AstContractException.class, () -> AstValueAdmission.admit(supplied));
       var decoding = assertThrows(AstContractException.class, subject::decode);
       // Assert
-      assertEquals(AstCompletion.COMPLETE, control.completion());
+      assertEquals(variant.equals("unlocated names") ? AstCompletion.INCOMPLETE : AstCompletion.COMPLETE, control.completion());
       assertNotEquals(result.identity(), subject.identity());
       assertEquals(calls.stream().map(SyntaxNode::origin).toList(), namedCalls(control, "f").stream().map(SyntaxNode::origin).toList());
       assertEquals("A named invocation requires its exact parsed occurrence within the enclosing written syntax", copying.getMessage());

@@ -11,13 +11,16 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.aquilagraph.source.api.ConstructorContext;
+import org.aquilagraph.source.api.JavaAstAggregate;
 import org.aquilagraph.source.api.JavaSourceKind;
+import org.aquilagraph.source.api.MethodBodyOrigin;
 import org.aquilagraph.source.api.MethodSyntax;
 import org.aquilagraph.source.api.SourceContext;
 import org.aquilagraph.source.api.SourceCoverageInventory;
 import org.aquilagraph.source.api.SourceExecutionTraversal;
 import org.aquilagraph.source.api.SourceOwnerPath;
 import org.aquilagraph.source.api.SourceOwnerPath.Role;
+import org.aquilagraph.source.api.SyntaxKind;
 import org.aquilagraph.source.api.SyntaxNode;
 import org.aquilagraph.source.api.SyntaxRole;
 import org.aquilagraph.source.api.SyntaxStructuralPath;
@@ -28,7 +31,7 @@ final class AuxiliaryMethodSelectors {
   private final CoverageContextIndex contexts;
   private final Map<String, List<SourceContext>> selectorsByMethod;
 
-  AuxiliaryMethodSelectors(SourceCoverageInventory inventory, CoverageContextIndex contexts, Set<String> methodKeys) {
+  private AuxiliaryMethodSelectors(SourceCoverageInventory inventory, CoverageContextIndex contexts, Set<String> methodKeys) {
     this.contexts = contexts;
     selectorsByMethod = methodKeys.stream().collect(Collectors.toMap(Function.identity(), ignored -> new ArrayList<>()));
     for (var selector : inventory.contexts()) {
@@ -41,12 +44,35 @@ final class AuxiliaryMethodSelectors {
     }
   }
 
-  Map<String, SourceContext> selectors(MethodSyntax body, List<SyntaxNode> calls) {
+  static Map<SourceContext.Address, SyntaxNode> index(JavaAstAggregate aggregate, SourceCoverageInventory inventory,
+      CoverageContextIndex contexts) {
+    var callsByMethod = new HashMap<String, List<SyntaxNode>>();
+    for (var key : aggregate.methodBodyKeys()) {
+      if (aggregate.methodBodyOrigin(key).orElseThrow() != MethodBodyOrigin.SOURCE_AST) {
+        var body = aggregate.methodSyntax(key).orElseThrow();
+        var calls = SourceExecutionTraversal.nodes(body.root()).stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION)
+            .filter(node -> body.constructorEvidence(node.nodeId()).flatMap(value -> value.corroboration().knownValue())
+                .flatMap(ConstructorContext::insertedInvocation).isEmpty())
+            .toList();
+        if (!calls.isEmpty()) {
+          callsByMethod.put(key, calls);
+        }
+      }
+    }
+    if (callsByMethod.isEmpty()) {
+      return Map.of();
+    }
+    var result = new HashMap<SourceContext.Address, SyntaxNode>();
+    var auxiliary = new AuxiliaryMethodSelectors(inventory, contexts, callsByMethod.keySet());
+    callsByMethod.forEach((key, calls) -> auxiliary.indexBody(aggregate.methodSyntax(key).orElseThrow(), calls, result));
+    return Map.copyOf(result);
+  }
+
+  private void indexBody(MethodSyntax body, List<SyntaxNode> calls, Map<SourceContext.Address, SyntaxNode> result) {
     var parents = new HashMap<String, SyntaxNode>();
     SourceExecutionTraversal.nodes(body.root()).forEach(node -> node.children().forEach(child -> parents.put(child.node().nodeId(), node)));
     var inserted = body.evidence().constructors().stream().flatMap(value -> value.corroboration().knownValue().stream())
         .map(ConstructorContext::insertedInvocation).anyMatch(Optional::isPresent);
-    var result = new HashMap<String, SourceContext>();
     for (var call : calls) {
       if (call.optionalChild(SyntaxRole.METHOD_NAME).isPresent()) {
         throw new IllegalArgumentException("A verified method name requires its published written source occurrence");
@@ -60,9 +86,10 @@ final class AuxiliaryMethodSelectors {
       if (original == null || candidates.hasNext()) {
         throw new IllegalArgumentException("A known method name in an auxiliary body requires its exact original parsed invocation");
       }
-      result.put(call.nodeId(), original);
+      if (result.putIfAbsent(original.address(), call) != null) {
+        throw new IllegalArgumentException("An original selector cannot belong to multiple retained auxiliary invocations");
+      }
     }
-    return result;
   }
 
   private boolean matches(MethodSyntax body, Map<String, SyntaxNode> parents, boolean inserted, SyntaxNode call, SourceContext selector) {
