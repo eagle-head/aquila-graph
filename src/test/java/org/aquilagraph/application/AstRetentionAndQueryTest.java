@@ -38,9 +38,16 @@ import org.aquilagraph.identity.api.CompilerConfiguration;
 import org.aquilagraph.identity.api.InputSnapshot;
 import org.aquilagraph.identity.api.JavaRelease;
 import org.aquilagraph.identity.api.SourceFile;
+import org.aquilagraph.identity.api.SourceSpan;
 import org.aquilagraph.source.api.AstCompletion;
 import org.aquilagraph.source.api.AstOutcome;
 import org.aquilagraph.source.api.AstProfile;
+import org.aquilagraph.source.api.InvocationName;
+import org.aquilagraph.source.api.SourceQualificationReason.EvidenceRole;
+import org.aquilagraph.source.api.SourceQualificationReason.Node;
+import org.aquilagraph.source.api.SyntaxKind;
+import org.aquilagraph.source.api.SyntaxRole;
+import org.aquilagraph.source.retention.AstCodec;
 import org.aquilagraph.testsupport.AnalysisExecutionFixture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -141,6 +148,45 @@ class AstRetentionAndQueryTest {
     assertTrue(absent.subjectIdentity().isEmpty());
     assertEquals(CommitKnowledge.NOT_STARTED, partial.knowledge());
     assertEquals(CommitKnowledge.NOT_STARTED, absent.knowledge());
+  }
+
+  @Test
+  void givenAnInvocationWithAMissingName_whenReadBackAndSubmittedForPublication_thenItsPartialSubjectIsIneligible() throws IOException {
+    // Arrange
+    var original = produce("class Stored { void use() { this.(); } }").result().orElseThrow();
+    var file = original.snapshot().sourceFiles().getFirst();
+    var start = file.content().indexOf("this.()");
+    var callRange = new SourceSpan(file.sourceFileKey(), start, start + "this.()".length());
+    var acquisitions = new ArrayList<RepositoryOperationContext>();
+    var retention = AnalysisCapabilities.astRetention(context -> {
+      acquisitions.add(context);
+      throw new AssertionError("A partial AST must not acquire a repository");
+    });
+
+    // Act
+    var decoded = AstCodec.decode(AstCodec.encode(original), original.identity());
+    var publication = retention.retainAst(new AstPublicationRequest(AstOutcome.available(decoded), PublicationIntent.SAVE_COMPLETE_AST));
+
+    // Assert
+    assertEquals(original.identity(), decoded.identity());
+    assertEquals(original.qualification(), decoded.qualification());
+    assertEquals(original.diagnostics(), decoded.diagnostics());
+    for (var result : List.of(original, decoded)) {
+      assertEquals(AstCompletion.INCOMPLETE, result.completion());
+      assertTrue(result.diagnostics().stream().anyMatch(diagnostic -> diagnostic.code().equals("compiler.err.expected")));
+      var calls = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
+          && node.origin().equals(Optional.of(callRange))).toList();
+      assertEquals(1, calls.size());
+      var call = calls.getFirst();
+      assertEquals(InvocationName.Unknown.INSTANCE, call.invocationName());
+      assertEquals(List.of(), call.children(SyntaxRole.METHOD_NAME));
+      assertTrue(result.qualification().reasons().stream().anyMatch(reason -> reason.role() == EvidenceRole.SOURCE_FORM
+          && reason.subject().equals(new Node(call.nodeId(), file.sourceFileKey()))));
+    }
+    assertEquals(Optional.of(new PublicationSubjectIdentity.Ast(original.identity())), publication.subjectIdentity());
+    assertEquals(PublicationStatus.NOT_ELIGIBLE, publication.status());
+    assertEquals(CommitKnowledge.NOT_STARTED, publication.knowledge());
+    assertTrue(acquisitions.isEmpty());
   }
 
   @Test
