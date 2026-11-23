@@ -147,6 +147,7 @@ import org.aquilagraph.source.api.UnmatchedSourceFact;
 import org.aquilagraph.source.api.WrittenSourceAssociation;
 import org.aquilagraph.source.api.WrittenExpressionRegion;
 import org.aquilagraph.source.api.NormalizedExpressionCorrespondence;
+import org.aquilagraph.source.api.MethodSelectorEvidence;
 import org.aquilagraph.source.api.DecimalMinimumOperand;
 import org.aquilagraph.source.api.CompilerExpressionAnchor;
 import org.aquilagraph.source.api.WrittenTypeEvidence;
@@ -289,7 +290,7 @@ final class AstValueSchema {
     record(types, CoverageSourceFact.Step.class, "coverage-source-fact/step", ROLE_FIELD, ORDINAL_FIELD);
     record(types, CoverageSourceFact.Child.class, "coverage-source-fact/child", ROLE_FIELD, ORDINAL_FIELD, NODE_KEY_FIELD);
     record(types, CoverageSourceFact.Association.class, "coverage-source-fact/association", NODE_KEY_FIELD, SOURCE_FILE_KEY_FIELD,
-        OWNER_PATH_FIELD, SOURCE_KIND_FIELD, ORIGIN_FIELD, "normalizedExpression");
+        OWNER_PATH_FIELD, SOURCE_KIND_FIELD, ORIGIN_FIELD, "normalizedExpression", "methodSelector");
     record(types, CoverageSyntaxFactValue.class, "coverage-syntax-fact-value", STRUCTURAL_PATH_FIELD, SOURCE_KIND_FIELD, "syntaxKind",
         TYPE_FIELD, VALUE_FIELD, CHILDREN, "semanticReference", "sourceAssociation");
     record(types, CoverageSyntaxFactValue.Child.class, "coverage-syntax-fact-value/child", ROLE_FIELD, ORDINAL_FIELD, NODE_KEY_FIELD);
@@ -483,7 +484,8 @@ final class AstValueSchema {
     record(types, SyntaxValue.ExecutableDeclaration.AttributedHeader.class, "syntax-value/executable-declaration/attributed-header",
         "receiverType", "receiverOwnerKey", "receiverSimpleName", "enclosingTypeKey", THROWN_TYPES_FIELD, "defaultValue");
     record(types, SyntaxValue.FieldAccess.class, "syntax-value/field-access", NAME_FIELD, "receiver");
-    record(types, SyntaxValue.Invocation.class, "syntax-value/invocation", NAME_FIELD, FORM_FIELD, "semantics");
+    record(types, SyntaxValue.Invocation.class, "syntax-value/invocation", "unlocatedName", FORM_FIELD, "semantics");
+    record(types, SyntaxValue.MethodName.class, "syntax-value/method-name", "spelling");
     record(types, SyntaxValue.Receiver.class, "syntax-value/receiver", KIND_FIELD);
     record(types, SyntaxValue.Literal.class, "syntax-value/literal", "text", "restrictedDecimal");
     record(types, CompilerExpressionAnchor.Execution.class, "compiler-expression-anchor/execution", "path");
@@ -511,7 +513,8 @@ final class AstValueSchema {
     record(types, UnmatchedSourceFact.class, "unmatched-source-fact", "owner", "fact", ORDINAL_FIELD, "reason", "emission");
     enumeration(types, UnmatchedSourceFact.Reason.class, "unmatched-source-fact/reason");
     record(types, WrittenSourceAssociation.class, "written-source-association", NODE_KEY_FIELD, SOURCE_FILE_KEY_FIELD, OWNER_PATH_FIELD,
-        SOURCE_KIND_FIELD, ORIGIN_FIELD, "normalizedExpression");
+        SOURCE_KIND_FIELD, ORIGIN_FIELD, "normalizedExpression", "methodSelector");
+    record(types, MethodSelectorEvidence.class, "method-selector-evidence", "selectorKind", "selectorRange");
     record(types, WrittenExpressionRegion.class, "written-expression-region", "compilerOwner", ORIGIN_FIELD, "occurrences");
     record(types, WrittenExpressionRegion.Occurrence.class, "written-expression-region/occurrence", "path", SOURCE_KIND_FIELD, ORIGIN_FIELD,
         "compilerOperand", "restrictedDecimal", "literalValue");

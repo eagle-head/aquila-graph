@@ -114,7 +114,7 @@ class UpdateExpressionAstTest {
     assertEquals(SyntaxKind.UPDATE, nested.requiredChild(SyntaxRole.RIGHT_OPERAND).syntaxKind());
     assertEquals(SyntaxKind.FIELD_ACCESS, nested.requiredChild(SyntaxRole.RIGHT_OPERAND).requiredChild(SyntaxRole.OPERAND).syntaxKind());
     assertEquals(List.of("next", "receiver"), nested.descendantsAndSelf().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION)
-        .map(node -> node.value(SyntaxValue.Invocation.class).name()).toList());
+        .map(node -> node.invocationName().knownSpelling().orElseThrow()).toList());
     assertEquals(nested.descendantsAndSelf().size(), nested.descendantsAndSelf().stream().map(SyntaxNode::nodeId).distinct().count());
   }
 

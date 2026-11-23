@@ -253,8 +253,8 @@ class WrittenExpressionFidelityTest {
 
           // Assert
           assertEquals(AstCompletion.COMPLETE, result.completion(), result.diagnostics().toString());
-          assertEquals("java-source/24", result.identity().sourceModelVersion());
-          assertEquals("javac-public/17", result.identity().semanticProductionRevision());
+          assertEquals("java-source/25", result.identity().sourceModelVersion());
+          assertEquals("javac-public/18", result.identity().semanticProductionRevision());
           assertEquals(value.shape(), shape(occurrence(result, source, value.expression()), source));
           assertEquals(result.aggregate(), decoded.aggregate());
           assertEquals(result.coverage(), decoded.coverage());

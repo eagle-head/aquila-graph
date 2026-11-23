@@ -248,6 +248,8 @@ public sealed interface CoverageEvidenceValue {
     FIELD_ACCESS,
     /** Invocation source form. */
     INVOCATION,
+    /** Interpreted identifier of a method-name occurrence. */
+    METHOD_NAME,
     /** Receiver keyword. */
     RECEIVER,
     /** Literal text. */

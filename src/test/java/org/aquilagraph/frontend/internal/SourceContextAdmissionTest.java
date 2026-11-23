@@ -62,15 +62,18 @@ class SourceContextAdmissionTest {
     var selected = evidence.outcomes().stream().filter(outcome -> outcome.support().mode() == Mode.ATTRIBUTED_PAIR).findFirst().orElseThrow();
     var value = selected.encounteredValue().orElseThrow();
     var address = readdress(selected.address(), Partition.TREE, "tree");
-    var context = new SourceContext(address, selected.occurrence().map(item -> item.classification().feature()),
-        selected.occurrence().orElseThrow().origins(), Optional.of(value), false);
+    var feature = selected.occurrence().map(item -> item.classification().feature());
+    var origins = selected.occurrence().orElseThrow().origins();
+    var context = new SourceContext(address, feature, origins, Optional.empty(), false);
     var owner = evidence.outcomes().stream().filter(outcome -> outcome.support().mode() == Mode.FACTS).findFirst().orElseThrow();
     var outcome = copy(selected, address, owner.support());
 
     // Act
+    var misplaced = assertThrows(IllegalArgumentException.class, () -> new SourceContext(address, feature, origins, Optional.of(value), false));
     var failure = assertThrows(IllegalArgumentException.class, () -> changedContext(input, selected, context, outcome));
 
     // Assert
+    assertEquals("Only an original method-select tree can supply its interpreted selector", misplaced.getMessage());
     assertEquals("Context policy must match its exact source evidence partition", failure.getMessage());
   }
 

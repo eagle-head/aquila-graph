@@ -326,6 +326,7 @@ final class JavaSourceCoverageReconciler {
       var matching = owned.stream()
           .filter(fact -> actualFacts.sourceValue(fact)
               .map(syntax -> syntax.observedCompilerKind().map(value -> value.name().equals(kind)).orElse(false)
+                  || syntax.sourceAssociation().filter(association -> association.supportsMethodSelector(context)).isPresent()
                   || CoverageActualFacts.supportsNormalizedCompilerOccurrence(context, syntax)
                   || (List.of("ANNOTATION", "TYPE_ANNOTATION").contains(kind) && syntax.value() instanceof SyntaxValue.Annotation))
               .orElseGet(() -> canonicalTreeKind(kind, fact)))

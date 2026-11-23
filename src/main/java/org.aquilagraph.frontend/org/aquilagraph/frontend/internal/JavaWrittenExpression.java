@@ -1,5 +1,6 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.admission.JavaSourceTokens;
 import com.sun.source.tree.BinaryTree;
 import com.sun.source.tree.ErroneousTree;
 import com.sun.source.tree.LiteralTree;

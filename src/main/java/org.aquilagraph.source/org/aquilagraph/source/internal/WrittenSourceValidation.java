@@ -12,6 +12,8 @@ import org.aquilagraph.source.api.SyntaxValue;
 import org.aquilagraph.source.api.WrittenExpressionConstants;
 import org.aquilagraph.source.api.WrittenSourceAssociation;
 import java.util.HashSet;
+import java.util.HashMap;
+import org.aquilagraph.source.admission.JavaSourceTokens;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -26,11 +28,60 @@ final class WrittenSourceValidation {
 
   static OccurrenceIndex<WrittenSourceAssociation> validate(Map<String, SyntaxNode> nodes, OccurrenceIndex<SyntaxNode> parents,
       Map<String, SourceFile> sources, Map<String, WrittenSourceAssociation> associations) {
+    validateMethodNames(nodes.values(), parents, sources, associations);
     var byOccurrence = validateAssociations(nodes, sources, associations);
+    InvocationOwnerPaths.validate(nodes.values(), parents, associations);
     validateRestrictedOperands(nodes.values(), parents, associations);
     validateEmptyDeclarationOwners(nodes.values(), parents, associations);
     validateAnnotationRanges(nodes.values());
     return byOccurrence;
+  }
+
+  private static void validateMethodNames(Collection<SyntaxNode> nodes, OccurrenceIndex<SyntaxNode> parents,
+      Map<String, SourceFile> sources, Map<String, WrittenSourceAssociation> associations) {
+    var tokenViews = new HashMap<String, JavaSourceTokens>();
+    var ownedNames = new HashSet<SourceSpan>();
+    for (var node : nodes) {
+      var association = associations.get(node.nodeId());
+      if (node.value() instanceof SyntaxValue.MethodName name) {
+        var parent = parents.get(node);
+        if (association == null || association.methodSelector().isEmpty() || parent == null) {
+          throw new IllegalArgumentException("A method name requires its grammar-derived terminal-selector association");
+        }
+        var call = associations.get(parent.nodeId());
+        if (call == null || call.sourceKind() != JavaSourceKind.METHOD_INVOCATION || call.normalizedExpression().isPresent()
+            || !association.ownerPath().parent().equals(Optional.of(call.ownerPath()))) {
+          throw new IllegalArgumentException("A method name must belong to the original parsed invocation's method-select slot");
+        }
+        var tokens = tokenViews.computeIfAbsent(node.sourceFileKey(),
+            key -> JavaSourceTokens.capture(Objects.requireNonNull(sources.get(key)).content()));
+        validateMethodToken(name, association, parent, tokens);
+        if (!ownedNames.add(association.origin().orElseThrow())) {
+          throw new IllegalArgumentException("A written method identifier token can belong to only one invocation");
+        }
+      } else if (association != null && association.methodSelector().isPresent()) {
+        throw new IllegalArgumentException("Only a written method name can have terminal-selector provenance");
+      }
+    }
+  }
+
+  private static void validateMethodToken(SyntaxValue.MethodName name, WrittenSourceAssociation association, SyntaxNode call,
+      JavaSourceTokens tokens) {
+    var range = association.origin().orElseThrow();
+    var selector = association.methodSelector().orElseThrow();
+    var callRange = call.origin().orElseThrow();
+    if (selector.selectorRange().startOffset() != callRange.startOffset() || range.endOffsetExclusive() >= callRange.endOffsetExclusive()
+        || tokens.atOrAfter(range.startOffset()).filter(token -> token.kind() == JavaSourceTokens.Kind.IDENTIFIER
+            && token.start() == range.startOffset() && token.end() == range.endOffsetExclusive() && token.meaning().equals(name.spelling()))
+            .isEmpty()) {
+      throw new IllegalArgumentException("A method name must match the physical identifier and its meaning at the original selector");
+    }
+    var opening = tokens.atOrAfter(range.endOffsetExclusive())
+        .filter(token -> token.isOpeningParenthesis() && token.end() <= callRange.endOffsetExclusive());
+    if (opening.isEmpty() || tokens.closingParenthesis(opening.orElseThrow()).filter(token -> token.end() <= callRange.endOffsetExclusive())
+        .filter(token -> token.end() != callRange.endOffsetExclusive()).isPresent()) {
+      throw new IllegalArgumentException("A method name must precede the argument list of its owning invocation");
+    }
   }
 
   private static OccurrenceIndex<WrittenSourceAssociation> validateAssociations(Map<String, SyntaxNode> nodes,

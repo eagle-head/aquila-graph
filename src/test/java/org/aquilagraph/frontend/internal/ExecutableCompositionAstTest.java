@@ -38,6 +38,7 @@ import org.aquilagraph.identity.api.InputSnapshot;
 import org.aquilagraph.identity.api.JavaRelease;
 import org.aquilagraph.identity.api.SourceFile;
 import org.aquilagraph.identity.api.SourceOccurrence;
+import org.aquilagraph.identity.api.SourceSpan;
 import org.aquilagraph.source.retention.AstCodec;
 import org.aquilagraph.source.admission.AstValueAdmission;
 import org.aquilagraph.source.admission.CopiedAstValues;
@@ -45,6 +46,7 @@ import org.aquilagraph.source.api.AstCompletion;
 import org.aquilagraph.source.api.AstResult;
 import org.aquilagraph.source.api.FeatureContextOutcome;
 import org.aquilagraph.source.api.InvocationForm;
+import org.aquilagraph.source.api.InvocationName;
 import org.aquilagraph.source.api.SyntaxKind;
 import org.aquilagraph.source.api.SyntaxNode;
 import org.aquilagraph.source.api.SyntaxRole;
@@ -112,8 +114,13 @@ class ExecutableCompositionAstTest {
       assertEquals(List.of("IOException", "IllegalArgumentException"), statement.children(SyntaxRole.CATCH_CLAUSE).getFirst()
           .requiredChild(SyntaxRole.PARAMETER).requiredChild(SyntaxRole.DECLARED_TYPE).children(SyntaxRole.UNION_ALTERNATIVE).stream()
           .map(node -> written(node, source)).toList());
-      var invocation = nodes.stream().filter(node -> node.value() instanceof SyntaxValue.Invocation value
-          && value.name().equals("applyAsInt")).findFirst().orElseThrow();
+      var invocation = nested.requiredChild(SyntaxRole.BODY).descendantsAndSelf().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
+          && node.invocationName().knownSpelling().equals(Optional.of("applyAsInt"))).findFirst().orElseThrow();
+      var name = invocation.requiredChild(SyntaxRole.METHOD_NAME);
+      var start = source.indexOf("applyAsInt(", Math.toIntExact(nested.origin().orElseThrow().startOffset()));
+      assertEquals(new InvocationName.Verified("applyAsInt", new SourceSpan(name.sourceFileKey(), start, start + "applyAsInt".length())),
+          invocation.invocationName());
+      assertEquals("applyAsInt", written(name, source));
       assertTrue(body.invocationEvidence(invocation.nodeId()).isPresent());
       assertTrue(body.useEvidence(invocation.nodeId(), SyntaxRole.ARGUMENT, 0).isPresent());
       for (var node : nodes) {
@@ -338,7 +345,7 @@ class ExecutableCompositionAstTest {
     var original = new JavaAnalysisPipeline(new AnalysisEnvironmentCapture(new CompilerDependencyCapture())).analyze(snapshot(mixedSource()), CompilerConfiguration.forRelease(JavaRelease.JAVA_25), JavaTranslationPolicy.legacyAnalysis());
     var captured = SourceValueCapture.capture(original.aggregate().orElseThrow());
     var invocationKeys = captured.bodies().stream().flatMap(body -> body.root().descendantsAndSelf().stream())
-        .filter(node -> node.value() instanceof SyntaxValue.Invocation value && value.name().equals("applyAsInt"))
+        .filter(node -> node.value() instanceof SyntaxValue.Invocation && node.invocationName().knownSpelling().filter("applyAsInt"::equals).isPresent())
         .map(SyntaxNode::nodeId).toList();
     var bodies = captured.bodies().stream().map(body -> new CopiedAstValues.Body(body.methodKey(), body.root(), body.origin(),
         body.uses().stream().filter(use -> !invocationKeys.contains(use.consumerNodeId()) || use.role() != SyntaxRole.ARGUMENT).toList(),

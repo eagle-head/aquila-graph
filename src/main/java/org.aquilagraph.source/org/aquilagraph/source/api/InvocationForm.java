@@ -32,6 +32,18 @@ public enum InvocationForm {
   QUALIFIED_OBJECT_CREATION;
 
   /**
+   * Reports whether the grammar has a method identifier at this invocation.
+   *
+   * @return whether this form selects a named method
+   */
+  public boolean hasMethodName() {
+    return switch (this) {
+      case THIS_CONSTRUCTOR, SUPER_CONSTRUCTOR, QUALIFIED_SUPER_CONSTRUCTOR, OBJECT_CREATION, QUALIFIED_OBJECT_CREATION -> false;
+      default -> true;
+    };
+  }
+
+  /**
    * Returns whether the source form owns a receiver-expression child.
    *
    * @return whether a written receiver expression is represented

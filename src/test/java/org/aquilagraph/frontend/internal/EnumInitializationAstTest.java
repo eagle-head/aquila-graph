@@ -9,10 +9,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import org.aquilagraph.identity.api.CompilerConfiguration;
 import org.aquilagraph.identity.api.InputSnapshot;
 import org.aquilagraph.identity.api.JavaRelease;
 import org.aquilagraph.identity.api.SourceFile;
+import org.aquilagraph.identity.api.SourceSpan;
+import org.aquilagraph.source.api.InvocationName;
+import org.aquilagraph.source.api.SyntaxStructuralEdge;
 import org.aquilagraph.source.retention.AstCodec;
 import org.aquilagraph.source.api.AstCompletion;
 import org.aquilagraph.source.api.AstProfile;
@@ -57,6 +61,59 @@ class EnumInitializationAstTest {
     assertEquals(method.requiredChild(SyntaxRole.BODY), retained.body(method.value(SyntaxValue.ExecutableDeclaration.class).declarationKey()).orElseThrow().root());
     assertTrue(constants.getLast().children(SyntaxRole.CLASS_BODY).isEmpty());
     assertEquals("4", constants.getLast().children(SyntaxRole.ARGUMENT).getFirst().value(SyntaxValue.Literal.class).text());
+  }
+
+  @Test
+  void givenEnumArgumentWithWrittenCall_whenReboundAndDecoded_thenNameBelongsToTheCallAndOnlyTheCallHasACompilerAddress() throws IOException {
+    // Arrange
+    var source = "enum Example { A(helper()), B(helper(), tail()); Example(int n) {} Example(int n, long m) {} "
+        + "static int helper() { return 1; } static long tail() { return 2L; } }";
+    var start = source.indexOf("helper()");
+
+    // Act
+    var fresh = produce(source);
+    var decoded = AstCodec.decode(AstCodec.encode(fresh), fresh.identity());
+
+    // Assert
+    for (var result : List.of(fresh, decoded)) {
+      assertEquals(AstCompletion.COMPLETE, result.completion(), details(result));
+      var constant = constants(result).getFirst();
+      var call = constant.requiredChild(SyntaxRole.ARGUMENT);
+      var leaf = call.requiredChild(SyntaxRole.METHOD_NAME);
+      var range = new SourceSpan(constant.sourceFileKey(), start, start + "helper".length());
+      assertEquals(new InvocationName.Verified("helper", range), call.invocationName());
+      assertEquals(Optional.of(range), leaf.origin());
+      assertEquals(List.of(new SyntaxStructuralEdge(call.nodeId(), SyntaxRole.METHOD_NAME, 0, leaf.nodeId())),
+          result.aggregate().structuralEdges().stream().filter(edge -> edge.childKey().equals(leaf.nodeId())).toList());
+      assertEquals(constant.structuralPath().child(SyntaxRole.ARGUMENT, 0), call.structuralPath());
+      var scope = result.aggregate().executionSyntax(constant.value(SyntaxValue.VariableDeclaration.class).declarationKey()).orElseThrow();
+      assertEquals(Optional.of("type:Example#helper()"), call.requiredReference().symbolKey());
+      var use = scope.useEvidence(constant.nodeId(), SyntaxRole.ARGUMENT, 0).orElseThrow();
+      assertEquals("int", use.sourceType().displayName());
+      assertEquals("int", use.selectedTarget().displayName());
+      assertEquals(Optional.of("type:Example#<init>(int)"),
+          ((ExecutionScope.EnumConstant) scope.scope()).selectedConstructor().orElseThrow().symbolKey());
+      var addresses = scope.attributedOccurrences();
+      var root = addresses.stream().filter(address -> address.nodeKey().equals(constant.nodeId())).findFirst().orElseThrow().compilerPath();
+      assertEquals(List.of(root.child(SyntaxRole.INITIALIZER, 0).child(SyntaxRole.ARGUMENT, 0)),
+          addresses.stream().filter(address -> address.nodeKey().equals(call.nodeId())).map(address -> address.compilerPath()).toList());
+      assertTrue(addresses.stream().noneMatch(address -> address.nodeKey().equals(leaf.nodeId())));
+      assertTrue(scope.useEvidence(call.nodeId(), SyntaxRole.METHOD_NAME, 0).isEmpty());
+      var pair = constants(result).get(1);
+      var pairScope = result.aggregate().executionSyntax(pair.value(SyntaxValue.VariableDeclaration.class).declarationKey()).orElseThrow();
+      var operands = pair.children(SyntaxRole.ARGUMENT);
+      assertEquals(List.of("type:Example#helper()", "type:Example#tail()"),
+          operands.stream().map(operand -> operand.requiredReference().symbolKey().orElseThrow()).toList());
+      assertEquals(List.of("int", "long"), List.of(pairScope.useEvidence(pair.nodeId(), SyntaxRole.ARGUMENT, 0).orElseThrow().selectedTarget().displayName(),
+          pairScope.useEvidence(pair.nodeId(), SyntaxRole.ARGUMENT, 1).orElseThrow().selectedTarget().displayName()));
+      var pairRoot = pairScope.attributedOccurrences().stream().filter(address -> address.nodeKey().equals(pair.nodeId()))
+          .findFirst().orElseThrow().compilerPath().child(SyntaxRole.INITIALIZER, 0);
+      for (int position = 0; position < operands.size(); position++) {
+        var operand = operands.get(position);
+        assertEquals(pairRoot.child(SyntaxRole.ARGUMENT, position), pairScope.attributedOccurrences().stream()
+            .filter(address -> address.nodeKey().equals(operand.nodeId())).findFirst().orElseThrow().compilerPath());
+      }
+    }
   }
 
   @Test

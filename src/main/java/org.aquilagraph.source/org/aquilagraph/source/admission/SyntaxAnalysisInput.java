@@ -99,6 +99,7 @@ public record SyntaxAnalysisInput(InputSnapshot snapshot, AnalysisEnvironmentSna
     }
     var facts = CoverageActualFacts.capture(program, aggregate);
     var contexts = new CoverageContextIndex(evidence.writtenInventory(), evidence.attributedExpectations(), aggregate);
+    aggregate.ifPresent(value -> MethodSelectorAdmission.validate(value, contexts, evidence.writtenInventory()));
     ModuleServiceFacts.validateKnownOperands(evidence, facts);
     aggregate.ifPresent(value -> CoverageActualFacts.validateDeclarationMemberOrders(program, value));
     for (var fact : facts.references()) {
@@ -197,7 +198,8 @@ public record SyntaxAnalysisInput(InputSnapshot snapshot, AnalysisEnvironmentSna
       CoverageContextIndex contexts) {
     var kind = context.feature().orElseThrow().identifier();
     if (claimed.stream()
-        .anyMatch(fact -> facts.isSource(fact, syntax -> CoverageActualFacts.supportsNormalizedCompilerOccurrence(context, syntax)))) {
+        .anyMatch(fact -> facts.isSource(fact, syntax -> CoverageActualFacts.supportsNormalizedCompilerOccurrence(context, syntax)
+            || syntax.sourceAssociation().filter(association -> association.supportsMethodSelector(context)).isPresent()))) {
       return true;
     }
     var candidates = facts.atOwner(context.address().sourceFileKey(), context.address().ownerPath()).stream()

@@ -262,7 +262,7 @@ class WrittenExpressionAdmissionTest {
     var original = produce("class Example { Object operand() { return null; } String value() { return operand() + \"a\" + \"b\"; } }");
     var copied = SourceValueCapture.capture(original.aggregate());
     var operand = original.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
-        && node.value(SyntaxValue.Invocation.class).name().equals("operand")).findFirst().orElseThrow();
+        && node.invocationName().knownSpelling().filter("operand"::equals).isPresent()).findFirst().orElseThrow();
     var owner = original.aggregate().writtenSourceAssociation(operand.nodeId()).orElseThrow().ownerPath();
     var cases = List.of(new JavaTypeIdentity(JavaTypeCategory.VOID, "void", "void"),
         new JavaTypeIdentity(JavaTypeCategory.OTHER, "other", "other"));

@@ -220,7 +220,8 @@ public final class CoverageAdmission {
     var expected = context.requiresAttribution()
         ? lookup.findProjection(context.address()).map(AttributedCoverageExpectations.Projection::value)
         : context.writtenValue();
-    if (expected.isPresent() && !expected.equals(outcome.encounteredValue())) {
+    if (context.address().partition() != SourceContext.Partition.TREE && expected.isPresent()
+        && !expected.equals(outcome.encounteredValue())) {
       throw new IllegalArgumentException("Actual accessor encounters must exactly match the independent scalar/list projection");
     }
     if (outcome.support().mode() == FeatureContextOutcome.Mode.FAILED) {
@@ -343,7 +344,8 @@ public final class CoverageAdmission {
         || context.address().partition() == SourceContext.Partition.ATTRIBUTED_PROPERTY
         || context.address().partition() == SourceContext.Partition.MODULE_ENDPOINT;
     if (context.address().partition() != SourceContext.Partition.TRANSLATION && (context.requiresAttribution() != semantic
-        || (context.address().partition() == SourceContext.Partition.WRITTEN_PROPERTY) != context.writtenValue().isPresent())) {
+        || (context.address().partition() == SourceContext.Partition.WRITTEN_PROPERTY || context.parsedMethodName().isPresent()
+            || context.parsedConstructorForm().isPresent()) != context.writtenValue().isPresent())) {
       throw new IllegalArgumentException("Context evidence must use its exact written or attributed expectation stage");
     }
   }

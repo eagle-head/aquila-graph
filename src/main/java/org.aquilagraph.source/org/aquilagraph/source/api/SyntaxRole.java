@@ -24,6 +24,8 @@ public enum SyntaxRole {
   ANNOTATION_ARGUMENT("annotation-argument"),
   /** Written element name in a normal annotation pair. */
   ANNOTATION_ELEMENT_NAME("annotation-element-name"),
+  /** Written terminal identifier of a method invocation. */
+  METHOD_NAME("method-name"),
   /** Written type operand of a class literal or cast. */
   TYPE_OPERAND("type-operand"),
   /** The single written pattern tested by an instance test. */

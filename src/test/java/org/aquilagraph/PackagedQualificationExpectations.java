@@ -60,9 +60,9 @@ final class PackagedQualificationExpectations {
         Publication intent: DO_NOT_SAVE
         Publication subject: AST "%3$s"
         Publication software signature: "%2$s"
-        Publication source model: "java-source/24"
+        Publication source model: "java-source/25"
         Publication AST profile: "java-source-bounded/1"
-        Publication production revision: "javac-public/17"
+        Publication production revision: "javac-public/18"
         Publication content digest: "%4$s"
         Commit knowledge: NOT_STARTED
         """.formatted(run.identity().key(), identity.softwareSignature(), identity.astResultKey(), identity.canonicalContentDigest()));

@@ -339,7 +339,7 @@ class PublicAnalysisCompositionTest {
     assertEquals(AstLookupStatus.FOUND, lookup.status());
     assertEquals(identity, lookup.requestedIdentity());
     assertEquals(identity, retained.identity());
-    assertEquals("java-source/24", retained.identity().sourceModelVersion());
+    assertEquals("java-source/25", retained.identity().sourceModelVersion());
     assertEquals(original.qualification(), retained.qualification());
     assertArrayEquals(AstCodec.encode(original), AstCodec.encode(retained));
     assertEquals(PublicAstObservation.describe(original), PublicAstObservation.describe(retained));
@@ -482,8 +482,8 @@ class PublicAnalysisCompositionTest {
     assertEquals(AstLookupStatus.FOUND, lookup.status());
     assertEquals(identity, lookup.requestedIdentity());
     assertEquals(identity, retained.identity());
-    assertEquals("java-source/24", identity.sourceModelVersion());
-    assertEquals("javac-public/17", identity.semanticProductionRevision());
+    assertEquals("java-source/25", identity.sourceModelVersion());
+    assertEquals("javac-public/18", identity.semanticProductionRevision());
     var bytes = AstCodec.encode(original);
     assertArrayEquals(bytes, AstCodec.encode(retained));
     var decoded = AstCodec.decode(bytes, identity);
@@ -603,8 +603,8 @@ class PublicAnalysisCompositionTest {
     assertEquals(identity, lookup.requestedIdentity());
     var retained = restored.result().orElseThrow();
     assertEquals(identity, retained.identity());
-    assertEquals("java-source/24", identity.sourceModelVersion());
-    assertEquals("javac-public/17", identity.semanticProductionRevision());
+    assertEquals("java-source/25", identity.sourceModelVersion());
+    assertEquals("javac-public/18", identity.semanticProductionRevision());
     for (var result : List.of(original, retained)) {
       assertEquals(root, result.snapshot().sourceRoot());
       assertEquals(List.of(moduleFile, labelFile, sampleFile), result.snapshot().sourceFiles());
@@ -781,7 +781,7 @@ class PublicAnalysisCompositionTest {
   private static void assertSemanticScopes(AstResult result, int expectedScopes, String numbersKey, String sampleKey) {
     var scopes = result.aggregate().executionScopes().stream().map(scope -> result.aggregate().executionSyntax(scope.key()).orElseThrow())
         .filter(scope -> scope.root().descendantsAndSelf().stream().anyMatch(node -> node.syntaxKind() == SyntaxKind.INVOCATION
-            && node.value(SyntaxValue.Invocation.class).name().equals("selected"))).toList();
+            && node.invocationName().knownSpelling().equals(Optional.of("selected")))).toList();
     assertEquals(expectedScopes, scopes.size());
     assertEquals(2, scopes.stream().filter(scope -> scope.scope() instanceof ExecutionScope.Method).count());
     if (expectedScopes == 5) {
@@ -791,7 +791,7 @@ class PublicAnalysisCompositionTest {
     }
     for (var scope : scopes) {
       var invocation = scope.root().descendantsAndSelf().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
-          && node.value(SyntaxValue.Invocation.class).name().equals("selected")).findFirst().orElseThrow();
+          && node.invocationName().knownSpelling().equals(Optional.of("selected"))).findFirst().orElseThrow();
       assertSame(invocation, result.aggregate().node(invocation.nodeId()).orElseThrow());
       assertEquals(Optional.of(numbersKey + "#selected(long,long[])"), invocation.requiredReference().symbolKey());
       var form = scope.scope() instanceof ExecutionScope.Initializer || scope.scopeKey().equals(sampleKey + "#subject()")

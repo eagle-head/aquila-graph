@@ -11,11 +11,12 @@ final class SyntaxValueSupport {
   static final String EFFECTIVE_MODIFIERS_ARGUMENT = "effectiveModifiers";
   static final String OWNER_KEY_ARGUMENT = "ownerKey";
   static final String DECLARATION_KEY_ARGUMENT = "declarationKey";
-  private static final Set<String> RESERVED_TYPE_IDENTIFIERS = Set.of("abstract", "assert", "boolean", "break", "byte", "case", "catch",
-      "char", "class", "const", "continue", "default", "do", "double", "else", "enum", "extends", "final", "finally", "float", "for",
-      "goto", "if", "implements", "import", "instanceof", "int", "interface", "long", "native", "new", "package", "private", "protected",
-      "public", "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this", "throw", "throws", "transient", "try",
-      "void", "volatile", "while", "_", "true", "false", "null", "permits", "record", "sealed", "var", "yield");
+  private static final Set<String> RESERVED_IDENTIFIERS = Set.of("abstract", "assert", "boolean", "break", "byte", "case", "catch", "char",
+      "class", "const", "continue", "default", "do", "double", "else", "enum", "extends", "final", "finally", "float", "for", "goto", "if",
+      "implements", "import", "instanceof", "int", "interface", "long", "native", "new", "package", "private", "protected", "public",
+      "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this", "throw", "throws", "transient", "try", "void",
+      "volatile", "while", "_", "true", "false", "null");
+  private static final Set<String> RESTRICTED_TYPE_NAMES = Set.of("permits", "record", "sealed", "var", "yield");
 
   private SyntaxValueSupport() {
   }
@@ -32,7 +33,21 @@ final class SyntaxValueSupport {
   }
 
   static boolean isTypeIdentifier(String value) {
-    return !value.isEmpty() && !RESERVED_TYPE_IDENTIFIERS.contains(value) && Character.isJavaIdentifierStart(value.codePointAt(0))
+    return !RESTRICTED_TYPE_NAMES.contains(value) && isIdentifier(value);
+  }
+
+  static void requireMethodName(String value) {
+    if (!isMethodName(Objects.requireNonNull(value, "spelling"))) {
+      throw new IllegalArgumentException("A written method name requires an interpreted Java identifier");
+    }
+  }
+
+  static boolean isMethodName(String value) {
+    return isIdentifier(value) && value.codePoints().noneMatch(Character::isIdentifierIgnorable);
+  }
+
+  private static boolean isIdentifier(String value) {
+    return !value.isEmpty() && !RESERVED_IDENTIFIERS.contains(value) && Character.isJavaIdentifierStart(value.codePointAt(0))
         && value.codePoints().allMatch(Character::isJavaIdentifierPart);
   }
 

@@ -47,6 +47,7 @@ import org.aquilagraph.identity.api.CompilerConfiguration;
 import org.aquilagraph.identity.api.InputSnapshot;
 import org.aquilagraph.identity.api.JavaRelease;
 import org.aquilagraph.identity.api.SourceFile;
+import org.aquilagraph.identity.api.SourceSpan;
 import org.aquilagraph.source.api.AstCompletion;
 import org.aquilagraph.source.api.AstProductionRequest;
 import org.aquilagraph.source.api.AstProfile;
@@ -54,6 +55,7 @@ import org.aquilagraph.source.api.AstResult;
 import org.aquilagraph.source.api.InvocationApplicabilityMode;
 import org.aquilagraph.source.api.InvocationForm;
 import org.aquilagraph.source.api.InvocationMode;
+import org.aquilagraph.source.api.InvocationName;
 import org.aquilagraph.source.api.InvocationSelection;
 import org.aquilagraph.source.api.JavaTypeCategory;
 import org.aquilagraph.source.api.JavaTypeDeclarationIdentity;
@@ -146,7 +148,7 @@ class ArrayCloneInvocationTest {
           assertEquals(1, calls(restored).size());
           var invocation = call.value(SyntaxValue.Invocation.class);
           var selection = invocation.semantics().orElseThrow();
-          assertEquals("clone", invocation.name());
+          assertCloneName(restored, call, source.indexOf("clone()"));
           assertEquals(InvocationSelection.ARRAY_CLONE, selection.selection());
           assertEquals(InvocationMode.VIRTUAL, selection.mode());
           assertEquals(InvocationForm.INSTANCE_EXPRESSION, selection.form());
@@ -216,6 +218,21 @@ class ArrayCloneInvocationTest {
         == InvocationSelection.NAMED_EXECUTABLE));
     assertTrue(calls.stream().allMatch(node -> node.semanticReference().orElseThrow().status() == ResolutionStatus.RESOLVED));
     assertTrue(calls.stream().allMatch(node -> node.semanticReference().orElseThrow().symbolKey().isPresent()));
+    var target = new JavaTypeDeclarationIdentity(Optional.empty(), "Example").declarationKey() + "#clone()";
+    var noArguments = calls.stream().filter(node -> node.requiredReference().symbolKey().equals(Optional.of(target)))
+        .findFirst().orElseThrow();
+    assertCloneName(result, noArguments, source.lastIndexOf("clone()"));
+  }
+
+  private static void assertCloneName(AstResult ast, SyntaxNode call, int start) {
+    var range = new SourceSpan(call.sourceFileKey(), start, start + "clone".length());
+    var leaf = call.requiredChild(SyntaxRole.METHOD_NAME);
+    assertEquals(new InvocationName.Verified("clone", range), call.invocationName());
+    assertEquals(List.of(leaf.nodeId()), ast.aggregate().rangeTuples().stream().filter(tuple -> tuple.range().equals(range))
+        .map(tuple -> tuple.nodeKey()).toList());
+    assertEquals(List.of(call.nodeId()), ast.aggregate().structuralEdges().stream()
+        .filter(edge -> edge.childKey().equals(leaf.nodeId()) && edge.role() == SyntaxRole.METHOD_NAME && edge.position() == 0)
+        .map(edge -> edge.parentKey()).toList());
   }
 
   @TestFactory
@@ -254,7 +271,7 @@ class ArrayCloneInvocationTest {
       var invocation = translateWithGap(source, gap);
 
       // Assert
-      assertEquals("clone", invocation.value(SyntaxValue.Invocation.class).name());
+      assertEquals("clone", invocation.invocationName().knownSpelling().orElseThrow());
       assertTrue(invocation.value(SyntaxValue.Invocation.class).semantics()
           .filter(value -> value.selection() == InvocationSelection.ARRAY_CLONE).isEmpty());
       assertEquals(ResolutionStatus.UNRESOLVED, invocation.semanticReference().orElseThrow().status());

@@ -649,7 +649,7 @@ class LexicalSourceAstTest {
       assertEquals(ownerKey, type.value(SyntaxValue.TypeDeclaration.class).declarationKey());
       for (var name : List.of("record", "var", "sealed")) {
         var invocation = ast.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
-            && node.value(SyntaxValue.Invocation.class).name().equals(name)).findFirst().orElseThrow();
+            && node.invocationName().knownSpelling().filter(name::equals).isPresent()).findFirst().orElseThrow();
         assertReference(invocation, ReferenceKind.METHOD, ownerKey + "#" + name + "()", name + "()", source);
       }
     }

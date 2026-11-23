@@ -24,12 +24,15 @@ import javax.lang.model.element.VariableElement;
 import org.aquilagraph.frontend.internal.JavaAnnotationProjector.DeclarationSite;
 import org.aquilagraph.identity.api.SourceFile;
 import org.aquilagraph.source.api.InvocationForm;
+import org.aquilagraph.source.api.JavaSourceKind;
 import org.aquilagraph.source.api.SyntaxChild;
 import org.aquilagraph.source.api.SyntaxKind;
 import org.aquilagraph.source.api.SyntaxNode;
 import org.aquilagraph.source.api.SyntaxRole;
 import org.aquilagraph.source.api.SyntaxStructuralPath;
+import org.aquilagraph.source.api.SyntaxType;
 import org.aquilagraph.source.api.SyntaxValue;
+import org.aquilagraph.source.api.WrittenSourceAssociation;
 
 /** Projects ordered written attachments without owning source-copy correspondence or publication. */
 final class JavaWrittenAttachmentProjector {
@@ -140,6 +143,9 @@ final class JavaWrittenAttachmentProjector {
             && invocation.getMethodSelect() instanceof MemberSelectTree selection) {
           complete &= appendType(selection.getExpression(), SyntaxRole.QUALIFIER, 0, path, children, context);
         }
+        if (original.syntaxKind() == SyntaxKind.INVOCATION) {
+          appendMethodName(creatingPath, path, children);
+        }
       }
       case MemberSelectTree selection -> {
         if (original.syntaxKind() == SyntaxKind.CLASS_LITERAL) {
@@ -171,6 +177,18 @@ final class JavaWrittenAttachmentProjector {
 
   private String localHeaderKey(ProjectionContext context, VariableTree variable) {
     return context.sourceFile().sourceFileKey() + ':' + sourceEvidence.rawStart(context.unit(), variable);
+  }
+
+  private void appendMethodName(TreePath call, SyntaxStructuralPath path, List<SyntaxChild> children) {
+    treeInventory.invocationSelector(call).filter(selector -> selector.nameRange().isPresent()).ifPresent(selector -> {
+      var range = selector.nameRange().orElseThrow();
+      var leaf = SyntaxNode.source(range.sourceFileKey(), path.child(SyntaxRole.METHOD_NAME, 0), JavaSourceKind.IDENTIFIER,
+          SyntaxKind.METHOD_NAME, SyntaxType.NotApplicable.INSTANCE, new SyntaxValue.MethodName(selector.name().orElseThrow()), List.of(),
+          Optional.empty(), range);
+      sourceAssociations.retain(leaf, WrittenSourceAssociation.methodName(leaf, treeInventory.parsedOwnerPath(call).orElseThrow(),
+          JavaSourceKind.valueOf(selector.selectorPath().getLeaf().getKind().name()), selector.selectorRange().orElseThrow()));
+      children.add(new SyntaxChild(SyntaxRole.METHOD_NAME, 0, leaf));
+    });
   }
 
   private boolean appendLocal(VariableTree variable, TreePath creatingPath, SyntaxStructuralPath path, List<SyntaxChild> children,

@@ -382,8 +382,8 @@ class RecursiveDeclarationCompositionAstTest {
           var attempt = body.root().children(SyntaxRole.STATEMENT).getLast();
           assertEquals(List.of(SyntaxRole.RESOURCE, SyntaxRole.TRY_BLOCK, SyntaxRole.CATCH_CLAUSE, SyntaxRole.FINALLY_BLOCK),
               attempt.children().stream().map(SyntaxChild::role).toList());
-          var call = body.root().descendantsAndSelf().stream().filter(node -> node.value() instanceof SyntaxValue.Invocation invocation
-              && invocation.name().equals("applyAsInt")).findFirst().orElseThrow();
+          var call = body.root().descendantsAndSelf().stream().filter(node -> node.value() instanceof SyntaxValue.Invocation
+              && node.invocationName().knownSpelling().filter("applyAsInt"::equals).isPresent()).findFirst().orElseThrow();
           assertEquals("int", body.useEvidence(call.nodeId(), SyntaxRole.ARGUMENT, 0).orElseThrow().selectedTarget().displayName());
           assertTrue(body.invocationEvidence(call.nodeId()).isPresent());
           assertTrue(body.root().descendantsAndSelf().stream().anyMatch(node -> node.syntaxKind() == SyntaxKind.BINDING_PATTERN));
@@ -413,7 +413,7 @@ class RecursiveDeclarationCompositionAstTest {
     assertTrue(sourceNodes.stream().anyMatch(node -> node.syntaxKind() == SyntaxKind.WHILE_LOOP));
     assertFalse(executionNodes.stream().anyMatch(node -> node.syntaxKind() == SyntaxKind.WHILE_LOOP));
     assertTrue(executionNodes.stream().anyMatch(node -> node.syntaxKind() == SyntaxKind.OBJECT_CREATION));
-    assertTrue(executionNodes.stream().anyMatch(node -> node.value() instanceof SyntaxValue.Invocation value && value.name().equals("accept")));
+    assertTrue(executionNodes.stream().anyMatch(node -> node.value() instanceof SyntaxValue.Invocation && node.invocationName().knownSpelling().filter("accept"::equals).isPresent()));
     assertFalse(cfg.methods().getFirst().blockers().stream().flatMap(value -> value.occurrence().stream())
         .map(value -> ast.node(value).orElseThrow()).anyMatch(node -> node.syntaxKind() == SyntaxKind.WHILE_LOOP));
     assertEquals(MethodCfgState.UNSUPPORTED, cfg.methods().getLast().state());

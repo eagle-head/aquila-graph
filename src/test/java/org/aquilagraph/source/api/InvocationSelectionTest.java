@@ -152,13 +152,36 @@ class InvocationSelectionTest {
     var named = new InvocationSemantics(InvocationMode.VIRTUAL,
         new JavaTypeReference(INTS.identity(), Optional.empty()), InvocationForm.INSTANCE_EXPRESSION, InvocationSelection.NAMED_EXECUTABLE);
     var target = Optional.of(reference(ReferenceKind.METHOD, "java.base/java.lang.Object#clone()"));
+    var receiver = List.of(receiver(CALL_PATH, INTS));
 
     // Act
-    var failure = assertThrows(IllegalArgumentException.class,
-        () -> call(CALL_PATH, INTS, named, List.of(receiver(CALL_PATH, INTS)), target));
+    var known = assertThrows(IllegalArgumentException.class, () -> call(CALL_PATH, INTS, named, receiver, target));
+    var unknown = assertThrows(IllegalArgumentException.class,
+        () -> SyntaxNode.withoutDirectSource(SOURCE, CALL_PATH, JavaSourceKind.METHOD_INVOCATION, SyntaxKind.INVOCATION, INTS,
+            new SyntaxValue.Invocation(Optional.empty(), named.form(), Optional.of(named)), receiver, target));
 
     // Assert
-    assertTrue(failure.getMessage().contains("cannot select a named executable"));
+    assertEquals("A resolved array clone cannot select a named executable declaration", known.getMessage());
+    assertEquals(known.getMessage(), unknown.getMessage());
+  }
+
+  @Test
+  void givenNestedOwnersAndOpaqueMethodKeys_whenReadingTheSelectedMethodName_thenOnlyResolvedExecutableSignaturesYieldAName() {
+    // Arrange
+    var local = reference(ReferenceKind.METHOD, "type:sample.Owner#outer(int):type:14:63#apply(java.lang.String[],long[][])");
+    var opaque = List.of("caller-defined-key", "owner#partial", "owner#field:count", "owner#illegal-name()", "owner#<init>()");
+    var error = new SemanticReference(ReferenceKind.METHOD, ResolutionStatus.ERROR, Optional.of("owner#apply()"), Optional.empty(),
+        List.of(), List.of(), Optional.empty());
+
+    // Act
+    var selected = local.resolvedMethodName();
+    var absent = opaque.stream().map(key -> reference(ReferenceKind.METHOD, key).resolvedMethodName()).toList();
+
+    // Assert
+    assertEquals(Optional.of("apply"), selected);
+    assertTrue(absent.stream().allMatch(Optional::isEmpty));
+    assertTrue(error.resolvedMethodName().isEmpty());
+    assertTrue(reference(ReferenceKind.FIELD, "owner#apply()").resolvedMethodName().isEmpty());
   }
 
   @Test
@@ -168,7 +191,7 @@ class InvocationSelectionTest {
 
     // Act
     var failure = assertThrows(IllegalArgumentException.class,
-        () -> new SyntaxValue.Invocation("copy", InvocationForm.INSTANCE_EXPRESSION, Optional.of(semantics)));
+        () -> new SyntaxValue.Invocation(Optional.of("copy"), InvocationForm.INSTANCE_EXPRESSION, Optional.of(semantics)));
 
     // Assert
     assertTrue(failure.getMessage().contains("clone member name"));
@@ -289,6 +312,6 @@ class InvocationSelectionTest {
   private static SyntaxNode call(SyntaxStructuralPath path, SyntaxType result, InvocationSemantics semantics, List<SyntaxChild> children,
       Optional<SemanticReference> reference) {
     return SyntaxNode.withoutDirectSource(SOURCE, path, JavaSourceKind.METHOD_INVOCATION, SyntaxKind.INVOCATION, result,
-        new SyntaxValue.Invocation("clone", semantics.form(), Optional.of(semantics)), children, reference);
+        new SyntaxValue.Invocation(Optional.of("clone"), semantics.form(), Optional.of(semantics)), children, reference);
   }
 }

@@ -1,12 +1,16 @@
 package org.aquilagraph.source.internal;
 
-import java.util.Optional;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.function.UnaryOperator;
+import org.aquilagraph.identity.api.AstIdentity;
 import org.aquilagraph.source.internal.AstValueSchema.Fields;
 import org.aquilagraph.identity.api.CanonicalValueWriter;
 import org.aquilagraph.source.admission.CopiedAstValues;
-import org.aquilagraph.source.admission.SyntaxAnalysisInput;
 import org.aquilagraph.source.api.AstResult;
 import org.aquilagraph.source.api.LanguageFeatureCoverageResult;
+import org.aquilagraph.source.retention.AstCodec;
 
 /** Supplies retained aggregate frames independently of aggregate admission. */
 final class RetainedSourceFixture {
@@ -18,17 +22,58 @@ final class RetainedSourceFixture {
   }
 
   static byte[] payloadWithAggregate(AstResult result, CopiedAstValues aggregate, LanguageFeatureCoverageResult coverage) {
-    var format = result.identity().sourceModelVersion();
-    var writer = new CanonicalValueWriter(format);
+    return envelope(result, aggregate, coverage, result.identity());
+  }
+
+  static ExactEnvelope exactEnvelope(AstResult result, CopiedAstValues aggregate) throws NoSuchAlgorithmException {
+    return exactEnvelope(result, aggregate, result.coverage());
+  }
+
+  static ExactEnvelope exactEnvelope(AstResult result, CopiedAstValues aggregate, LanguageFeatureCoverageResult coverage)
+      throws NoSuchAlgorithmException {
+    return exactEnvelope(result, aggregate, coverage, UnaryOperator.identity());
+  }
+
+  static ExactEnvelope exactEnvelope(AstResult result, UnaryOperator<byte[]> change) throws NoSuchAlgorithmException {
+    return exactEnvelope(result, SourceValueCapture.capture(result.aggregate()), result.coverage(), change);
+  }
+
+  private static ExactEnvelope exactEnvelope(AstResult result, CopiedAstValues aggregate, LanguageFeatureCoverageResult coverage, UnaryOperator<byte[]> change)
+      throws NoSuchAlgorithmException {
+    var original = result.identity();
+    var canonical = new CanonicalValueWriter("canonical-java-source/1");
+    canonical.text(original.sourceModelVersion());
+    canonical.text(result.profile().version());
+    canonical.text(original.semanticProductionRevision());
+    writeInput(canonical, new RetainedValueCodec(true), result, aggregate, coverage, true);
+    var digest = MessageDigest.getInstance("SHA-256").digest(change.apply(canonical.toByteArray()));
+    var identity = AstIdentity.fromContent(original.softwareSignature(), original.sourceModelVersion(), original.astProfileVersion(),
+        original.semanticProductionRevision(), "ast-content:" + HexFormat.of().formatHex(digest));
+    return new ExactEnvelope(identity, change.apply(envelope(result, aggregate, coverage, identity)));
+  }
+
+  record ExactEnvelope(AstIdentity identity, byte[] bytes) {
+    AstResult decode() {
+      return AstCodec.decode(bytes, identity);
+    }
+  }
+
+  private static byte[] envelope(AstResult result, CopiedAstValues aggregate, LanguageFeatureCoverageResult coverage, AstIdentity identity) {
+    var writer = new CanonicalValueWriter(identity.sourceModelVersion());
     var codec = new RetainedValueCodec(false);
     writer.text(result.profile().version());
     writer.text(result.identity().semanticProductionRevision());
     writer.text(result.completion().name());
-    codec.write(writer, result.identity());
-    var input = new SyntaxAnalysisInput(result.snapshot(), result.environment(), result.program(), Optional.of(result.aggregate()),
-        result.diagnostics(), result.coverage());
+    codec.write(writer, identity);
+    writeInput(writer, codec, result, aggregate, coverage, false);
+    return writer.toByteArray();
+  }
+
+  private static void writeInput(CanonicalValueWriter writer, RetainedValueCodec codec, AstResult result, CopiedAstValues aggregate,
+      LanguageFeatureCoverageResult coverage, boolean canonical) {
+    var input = SourceValueCapture.capture(result);
     var shape = (Fields) AstValueSchema.shape(input);
-    var components = shape.components(input, false);
+    var components = shape.components(input, canonical);
     writer.text(shape.tag());
     writer.count(components.size());
     for (var index = 0; index < components.size(); index++) {
@@ -44,6 +89,5 @@ final class RetainedSourceFixture {
         codec.write(writer, field.equals("languageFeatureCoverageResult") ? coverage : components.get(index).value());
       }
     }
-    return writer.toByteArray();
   }
 }

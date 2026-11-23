@@ -1,4 +1,4 @@
-package org.aquilagraph.frontend.internal;
+package org.aquilagraph.source.admission;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -7,29 +7,38 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** Immutable complete-unit lexical view with translated spelling and original UTF-16 offsets. */
-final class JavaSourceTokens {
+/**
+ * Significant tokens of one captured Java file, in lexical order. Each token retains its physical UTF-16 boundaries and translated
+ * spelling. Trivia is available through the underlying {@link JavaTranslatedSource}.
+ */
+public final class JavaSourceTokens {
   private static final char CHARACTER_DELIMITER = '\'';
   private static final List<String> COMPOUND_SYMBOLS = List.of(">>>=", "<<=", ">>=", "...", ">>>", "::", "->", "++", "--", "==", "<=", ">=",
       "!=", "&&", "||", "+=", "-=", "*=", "/=", "&=", "|=", "^=", "%=", "<<", ">>");
   private final List<Token> tokens;
   private final Map<Integer, Token> pairedParentheses;
+  private final Map<Integer, Token> enclosingParentheses;
   private final Map<Integer, List<Token>> parenthesizedCommas;
   private final JavaTranslatedSource capturedSource;
 
   private JavaSourceTokens(List<Token> tokens, JavaTranslatedSource source) {
     this.tokens = List.copyOf(tokens);
     var commas = new HashMap<Integer, List<Token>>();
-    pairedParentheses = matchParentheses(tokens, commas);
+    var enclosing = new HashMap<Integer, Token>();
+    pairedParentheses = matchParentheses(tokens, commas, enclosing);
+    enclosingParentheses = Map.copyOf(enclosing);
     commas.replaceAll((start, values) -> List.copyOf(values));
     parenthesizedCommas = Map.copyOf(commas);
     capturedSource = source;
   }
 
-  private static Map<Integer, Token> matchParentheses(List<Token> tokens, Map<Integer, List<Token>> commas) {
+  private static Map<Integer, Token> matchParentheses(List<Token> tokens, Map<Integer, List<Token>> commas, Map<Integer, Token> enclosing) {
     var open = new ArrayDeque<Token>();
     var pairs = new HashMap<Integer, Token>();
     tokens.forEach(token -> {
+      if (!open.isEmpty()) {
+        enclosing.put(token.start(), open.element());
+      }
       if (token.isOpeningParenthesis()) {
         open.push(token);
       } else if (token.isClosingParenthesis() && !open.isEmpty()) {
@@ -43,33 +52,90 @@ final class JavaSourceTokens {
     return Map.copyOf(pairs);
   }
 
-  /** Includes commas in generic types or other unparenthesized constructs at this depth. */
-  List<Token> possibleArgumentSeparators(long openingEnd, long listEnd) {
+  Optional<Token> enclosingParenthesis(Token token) {
+    return Optional.ofNullable(enclosingParentheses.get(token.start()));
+  }
+
+  Optional<Token> outermostOpeningSince(Token token, long start) {
+    var enclosing = enclosingParenthesis(token);
+    var result = Optional.<Token>empty();
+    while (enclosing.isPresent() && enclosing.orElseThrow().start() >= start) {
+      result = enclosing;
+      enclosing = enclosingParenthesis(enclosing.orElseThrow());
+    }
+    return result;
+  }
+
+  /**
+   * Selects potential commas in the parenthesized argument list, including generic type separators.
+   *
+   * @param openingEnd
+   *          end of the opening parenthesis
+   * @param listEnd
+   *          end of the list
+   * @return potential separators
+   */
+  public List<Token> possibleArgumentSeparators(long openingEnd, long listEnd) {
     var candidates = parenthesizedCommas.getOrDefault(Math.toIntExact(openingEnd), List.of());
     return candidates.isEmpty() || candidates.getLast().start() < listEnd
         ? candidates
         : candidates.stream().takeWhile(token -> token.start() < listEnd).toList();
   }
 
-  Optional<Token> closingParenthesis(Token opening) {
+  /**
+   * Finds the matching closing parenthesis.
+   *
+   * @param opening
+   *          opening parenthesis from this token view
+   * @return matching closing token, empty for an unmatched opening position
+   */
+  public Optional<Token> closingParenthesis(Token opening) {
     return Optional.ofNullable(pairedParentheses.get(opening.start())).filter(Token::isClosingParenthesis);
   }
 
-  Optional<Token> openingParenthesis(Token closing) {
+  /**
+   * Finds the matching opening parenthesis.
+   *
+   * @param closing
+   *          closing parenthesis from this token view
+   * @return matching opening token, empty for an unmatched closing position
+   */
+  public Optional<Token> openingParenthesis(Token closing) {
     return Optional.ofNullable(pairedParentheses.get(closing.start())).filter(Token::isOpeningParenthesis);
   }
 
-  Optional<Token> before(long offset) {
+  /**
+   * Examines the nearest token whose start precedes a physical offset.
+   *
+   * @param offset
+   *          raw UTF-16 offset
+   * @return preceding token, empty if the offset falls inside that token or no token starts before the offset
+   */
+  public Optional<Token> before(long offset) {
     var index = firstIndexStartingAtOrAfter(offset);
     return index == 0 ? Optional.empty() : Optional.of(tokens.get(index - 1)).filter(token -> token.end() <= offset);
   }
 
-  Optional<Token> atOrAfter(long offset) {
+  /**
+   * Finds the first token starting at or after a physical offset.
+   *
+   * @param offset
+   *          raw UTF-16 offset
+   * @return following token, empty when no token starts at or after the offset
+   */
+  public Optional<Token> atOrAfter(long offset) {
     var index = firstIndexStartingAtOrAfter(offset);
     return index == tokens.size() ? Optional.empty() : Optional.of(tokens.get(index));
   }
 
-  static JavaSourceTokens capture(String source) {
+  /**
+   * Captures the significant tokens of a complete source file.
+   *
+   * @param source
+   *          captured file content
+   * @return complete token view
+   */
+  public static JavaSourceTokens capture(String source) {
     var decoded = JavaTranslatedSource.capture(source);
     var text = decoded.text();
     var result = new ArrayList<Token>();
@@ -104,15 +170,32 @@ final class JavaSourceTokens {
     return new JavaSourceTokens(result, decoded);
   }
 
-  JavaTranslatedSource source() {
+  /**
+   * Returns the Unicode translation underlying these tokens.
+   *
+   * @return translated source
+   */
+  public JavaTranslatedSource source() {
     return capturedSource;
   }
 
-  List<Token> all() {
+  /**
+   * Returns all significant physical tokens in source order.
+   *
+   * @return immutable token list
+   */
+  public List<Token> all() {
     return tokens;
   }
 
-  int firstIndexStartingAtOrAfter(long offset) {
+  /**
+   * Locates the first token starting at or after a raw offset.
+   *
+   * @param offset
+   *          raw UTF-16 offset
+   * @return token index, or the token count at end of file
+   */
+  public int firstIndexStartingAtOrAfter(long offset) {
     int low = 0;
     int high = tokens.size();
     while (low < high) {
@@ -126,11 +209,29 @@ final class JavaSourceTokens {
     return low;
   }
 
-  List<Token> within(long start, long end) {
+  /**
+   * Selects complete tokens in a physical range.
+   *
+   * @param start
+   *          inclusive start
+   * @param end
+   *          exclusive end
+   * @return tokens in source order
+   */
+  public List<Token> within(long start, long end) {
     return tokens.stream().filter(token -> token.start() >= start && token.end() <= end).toList();
   }
 
-  Optional<Token> closingBrace(long start, long end) {
+  /**
+   * Finds a closing brace ending at the supplied boundary.
+   *
+   * @param start
+   *          inclusive lower bound
+   * @param end
+   *          exclusive end of the brace
+   * @return matching brace
+   */
+  public Optional<Token> closingBrace(long start, long end) {
     return tokens.stream().filter(token -> token.start() >= start && token.end() == end)
         .filter(token -> token.kind() == Kind.SYMBOL && "}".equals(token.value())).findFirst();
   }
@@ -279,17 +380,52 @@ final class JavaSourceTokens {
     return character >= '0' && character <= '9';
   }
 
-  enum Kind {
-    IDENTIFIER, NUMBER, CHARACTER, STRING, TEXT_BLOCK, SYMBOL
+  /** Lexical categories before grammatical interpretation. */
+  public enum Kind {
+    /** Identifier-shaped token. */
+    IDENTIFIER,
+    /** Numeric literal. */
+    NUMBER,
+    /** Character literal. */
+    CHARACTER,
+    /** String literal. */
+    STRING,
+    /** Text block literal. */
+    TEXT_BLOCK,
+    /** Punctuation or operator. */
+    SYMBOL
   }
 
-  /** Keeps translated spelling and compiler identifier interpretation separate from original offsets. */
-  record Token(Kind kind, String value, String meaning, int start, int end) {
-    boolean isOpeningParenthesis() {
+  /**
+   * A significant token in captured source.
+   *
+   * @param kind
+   *          lexical category
+   * @param value
+   *          translated spelling
+   * @param meaning
+   *          interpreted spelling with identifier-ignorable characters removed
+   * @param start
+   *          physical inclusive offset
+   * @param end
+   *          physical exclusive offset
+   */
+  public record Token(Kind kind, String value, String meaning, int start, int end) {
+    /**
+     * Identifies an opening parenthesis.
+     *
+     * @return whether this token opens a parenthesized list
+     */
+    public boolean isOpeningParenthesis() {
       return kind == Kind.SYMBOL && "(".equals(value);
     }
 
-    boolean isClosingParenthesis() {
+    /**
+     * Identifies a closing parenthesis.
+     *
+     * @return whether this token closes a parenthesized list
+     */
+    public boolean isClosingParenthesis() {
       return kind == Kind.SYMBOL && ")".equals(value);
     }
   }

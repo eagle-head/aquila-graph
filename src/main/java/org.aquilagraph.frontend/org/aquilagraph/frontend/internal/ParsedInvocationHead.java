@@ -1,5 +1,6 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.admission.JavaSourceTokens;
 import com.sun.source.tree.AnnotatedTypeTree;
 import com.sun.source.tree.AnnotationTree;
 import com.sun.source.tree.ArrayAccessTree;
@@ -20,7 +21,7 @@ import java.util.stream.Stream;
 import javax.lang.model.SourceVersion;
 import javax.tools.Diagnostic;
 import org.aquilagraph.frontend.internal.JavaCoverageTopology.Owner;
-import org.aquilagraph.frontend.internal.JavaSourceTokens.Token;
+import org.aquilagraph.source.admission.JavaSourceTokens.Token;
 
 /** Corroborates the head immediately before a written argument list using original parse-time grammar. */
 record ParsedInvocationHead(Owner owner, TreePath path, ParsedOperandOrder operands, JavaSourceEvidence positions,

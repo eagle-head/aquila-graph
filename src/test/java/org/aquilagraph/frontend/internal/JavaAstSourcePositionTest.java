@@ -54,6 +54,7 @@ import org.aquilagraph.source.api.DiagnosticStage;
 import org.aquilagraph.source.api.JavaType;
 import org.aquilagraph.source.api.JavaTypeDeclarationIdentity;
 import org.aquilagraph.source.api.JavaSourceKind;
+import org.aquilagraph.source.api.InvocationName;
 import org.aquilagraph.source.api.MethodBodyOrigin;
 import org.aquilagraph.source.internal.AstResultAdmission;
 import org.aquilagraph.source.api.AstCompletion;
@@ -202,6 +203,10 @@ class JavaAstSourcePositionTest {
           assertEquals(Optional.of(MethodBodyOrigin.SOURCE_AST), aggregate.methodBodyOrigin(liveKey));
           var origin = fault == call ? MethodBodyOrigin.UNAVAILABLE_SOURCE_POSITION : MethodBodyOrigin.COMPILER_ATTRIBUTED_BODY;
           assertEquals(Optional.of(origin), aggregate.methodBodyOrigin(runKey));
+          var retained = ast.body(runKey).orElseThrow().root().descendantsAndSelf().stream()
+              .filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION).toList();
+          assertEquals(List.of(new InvocationName.Unlocated("ok")), retained.stream().map(SyntaxNode::invocationName).toList());
+          assertEquals(Optional.of(okKey), retained.getFirst().requiredReference().symbolKey());
           var cfg = CfgDerivers.standard().derive(ast, new CfgRequest(ast.identity(), List.of(runKey, liveKey),
               CfgProfile.JAVA_BOUNDED));
           var refused = cfg.methods().stream().filter(method -> method.methodKey().equals(runKey)).findFirst().orElseThrow();

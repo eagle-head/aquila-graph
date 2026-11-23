@@ -187,12 +187,12 @@ class SemanticDecisionCollaborationTest {
     return result.aggregate().executionScopes().stream()
         .map(scope -> result.aggregate().executionSyntax(scope.key()).orElseThrow())
         .filter(scope -> scope.root().descendantsAndSelf().stream().anyMatch(node -> node.syntaxKind() == SyntaxKind.INVOCATION
-            && node.value(SyntaxValue.Invocation.class).name().equals("selected")))
+            && node.invocationName().knownSpelling().filter("selected"::equals).isPresent()))
         .toList();
   }
 
   private static SyntaxNode invocation(ExecutionSyntax scope, String name) {
     return scope.root().descendantsAndSelf().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
-        && node.value(SyntaxValue.Invocation.class).name().equals(name)).findFirst().orElseThrow();
+        && node.invocationName().knownSpelling().filter(name::equals).isPresent()).findFirst().orElseThrow();
   }
 }

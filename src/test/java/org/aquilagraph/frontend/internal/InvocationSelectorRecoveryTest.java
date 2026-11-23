@@ -96,7 +96,7 @@ class InvocationSelectorRecoveryTest {
     assertTrue(body.invocationEvidence(gap.nodeId()).isEmpty());
     assertEquals(Optional.of(span(file, VALID + ";", VALID.length())), call.origin());
     assertEquals(SyntaxKind.INVOCATION, call.syntaxKind());
-    assertEquals("ok", call.value(SyntaxValue.Invocation.class).name());
+    assertEquals("ok", call.invocationName().knownSpelling().orElseThrow());
     assertEquals(InvocationForm.INSTANCE_IMPLICIT, call.value(SyntaxValue.Invocation.class).form());
     assertEquals(Optional.of(ok), call.requiredReference().symbolKey());
     assertEquals(0, body.invocationArity(call.nodeId()).orElseThrow().formalCount());

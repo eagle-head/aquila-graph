@@ -5,8 +5,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.stream.Collectors;
 import org.aquilagraph.source.api.AttributedCoverageExpectations;
+import org.aquilagraph.identity.api.SourceSpan;
 import org.aquilagraph.source.api.AttributedCoverageExpectations.Projection;
 import org.aquilagraph.source.api.JavaAstAggregate;
 import org.aquilagraph.source.api.SourceContext;
@@ -108,6 +110,12 @@ public final class CoverageContextIndex {
    */
   public List<SourceContext> at(Partition partition, String source, SourceOwnerPath path) {
     return positions.getOrDefault(partition, Map.of()).getOrDefault(source, Map.of()).getOrDefault(path, List.of());
+  }
+
+  OptionalLong firstTreeStart(String source, SourceOwnerPath subtree) {
+    return positions.getOrDefault(Partition.TREE, Map.of()).getOrDefault(source, Map.of()).entrySet().stream()
+        .filter(entry -> subtree.isAncestorOf(entry.getKey())).flatMap(entry -> entry.getValue().stream())
+        .flatMap(context -> context.origins().stream()).mapToLong(SourceSpan::startOffset).min();
   }
 
   /**

@@ -1,5 +1,6 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.admission.JavaTranslatedSource;
 import java.util.Objects;
 import java.util.Optional;
 import org.aquilagraph.identity.api.SourceSpan;

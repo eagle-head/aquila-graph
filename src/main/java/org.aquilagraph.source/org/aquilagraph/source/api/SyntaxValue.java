@@ -2261,25 +2261,53 @@ public sealed interface SyntaxValue {
   }
 
   /**
+   * Interpreted Java identifier held by a written method-name leaf.
+   *
+   * @param spelling
+   *          interpreted spelling of the original selector token
+   */
+  record MethodName(String spelling) implements SyntaxValue {
+    /** Validates the written identifier. */
+    public MethodName {
+      SyntaxValueSupport.requireMethodName(spelling);
+    }
+
+    /**
+     * Checks whether the interpreted spelling is an admissible Java method identifier.
+     *
+     * @param spelling
+     *          interpreted token text
+     * @return whether the token can name a method
+     */
+    public static boolean isIdentifier(String spelling) {
+      return SyntaxValueSupport.isMethodName(spelling);
+    }
+  }
+
+  /**
    * Selected method or constructor and its compile-time invocation form.
    *
-   * @param name
-   *          selected executable name
+   * @param unlocatedName
+   *          independently known written spelling when no name leaf is available
    * @param form
    *          compile-time invocation form
    * @param semantics
    *          resolved invocation semantics when compiler qualification succeeded
    */
-  record Invocation(String name, InvocationForm form, Optional<InvocationSemantics> semantics) implements SyntaxValue {
+  record Invocation(Optional<String> unlocatedName, InvocationForm form, Optional<InvocationSemantics> semantics) implements SyntaxValue {
     /** Validates the invocation facts. */
     public Invocation {
-      SyntaxValueSupport.requireName(name);
+      Objects.requireNonNull(unlocatedName, "unlocatedName").ifPresent(SyntaxValueSupport::requireMethodName);
       Objects.requireNonNull(form, "form");
       Objects.requireNonNull(semantics, "semantics");
+      if (!form.hasMethodName() && unlocatedName.isPresent()) {
+        throw new IllegalArgumentException("A constructor has no written method name");
+      }
       semantics.filter(value -> value.form() != form).ifPresent(value -> {
         throw new IllegalArgumentException("Resolved invocation semantics must retain the source form");
       });
-      if (semantics.filter(value -> value.selection() == InvocationSelection.ARRAY_CLONE).isPresent() && !"clone".equals(name)) {
+      if (semantics.filter(value -> value.selection() == InvocationSelection.ARRAY_CLONE).isPresent()
+          && unlocatedName.filter(name -> !"clone".equals(name)).isPresent()) {
         throw new IllegalArgumentException("The array clone operation requires the clone member name");
       }
     }

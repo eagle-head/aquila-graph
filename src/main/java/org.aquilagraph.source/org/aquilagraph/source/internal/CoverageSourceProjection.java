@@ -52,11 +52,13 @@ public final class CoverageSourceProjection {
     return new CoverageSourceFact(
         source.structuralPath().steps().stream().map(step -> new CoverageSourceFact.Step(step.role().name(), step.position())).toList(),
         source.sourceKind().name(), source.syntaxKind().name(), type(source.type()), value(source.value()),
-        source.children().stream().map(child -> new CoverageSourceFact.Child(child.role().name(), child.ordinal(), child.nodeKey()))
-            .toList(),
+        source
+            .children().stream().map(child -> new CoverageSourceFact.Child(child.role().name(), child.ordinal(), child.nodeKey())).toList(),
         source.semanticReference(),
-        source.sourceAssociation().map(association -> new CoverageSourceFact.Association(association.nodeKey(), association.sourceFileKey(),
-            association.ownerPath(), association.sourceKind().name(), association.origin(), association.normalizedExpression())));
+        source.sourceAssociation()
+            .map(association -> new CoverageSourceFact.Association(association.nodeKey(), association.sourceFileKey(),
+                association.ownerPath(), association.sourceKind().name(), association.origin(), association.normalizedExpression(),
+                association.methodSelector())));
   }
 
   private static Structure value(SyntaxValue source) {
@@ -140,8 +142,10 @@ public final class CoverageSourceProjection {
       case SyntaxValue.FieldAccess field ->
         structure(Tag.FIELD_ACCESS, field(NAME_FIELD, text(field.name())), field("receiver", named(field.receiver())));
       case SyntaxValue.Invocation invocation ->
-        structure(Tag.INVOCATION, field(NAME_FIELD, text(invocation.name())), field(FORM_FIELD, named(invocation.form())),
+        structure(Tag.INVOCATION, field("unlocatedName", optional(invocation.unlocatedName(), CoverageSourceProjection::text)),
+            field(FORM_FIELD, named(invocation.form())),
             field("semantics", optional(invocation.semantics(), CoverageEvidenceValue.Invocation::new)));
+      case SyntaxValue.MethodName name -> structure(Tag.METHOD_NAME, field("spelling", text(name.spelling())));
       case SyntaxValue.Receiver receiver -> structure(Tag.RECEIVER, field(KIND_FIELD, named(receiver.kind())));
       case SyntaxValue.Literal literal -> literal.restrictedDecimal().isEmpty()
           ? structure(Tag.LITERAL, field("text", text(literal.text())))
