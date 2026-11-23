@@ -24,6 +24,9 @@ import static org.aquilagraph.testsupport.InvocationNameFixture.withSelectedInvo
 import static org.aquilagraph.testsupport.TestLocations.capturedPath;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.aquilagraph.source.internal.RetainedSourceFixture.payloadWithAggregate;
+import static org.aquilagraph.source.internal.RetainedWireFixture.expandedFrame;
+import static org.aquilagraph.source.internal.RetainedWireFixture.expandedPayload;
+import static org.aquilagraph.source.internal.RetainedWireFixture.expandedValue;
 import static org.aquilagraph.source.internal.RetainedSourceFixture.exactEnvelope;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -206,7 +209,7 @@ class AstCodecContractTest {
       // Arrange
       var writer = new CanonicalValueWriter("");
       new RetainedValueCodec(false).write(writer, call.value());
-      var malformedValue = replaceValueFrame(writer.toByteArray(), "f", spelling);
+      var malformedValue = replaceValueFrame(expandedValue(writer.toByteArray(), ""), "f", spelling);
       var frame = Arrays.copyOfRange(malformedValue, Integer.BYTES, malformedValue.length);
       var fact = replacedCoverageField(referenceCoverageValue(unlocated, call.nodeId()), "unlocatedName",
           new CoverageEvidenceValue.OptionalValue(Optional.of(new CoverageEvidenceValue.Text(spelling))));
@@ -217,7 +220,7 @@ class AstCodecContractTest {
       var identity = AstIdentity.fromContent(current.softwareSignature(), current.sourceModelVersion(), current.astProfileVersion(),
           current.semanticProductionRevision(), digest);
       var encoded = payloadWithAggregate(unlocated, SourceValueCapture.capture(unlocated.aggregate()), coverage);
-      var envelope = replaceValueFrame(replaceNodeValueFrame(encoded, call, frame), current, identity);
+      var envelope = replaceValueFrame(replaceNodeValueFrame(expandedPayload(encoded), call, frame), current, identity);
       // Act
       var refusal = assertThrows(AstContractException.class, () -> AstCodec.decode(envelope, identity));
       // Assert
@@ -322,7 +325,7 @@ class AstCodecContractTest {
         var current = result.identity();
         var identity = AstIdentity.fromContent(current.softwareSignature(), current.sourceModelVersion(), current.astProfileVersion(),
             current.semanticProductionRevision(), "ast-content:" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(subject)));
-        var payload = replaceValueFrame(payloadWithAggregate(result, values, evidence), current, identity);
+        var payload = replaceValueFrame(expandedPayload(payloadWithAggregate(result, values, evidence)), current, identity);
         // Act and assert
         assertAll(expression,
             () -> assertEquals(expected, assertThrows(IllegalArgumentException.class, () -> new SyntaxAnalysisInput(result.snapshot(),
@@ -527,7 +530,7 @@ class AstCodecContractTest {
     var current = result.identity();
     var identity = AstIdentity.fromContent(current.softwareSignature(), current.sourceModelVersion(), current.astProfileVersion(),
         current.semanticProductionRevision(), "ast-content:" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(canonical)));
-    var envelope = replaceValueFrame(payloadWithAggregate(result, values), current, identity);
+    var envelope = replaceValueFrame(expandedPayload(payloadWithAggregate(result, values)), current, identity);
 
     // Act
     var admission = assertThrows(IllegalArgumentException.class, () -> new SyntaxAnalysisInput(snapshot, result.environment(), result.program(),
@@ -718,7 +721,7 @@ class AstCodecContractTest {
           SyntaxValue.None.INSTANCE, List.of(new SyntaxChild(SyntaxRole.STATEMENT, 0, leaf)), Optional.empty());
       var writer = new CanonicalValueWriter(AstCodec.FORMAT_VERSION);
       new RetainedValueCodec(false).write(writer, block);
-      var malformed = StatementBranchFixture.withDeclaration(writer.toByteArray(), AstCodec.FORMAT_VERSION, leaf,
+      var malformed = StatementBranchFixture.withDeclaration(expandedValue(writer.toByteArray(), AstCodec.FORMAT_VERSION), AstCodec.FORMAT_VERSION, leaf,
           JavaSourceKind.ANNOTATION_TYPE, false);
       // Act
       var failure = assertThrows(IllegalArgumentException.class,
@@ -747,7 +750,7 @@ class AstCodecContractTest {
           for (var kind : StatementBranchFixture.DECLARATIONS) {
             for (var unsupported : List.of(false, true)) {
               // Arrange
-              var malformed = StatementBranchFixture.withDeclaration(bytes, original.identity().sourceModelVersion(), leaf, kind, unsupported);
+              var malformed = StatementBranchFixture.withDeclaration(original, leaf, kind, unsupported);
               // Act
               var failure = assertThrows(AstContractException.class, () -> AstCodec.decode(malformed, original.identity()));
               // Assert
@@ -772,7 +775,7 @@ class AstCodecContractTest {
       var codec = new RetainedValueCodec(false);
       var writer = new CanonicalValueWriter(AstCodec.FORMAT_VERSION);
       codec.write(writer, signature);
-      var malformed = replaceValueFrame(writer.toByteArray(), new JavaTypeStructure.Primitive(JavaTypeCategory.INT), new JavaTypeStructure.Primitive(JavaTypeCategory.VOID));
+      var malformed = replaceValueFrame(expandedValue(writer.toByteArray(), AstCodec.FORMAT_VERSION), new JavaTypeStructure.Primitive(JavaTypeCategory.INT), new JavaTypeStructure.Primitive(JavaTypeCategory.VOID));
       // Act
       var copying = assertThrows(IllegalArgumentException.class, () -> new JavaTypeStructure.Array(new JavaTypeStructure.Primitive(JavaTypeCategory.VOID)));
       var decoding = assertThrows(IllegalArgumentException.class, () -> codec.read(new CanonicalValueReader(malformed, AstCodec.FORMAT_VERSION)));
@@ -818,9 +821,9 @@ class AstCodecContractTest {
           var codec = new RetainedValueCodec(false);
           var writer = new CanonicalValueWriter(AstCodec.FORMAT_VERSION);
           codec.write(writer, positiveNode);
-          var malformedNode = replaceNodeValueFrame(writer.toByteArray(), positiveNode, wrong);
+          var malformedNode = replaceNodeValueFrame(expandedValue(writer.toByteArray(), AstCodec.FORMAT_VERSION), positiveNode, wrong);
           var values = SourceValueCapture.capture(positive.aggregate());
-          var malformed = replaceNodeValueFrame(payloadWithAggregate(positive, values, coverage), positiveNode, wrong);
+          var malformed = replaceNodeValueFrame(expandedPayload(payloadWithAggregate(positive, values, coverage)), positiveNode, wrong);
           // Act
           IllegalArgumentException copying;
           if (part.equals("constructor")) {
@@ -992,7 +995,7 @@ class AstCodecContractTest {
           var writer = new CanonicalValueWriter(AstCodec.FORMAT_VERSION);
           var codec = new RetainedValueCodec(false);
           codec.write(writer, erasure);
-          var malformed = replaceValueFrame(writer.toByteArray(), raw, contradictory);
+          var malformed = replaceValueFrame(expandedValue(writer.toByteArray(), AstCodec.FORMAT_VERSION), raw, contradictory);
           var partialWriter = new CanonicalValueWriter(AstCodec.FORMAT_VERSION);
           codec.write(partialWriter, partial);
           // Act
@@ -1184,8 +1187,8 @@ class AstCodecContractTest {
       var wrongIdentity = new JavaTypeIdentity(JavaTypeCategory.EXECUTABLE, descriptor, descriptor);
       var encodedValue = new CanonicalValueWriter("");
       new RetainedValueCodec(false).write(encodedValue, partialValue);
-      var malformedValue = replaceValueFrame(encodedValue.toByteArray(), selected.identity(), wrongIdentity);
-      var malformedPayload = replaceNodeValueFrame(AstCodec.encode(positive), referenceNode(positive), Arrays.copyOfRange(malformedValue, Integer.BYTES, malformedValue.length));
+      var malformedValue = replaceValueFrame(expandedValue(encodedValue.toByteArray(), ""), selected.identity(), wrongIdentity);
+      var malformedPayload = replaceNodeValueFrame(expandedPayload(positive), referenceNode(positive), Arrays.copyOfRange(malformedValue, Integer.BYTES, malformedValue.length));
       // Act
       var copying = assertThrows(IllegalArgumentException.class, () -> new SyntaxType.Resolved(wrongIdentity, partial));
       var decoding = assertThrows(AstContractException.class, () -> AstCodec.decode(malformedPayload, positive.identity()));
@@ -1257,8 +1260,8 @@ class AstCodecContractTest {
       var wrongErasure = new JavaExecutableErasure(wrongParameters, part.equals("return") ? wrong : signature.erasure().returnType());
       var encodedValue = new CanonicalValueWriter("");
       new RetainedValueCodec(false).write(encodedValue, partialValue);
-      var malformedValue = replaceValueFrame(encodedValue.toByteArray(), signature.erasure(), wrongErasure);
-      var malformedPayload = replaceNodeValueFrame(AstCodec.encode(positive), referenceNode(positive), Arrays.copyOfRange(malformedValue, Integer.BYTES, malformedValue.length));
+      var malformedValue = replaceValueFrame(expandedValue(encodedValue.toByteArray(), ""), signature.erasure(), wrongErasure);
+      var malformedPayload = replaceNodeValueFrame(expandedPayload(positive), referenceNode(positive), Arrays.copyOfRange(malformedValue, Integer.BYTES, malformedValue.length));
       // Act
       var copying = assertThrows(IllegalArgumentException.class, () -> new JavaTypeStructure.Executable(signature.variables(), parameters, resultType,
           signature.receiver(), signature.thrownTypes(), wrongErasure));
@@ -1296,7 +1299,7 @@ class AstCodecContractTest {
           new SyntaxType.Resolved(new JavaTypeIdentity(JavaTypeCategory.EXECUTABLE, wrongErasure.signature(), wrongErasure.signature()), wrongSignature), value.selection(), value.staticMember());
       // Act
       var copying = assertThrows(IllegalArgumentException.class, () -> copyNode(node, node.type(), wrongValue, node.children(), node.semanticReference()));
-      var decoding = assertThrows(AstContractException.class, () -> AstCodec.decode(replaceNodeValueFrame(AstCodec.encode(positive), referenceNode(positive), wrongValue), positive.identity()));
+      var decoding = assertThrows(AstContractException.class, () -> AstCodec.decode(replaceNodeValueFrame(expandedPayload(positive), referenceNode(positive), wrongValue), positive.identity()));
       var decoded = AstCodec.decode(AstCodec.encode(positive), positive.identity());
       // Assert
       assertEquals(constructor ? "A constructor reference requires a void declaration return type" : "An intrinsic array clone requires its compiler declaration signature", copying.getMessage());
@@ -1409,8 +1412,8 @@ class AstCodecContractTest {
     var nodeWriter = new CanonicalValueWriter(AstCodec.FORMAT_VERSION);
     var codec = new RetainedValueCodec(false);
     codec.write(nodeWriter, positiveNode);
-    var malformedNode = replaceNodeValueFrame(nodeWriter.toByteArray(), positiveNode, wrong);
-    var malformedPayload = replaceValueFrame(replaceNodeValueFrame(AstCodec.encode(positive), positiveNode, wrong), positive.coverage(), coverage);
+    var malformedNode = replaceNodeValueFrame(expandedValue(nodeWriter.toByteArray(), AstCodec.FORMAT_VERSION), positiveNode, wrong);
+    var malformedPayload = replaceValueFrame(replaceNodeValueFrame(expandedPayload(positive), positiveNode, wrong), positive.coverage(), coverage);
     // Act
     var copying = assertThrows(IllegalArgumentException.class, () -> copyNode(positiveNode, positiveNode.type(), wrong, positiveNode.children(), positiveNode.semanticReference()));
     var decoding = assertThrows(IllegalArgumentException.class, () -> codec.read(new CanonicalValueReader(malformedNode, AstCodec.FORMAT_VERSION)));
@@ -1521,7 +1524,7 @@ class AstCodecContractTest {
       // Act
       var copying = assertThrows(IllegalArgumentException.class, () -> new SyntaxAnalysisInput(positive.snapshot(), positive.environment(),
           positive.program(), Optional.of(malformed), positive.diagnostics(), positive.coverage()));
-      var envelope = assertThrows(AstContractException.class, () -> AstCodec.decode(replaceNodeTypeFrame(AstCodec.encode(positive),
+      var envelope = assertThrows(AstContractException.class, () -> AstCodec.decode(replaceNodeTypeFrame(expandedPayload(positive),
           positive.aggregate().node(node.nodeId()).orElseThrow(), wrong), positive.identity()));
       var decoded = AstCodec.decode(AstCodec.encode(positive), positive.identity());
       // Assert
@@ -1602,9 +1605,9 @@ class AstCodecContractTest {
       var copying = assertThrows(IllegalArgumentException.class,
           () -> copyNode(node, node.type(), changedValue, node.children(), node.semanticReference()));
       var decoding = assertThrows(IllegalArgumentException.class, () -> new RetainedValueCodec(false)
-          .read(new CanonicalValueReader(replaceNodeValueFrame(writer.toByteArray(), node, changedValue), AstCodec.FORMAT_VERSION)));
+          .read(new CanonicalValueReader(replaceNodeValueFrame(expandedValue(writer.toByteArray(), AstCodec.FORMAT_VERSION), node, changedValue), AstCodec.FORMAT_VERSION)));
       var envelope = assertThrows(AstContractException.class,
-          () -> AstCodec.decode(replaceNodeValueFrame(AstCodec.encode(original), node, changedValue), original.identity()));
+          () -> AstCodec.decode(replaceNodeValueFrame(expandedPayload(original), node, changedValue), original.identity()));
       // Assert
       assertEquals("An intrinsic array clone requires its compiler declaration signature", copying.getMessage());
       assertEquals(copying.getMessage(), decoding.getMessage());
@@ -1636,9 +1639,9 @@ class AstCodecContractTest {
       // Act
       var copying = assertThrows(IllegalArgumentException.class, () -> copyNode(node, wrong, node.value(), node.children(), node.semanticReference()));
       var decoding = assertThrows(IllegalArgumentException.class, () -> new RetainedValueCodec(false)
-          .read(new CanonicalValueReader(replaceNodeTypeFrame(writer.toByteArray(), truthful, wrong), AstCodec.FORMAT_VERSION)));
+          .read(new CanonicalValueReader(replaceNodeTypeFrame(expandedValue(writer.toByteArray(), AstCodec.FORMAT_VERSION), truthful, wrong), AstCodec.FORMAT_VERSION)));
       var envelope = assertThrows(AstContractException.class,
-          () -> AstCodec.decode(replaceNodeTypeFrame(AstCodec.encode(positive), positive.aggregate().node(node.nodeId()).orElseThrow(), wrong), positive.identity()));
+          () -> AstCodec.decode(replaceNodeTypeFrame(expandedPayload(positive), positive.aggregate().node(node.nodeId()).orElseThrow(), wrong), positive.identity()));
       var accepted = AstCodec.decode(AstCodec.encode(positive), positive.identity());
       // Assert
       assertEquals("Written type-use kind conflicts with known attributed category", copying.getMessage());
@@ -1674,9 +1677,9 @@ class AstCodecContractTest {
               var copying = assertThrows(IllegalArgumentException.class,
                   () -> copyNode(truthful, wrong, truthful.value(), truthful.children(), truthful.semanticReference()));
               var decoding = assertThrows(IllegalArgumentException.class, () -> new RetainedValueCodec(false)
-                  .read(new CanonicalValueReader(replaceNodeTypeFrame(writer.toByteArray(), truthful, wrong), AstCodec.FORMAT_VERSION)));
+                  .read(new CanonicalValueReader(replaceNodeTypeFrame(expandedValue(writer.toByteArray(), AstCodec.FORMAT_VERSION), truthful, wrong), AstCodec.FORMAT_VERSION)));
               var envelope = assertThrows(AstContractException.class,
-                  () -> AstCodec.decode(replaceNodeTypeFrame(AstCodec.encode(positive), positive.aggregate().node(node.nodeId()).orElseThrow(), wrong), positive.identity()));
+                  () -> AstCodec.decode(replaceNodeTypeFrame(expandedPayload(positive), positive.aggregate().node(node.nodeId()).orElseThrow(), wrong), positive.identity()));
               var accepted = AstCodec.decode(AstCodec.encode(positive), positive.identity());
               // Assert
               assertEquals("Written type-use dimensions conflict with known attributed identity", copying.getMessage());
@@ -1793,9 +1796,9 @@ class AstCodecContractTest {
             var copying = assertThrows(IllegalArgumentException.class,
                 () -> copyNode(qualifier, changedType, qualifier.value(), qualifier.children(), qualifier.semanticReference()));
             var decoding = assertThrows(IllegalArgumentException.class, () -> new RetainedValueCodec(false)
-                .read(new CanonicalValueReader(replaceNodeTypeFrame(writer.toByteArray(), qualifier, changedType), AstCodec.FORMAT_VERSION)));
+                .read(new CanonicalValueReader(replaceNodeTypeFrame(expandedValue(writer.toByteArray(), AstCodec.FORMAT_VERSION), qualifier, changedType), AstCodec.FORMAT_VERSION)));
             var envelope = assertThrows(AstContractException.class,
-                () -> AstCodec.decode(replaceNodeTypeFrame(AstCodec.encode(result), qualifier, changedType), result.identity()));
+                () -> AstCodec.decode(replaceNodeTypeFrame(expandedPayload(result), qualifier, changedType), result.identity()));
             // Assert
             assertEquals("Written type-use kind conflicts with known attributed category", copying.getMessage());
             assertEquals(copying.getMessage(), decoding.getMessage());
@@ -1808,9 +1811,9 @@ class AstCodecContractTest {
           var targetType = type;
           var writer = new CanonicalValueWriter(AstCodec.FORMAT_VERSION);
           new RetainedValueCodec(false).write(writer, node);
-          var malformedNode = replaceNodeTypeFrame(replaceNodeValueFrame(writer.toByteArray(), node, changedValue), node, type);
+          var malformedNode = replaceNodeTypeFrame(replaceNodeValueFrame(expandedValue(writer.toByteArray(), AstCodec.FORMAT_VERSION), node, changedValue), node, type);
           malformedNode = replaceNodeTypeFrame(malformedNode, qualifier, qualifierType);
-          var malformedEnvelope = replaceNodeTypeFrame(replaceNodeValueFrame(AstCodec.encode(result), node, changedValue), node, type);
+          var malformedEnvelope = replaceNodeTypeFrame(replaceNodeValueFrame(expandedPayload(result), node, changedValue), node, type);
           malformedEnvelope = replaceNodeTypeFrame(malformedEnvelope, qualifier, qualifierType);
           var nodeBytes = malformedNode;
           var envelopeBytes = malformedEnvelope;
@@ -1847,8 +1850,8 @@ class AstCodecContractTest {
       var values = withReplacedNodes(result, replacements, Set.of(node.nodeId()));
       var writer = new CanonicalValueWriter(AstCodec.FORMAT_VERSION);
       new RetainedValueCodec(false).write(writer, truthful);
-      var malformedNode = replaceValueFrame(writer.toByteArray(), partialValue, contradictory);
-      var malformedEnvelope = replaceValueFrame(payloadWithAggregate(result, values), partialValue, contradictory);
+      var malformedNode = replaceValueFrame(expandedValue(writer.toByteArray(), AstCodec.FORMAT_VERSION), partialValue, contradictory);
+      var malformedEnvelope = replaceValueFrame(expandedPayload(payloadWithAggregate(result, values)), partialValue, contradictory);
       // Act
       var copying = assertThrows(IllegalArgumentException.class, () -> copyNode(node, node.type(), contradictory, children, Optional.empty()));
       var decoding = assertThrows(IllegalArgumentException.class, () -> new RetainedValueCodec(false).read(new CanonicalValueReader(malformedNode, AstCodec.FORMAT_VERSION)));
@@ -1881,8 +1884,8 @@ class AstCodecContractTest {
     new RetainedValueCodec(false).write(writer, truthful);
     // Act
     var copying = assertThrows(IllegalArgumentException.class, () -> copyNode(node, node.type(), contradictory, children, Optional.empty()));
-    var decoding = assertThrows(IllegalArgumentException.class, () -> new RetainedValueCodec(false).read(new CanonicalValueReader(replaceValueFrame(writer.toByteArray(), original, contradictory), AstCodec.FORMAT_VERSION)));
-    var envelope = assertThrows(AstContractException.class, () -> AstCodec.decode(replaceValueFrame(payloadWithAggregate(result, values), original, contradictory), result.identity()));
+    var decoding = assertThrows(IllegalArgumentException.class, () -> new RetainedValueCodec(false).read(new CanonicalValueReader(replaceValueFrame(expandedValue(writer.toByteArray(), AstCodec.FORMAT_VERSION), original, contradictory), AstCodec.FORMAT_VERSION)));
+    var envelope = assertThrows(AstContractException.class, () -> AstCodec.decode(replaceValueFrame(expandedPayload(payloadWithAggregate(result, values)), original, contradictory), result.identity()));
     // Assert
     assertEquals("An intrinsic array clone reference requires its actual array qualifier", copying.getMessage());
     assertEquals(copying.getMessage(), decoding.getMessage());
@@ -1918,8 +1921,8 @@ class AstCodecContractTest {
       var contradictory = new SyntaxValue.MemberReference(value.name(), value.mode(), value.qualifier(), selectedType, value.selection(), false);
       var writer = new CanonicalValueWriter(AstCodec.FORMAT_VERSION);
       new RetainedValueCodec(false).write(writer, truthfulNode);
-      var malformedNode = replaceValueFrame(writer.toByteArray(), value, contradictory);
-      var malformedEnvelope = replaceNodeValueFrame(payloadWithAggregate(result, truthfulValues), truthfulNode, contradictory);
+      var malformedNode = replaceValueFrame(expandedValue(writer.toByteArray(), AstCodec.FORMAT_VERSION), value, contradictory);
+      var malformedEnvelope = replaceNodeValueFrame(expandedPayload(payloadWithAggregate(result, truthfulValues)), truthfulNode, contradictory);
       // Act
       var copying = assertThrows(IllegalArgumentException.class, () -> copyNode(node, node.type(), contradictory, children, node.semanticReference()));
       var decoding = assertThrows(IllegalArgumentException.class, () -> new RetainedValueCodec(false).read(new CanonicalValueReader(malformedNode, AstCodec.FORMAT_VERSION)));
@@ -2025,8 +2028,8 @@ class AstCodecContractTest {
           var values = withReplacedNodes(result, replacements, Set.of());
           var writer = new CanonicalValueWriter(AstCodec.FORMAT_VERSION);
           new RetainedValueCodec(false).write(writer, truthful);
-          var malformedNode = withSelectedReference(writer.toByteArray(), truthful, selectedReference);
-          var malformedEnvelope = withSelectedReference(payloadWithAggregate(result, values), truthful, selectedReference);
+          var malformedNode = withSelectedReference(expandedValue(writer.toByteArray(), AstCodec.FORMAT_VERSION), truthful, selectedReference);
+          var malformedEnvelope = withSelectedReference(expandedPayload(payloadWithAggregate(result, values)), truthful, selectedReference);
           // Act
           var copying = assertThrows(IllegalArgumentException.class, () -> copyNode(node, node.type(), node.value(), children, selectedReference));
           var decoding = assertThrows(IllegalArgumentException.class, () -> new RetainedValueCodec(false).read(new CanonicalValueReader(malformedNode, AstCodec.FORMAT_VERSION)));
@@ -2064,8 +2067,8 @@ class AstCodecContractTest {
       new RetainedValueCodec(false).write(writer, truthful);
       // Act
       var copying = assertThrows(IllegalArgumentException.class, () -> copyNode(node, node.type(), contradictory, children, node.semanticReference()));
-      var decoding = assertThrows(IllegalArgumentException.class, () -> new RetainedValueCodec(false).read(new CanonicalValueReader(replaceValueFrame(writer.toByteArray(), original, contradictory), AstCodec.FORMAT_VERSION)));
-      var envelope = assertThrows(AstContractException.class, () -> AstCodec.decode(replaceValueFrame(payloadWithAggregate(result, values), original, contradictory), result.identity()));
+      var decoding = assertThrows(IllegalArgumentException.class, () -> new RetainedValueCodec(false).read(new CanonicalValueReader(replaceValueFrame(expandedValue(writer.toByteArray(), AstCodec.FORMAT_VERSION), original, contradictory), AstCodec.FORMAT_VERSION)));
+      var envelope = assertThrows(AstContractException.class, () -> AstCodec.decode(replaceValueFrame(expandedPayload(payloadWithAggregate(result, values)), original, contradictory), result.identity()));
       // Assert
       assertEquals("A selected type must agree with its known written components", copying.getMessage());
       assertEquals(copying.getMessage(), decoding.getMessage());
@@ -2233,7 +2236,7 @@ class AstCodecContractTest {
               selectedType, matchingValue.selection(), false);
           var writer = new CanonicalValueWriter(AstCodec.FORMAT_VERSION);
           new RetainedValueCodec(false).write(writer, referenceNode(positive));
-          var malformedNode = replaceNodeValueFrame(writer.toByteArray(), referenceNode(positive), contradictory);
+          var malformedNode = replaceNodeValueFrame(expandedValue(writer.toByteArray(), AstCodec.FORMAT_VERSION), referenceNode(positive), contradictory);
           var coverageValue = referenceCoverageValue(other, otherNode.nodeId());
           if (fact.equals("different-type-parameter-key")) {
             var knownArray = referenceCoverageValue(reconciledResult(other, AstValueAdmission.admit(withReplacedNodes(other,
@@ -2242,7 +2245,7 @@ class AstCodecContractTest {
           }
           var changedCoverage = alteredReferenceCoverage(positive, truthful.nodeId(), truthful.semanticReference(), Optional.of(coverageValue));
           var values = SourceValueCapture.capture(positive.aggregate());
-          var payload = replaceNodeValueFrame(payloadWithAggregate(positive, values, changedCoverage), referenceNode(positive), contradictory);
+          var payload = replaceNodeValueFrame(expandedPayload(payloadWithAggregate(positive, values, changedCoverage)), referenceNode(positive), contradictory);
           // Act
           var copying = assertThrows(IllegalArgumentException.class, () -> copyNode(node, node.type(), contradictory, children, node.semanticReference()));
           var decoding = assertThrows(IllegalArgumentException.class, () -> new RetainedValueCodec(false)
@@ -2585,7 +2588,7 @@ class AstCodecContractTest {
         new SyntaxType.Resolved(new JavaTypeIdentity(JavaTypeCategory.EXECUTABLE, "(int)int[]", "(int)int[]")), SyntaxValue.ReferenceSelection.EXECUTABLE, false);
     var writer = new CanonicalValueWriter(AstCodec.FORMAT_VERSION);
     new RetainedValueCodec(false).write(writer, truthful);
-    var malformed = replaceValueFrame(writer.toByteArray(), reference, contradictory);
+    var malformed = replaceValueFrame(expandedValue(writer.toByteArray(), AstCodec.FORMAT_VERSION), reference, contradictory);
     // Act
     var copying = assertThrows(IllegalArgumentException.class, () -> SyntaxNode.source(node.sourceFileKey(), node.structuralPath(), node.sourceKind(), node.syntaxKind(),
         node.type(), contradictory, children, node.semanticReference(), node.origin().orElseThrow()));
@@ -2623,8 +2626,8 @@ class AstCodecContractTest {
               namedConstructor ? SyntaxValue.ReferenceSelection.ARRAY_CONSTRUCTOR : SyntaxValue.ReferenceSelection.EXECUTABLE, false);
           var nodeWriter = new CanonicalValueWriter(AstCodec.FORMAT_VERSION);
           new RetainedValueCodec(false).write(nodeWriter, node);
-          var copiedNode = namedConstructor ? withSelectedReference(nodeWriter.toByteArray(), node, Optional.empty()) : nodeWriter.toByteArray();
-          var copiedEnvelope = namedConstructor ? withSelectedReference(AstCodec.encode(result), node, Optional.empty()) : AstCodec.encode(result);
+          var copiedNode = namedConstructor ? withSelectedReference(expandedValue(nodeWriter.toByteArray(), AstCodec.FORMAT_VERSION), node, Optional.empty()) : expandedValue(nodeWriter.toByteArray(), AstCodec.FORMAT_VERSION);
+          var copiedEnvelope = namedConstructor ? withSelectedReference(expandedPayload(result), node, Optional.empty()) : expandedPayload(result);
           var malformedNode = replaceValueFrame(copiedNode, reference, altered);
           var malformedEnvelope = replaceValueFrame(copiedEnvelope, reference, altered);
           // Act
@@ -2642,13 +2645,7 @@ class AstCodecContractTest {
   }
 
   private static byte[] replaceValueFrame(byte[] bytes, Object original, Object replacement) {
-    var originalWriter = new CanonicalValueWriter("");
-    new RetainedValueCodec(false).write(originalWriter, original);
-    var replacementWriter = new CanonicalValueWriter("");
-    new RetainedValueCodec(false).write(replacementWriter, replacement);
-    var originalFrame = Arrays.copyOfRange(originalWriter.toByteArray(), Integer.BYTES, originalWriter.toByteArray().length);
-    var replacementFrame = Arrays.copyOfRange(replacementWriter.toByteArray(), Integer.BYTES, replacementWriter.toByteArray().length);
-    return replaceExactFrame(bytes, originalFrame, replacementFrame);
+    return replaceExactFrame(bytes, expandedFrame(original), expandedFrame(replacement));
   }
 
   private static Throwable deepestCause(Throwable failure) {
@@ -2658,43 +2655,34 @@ class AstCodecContractTest {
   }
 
   private static byte[] replaceNodeValueFrame(byte[] bytes, SyntaxNode node, SyntaxValue replacementValue) {
-    var writer = new CanonicalValueWriter("");
-    new RetainedValueCodec(false).write(writer, replacementValue);
-    return replaceNodeValueFrame(bytes, node, Arrays.copyOfRange(writer.toByteArray(), Integer.BYTES, writer.toByteArray().length));
+    return replaceNodeValueFrame(bytes, node, expandedFrame(replacementValue));
   }
 
   private static byte[] replaceNodeValueFrame(byte[] bytes, SyntaxNode node, byte[] replacementValue) {
-    var original = new CanonicalValueWriter("");
-    var replacement = new CanonicalValueWriter("");
-    var codec = new RetainedValueCodec(false);
-    writeNodePrefix(original, codec, node);
-    writeNodePrefix(replacement, codec, node);
-    original.text("type");
-    replacement.text("type");
-    codec.write(original, node.type());
-    codec.write(replacement, node.type());
-    original.text("value");
-    replacement.text("value");
-    codec.write(original, node.value());
-    var replacementBytes = new ByteArrayOutputStream();
-    replacementBytes.writeBytes(replacement.toByteArray());
-    replacementBytes.writeBytes(replacementValue);
-    return replaceExactFrame(bytes, Arrays.copyOfRange(original.toByteArray(), Integer.BYTES, original.toByteArray().length),
-        Arrays.copyOfRange(replacementBytes.toByteArray(), Integer.BYTES, replacementBytes.toByteArray().length));
+    return replaceExactFrame(bytes, nodeFieldsThrough(node, node.type(), expandedFrame(node.value())),
+        nodeFieldsThrough(node, node.type(), replacementValue));
   }
 
   private static byte[] replaceNodeTypeFrame(byte[] bytes, SyntaxNode node, SyntaxType replacementType) {
-    var original = new CanonicalValueWriter("");
-    var replacement = new CanonicalValueWriter("");
-    var codec = new RetainedValueCodec(false);
-    writeNodePrefix(original, codec, node);
-    writeNodePrefix(replacement, codec, node);
-    original.text("type");
-    replacement.text("type");
-    codec.write(original, node.type());
-    codec.write(replacement, replacementType);
-    return replaceExactFrame(bytes, Arrays.copyOfRange(original.toByteArray(), Integer.BYTES, original.toByteArray().length),
-        Arrays.copyOfRange(replacement.toByteArray(), Integer.BYTES, replacement.toByteArray().length));
+    return replaceExactFrame(bytes, nodeFieldsThrough(node, node.type(), null), nodeFieldsThrough(node, replacementType, null));
+  }
+
+  private static byte[] nodeFieldsThrough(SyntaxNode node, SyntaxType type, byte[] value) {
+    var writer = new CanonicalValueWriter("");
+    writeNodePrefix(writer, new RetainedValueCodec(false), node);
+    var output = new ByteArrayOutputStream();
+    var prefix = writer.toByteArray();
+    output.write(prefix, Integer.BYTES, prefix.length - Integer.BYTES);
+    appendField(output, "type", expandedFrame(type));
+    if (value != null) {
+      appendField(output, "value", value);
+    }
+    return output.toByteArray();
+  }
+
+  private static void appendField(ByteArrayOutputStream output, String name, byte[] value) {
+    output.writeBytes(new CanonicalValueWriter(name).toByteArray());
+    output.writeBytes(value);
   }
 
   private static void writeNodePrefix(CanonicalValueWriter writer, RetainedValueCodec codec, SyntaxNode node) {
@@ -2710,19 +2698,14 @@ class AstCodecContractTest {
   }
 
   private static byte[] withSelectedReference(byte[] bytes, SyntaxNode node, Optional<SemanticReference> selectedReference) {
-    var original = new CanonicalValueWriter("");
-    var replacement = new CanonicalValueWriter("");
-    var codec = new RetainedValueCodec(false);
-    original.text("semanticReference");
-    codec.write(original, node.semanticReference());
-    original.text("origin");
-    codec.write(original, node.origin());
-    replacement.text("semanticReference");
-    codec.write(replacement, selectedReference);
-    replacement.text("origin");
-    codec.write(replacement, node.origin());
-    return replaceExactFrame(bytes, Arrays.copyOfRange(original.toByteArray(), Integer.BYTES, original.toByteArray().length),
-        Arrays.copyOfRange(replacement.toByteArray(), Integer.BYTES, replacement.toByteArray().length));
+    var original = new ByteArrayOutputStream();
+    var replacement = new ByteArrayOutputStream();
+    var origin = expandedFrame(node.origin());
+    appendField(original, "semanticReference", expandedFrame(node.semanticReference()));
+    appendField(original, "origin", origin);
+    appendField(replacement, "semanticReference", expandedFrame(selectedReference));
+    appendField(replacement, "origin", origin);
+    return replaceExactFrame(bytes, original.toByteArray(), replacement.toByteArray());
   }
 
   private static byte[] replaceExactFrame(byte[] bytes, byte[] originalFrame, byte[] replacementFrame) {
@@ -3213,7 +3196,7 @@ class AstCodecContractTest {
       anchor.text("sourceFileKey");
       codec.write(anchor, sourceKey);
       anchor.text("structuralPath");
-      codec.write(anchor, SyntaxStructuralPath.sourceFileRoot());
+      new RetainedValueCodec(false).write(anchor, SyntaxStructuralPath.sourceFileRoot());
       anchor.text("sourceKind");
       codec.write(anchor, JavaSourceKind.BLOCK);
       anchor.text("syntaxKind");
@@ -3481,24 +3464,10 @@ class AstCodecContractTest {
             Optional.of(new JavaTypeStructure.Primitive(JavaTypeCategory.LONG))),
         new SyntaxValue.PrimitiveType(JavaTypeCategory.LONG), target.children(), target.semanticReference(), target.origin().orElseThrow());
     var bytes = AstCodec.encode(original);
-    var oldContent = leafNodeContent(target);
-    var newContent = leafNodeContent(contradictory);
-    var offset = -1;
-    var matches = 0;
-    for (var index = 0; index <= bytes.length - oldContent.length; index++) {
-      if (Arrays.equals(bytes, index, index + oldContent.length, oldContent, 0, oldContent.length)) {
-        offset = index;
-        matches++;
-      }
-    }
-    assertEquals(1, matches, "The complete payload must define this exact written type once");
-    var altered = new ByteArrayOutputStream();
-    altered.write(bytes, 0, offset);
-    altered.writeBytes(newContent);
-    altered.write(bytes, offset + oldContent.length, bytes.length - offset - oldContent.length);
+    var edited = replaceExactFrame(expandedPayload(bytes), leafNodeContent(target), leafNodeContent(contradictory));
 
     // Act
-    var failure = assertThrows(AstContractException.class, () -> AstCodec.decode(altered.toByteArray(), original.identity()));
+    var failure = assertThrows(AstContractException.class, () -> AstCodec.decode(edited, original.identity()));
     var decoded = AstCodec.decode(bytes, original.identity());
 
     // Assert
@@ -3513,11 +3482,10 @@ class AstCodecContractTest {
 
   private static byte[] leafNodeContent(SyntaxNode node) {
     assertTrue(node.children().isEmpty());
-    var writer = new CanonicalValueWriter("");
-    new RetainedValueCodec(false).write(writer, node);
+    var frame = expandedFrame(node);
     var prefix = new CanonicalValueWriter("source-node");
     prefix.integer(0);
-    return Arrays.copyOfRange(writer.toByteArray(), Integer.BYTES + prefix.toByteArray().length, writer.toByteArray().length);
+    return Arrays.copyOfRange(frame, prefix.toByteArray().length, frame.length);
   }
 
   @TestFactory

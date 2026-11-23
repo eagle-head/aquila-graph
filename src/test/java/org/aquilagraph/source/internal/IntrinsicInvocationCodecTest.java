@@ -65,7 +65,7 @@ class IntrinsicInvocationCodecTest {
     var applicability = execution.invocationArity(clone.nodeId()).orElseThrow();
 
     // Assert
-    assertEquals("java-source/25", decoded.identity().sourceModelVersion());
+    assertEquals("java-source/26", decoded.identity().sourceModelVersion());
     assertEquals("javac-public/19", decoded.identity().semanticProductionRevision());
     assertEquals(AstCompletion.COMPLETE, decoded.completion());
     assertEquals(new InvocationSemantics(InvocationMode.VIRTUAL, new JavaTypeReference(expectedType.identity(), Optional.empty()),

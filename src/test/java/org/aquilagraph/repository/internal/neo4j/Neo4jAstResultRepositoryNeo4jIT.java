@@ -25,7 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.Base64;
 import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.List;
@@ -443,7 +442,7 @@ class Neo4jAstResultRepositoryNeo4jIT {
       // Assert
       assertEquals(PublicationStatus.SAVED, publication.status());
       assertEquals(AstLookupStatus.FOUND, lookup.status());
-      assertEquals("java-source/25", retrieved.identity().sourceModelVersion());
+      assertEquals("java-source/26", retrieved.identity().sourceModelVersion());
       assertEquals(current.identity(), retrieved.identity());
       assertEquals(current.aggregate(), retrieved.aggregate());
       assertArrayEquals(AstCodec.encode(current), AstCodec.encode(retrieved));
@@ -510,7 +509,7 @@ class Neo4jAstResultRepositoryNeo4jIT {
       var queried = query(settings).findAst(current.identity()).outcome().orElseThrow().result().orElseThrow();
       // Assert
       assertEquals(PublicationStatus.SAVED, publication.status());
-      assertEquals("java-source/25", queried.identity().sourceModelVersion());
+      assertEquals("java-source/26", queried.identity().sourceModelVersion());
       assertEquals(current.identity(), queried.identity());
       assertEquals(current.aggregate(), queried.aggregate());
       assertArrayEquals(AstCodec.encode(current), AstCodec.encode(queried));
@@ -637,7 +636,7 @@ class Neo4jAstResultRepositoryNeo4jIT {
       // Assert
       assertEquals(PublicationStatus.SAVED, publication.status());
       assertEquals(AstLookupStatus.FOUND, lookup.status());
-      assertEquals("java-source/25", retrieved.identity().sourceModelVersion());
+      assertEquals("java-source/26", retrieved.identity().sourceModelVersion());
       assertEquals(current.identity(), retrieved.identity());
       assertEquals(current.aggregate(), retrieved.aggregate());
       assertEquals(current.coverage(), retrieved.coverage());
@@ -756,7 +755,7 @@ class Neo4jAstResultRepositoryNeo4jIT {
       // Assert
       assertEquals(PublicationStatus.SAVED, publication.status());
       assertEquals(AstLookupStatus.FOUND, lookup.status());
-      assertEquals("java-source/25", retrieved.identity().sourceModelVersion());
+      assertEquals("java-source/26", retrieved.identity().sourceModelVersion());
       assertEquals(current.coverage(), retrieved.coverage());
       assertEquals(current.aggregate(), retrieved.aggregate());
       assertArrayEquals(AstCodec.encode(current), AstCodec.encode(retrieved));
@@ -1224,7 +1223,8 @@ class Neo4jAstResultRepositoryNeo4jIT {
       withSession(settings, session -> {
         var record = session.run("MATCH (entity:AstEntity {astResultKey: $scope}) RETURN count(entity) AS count",
             Values.parameters("scope", original.identity().astResultKey())).single();
-        assertEquals(AstCodec.materialize(original).nodes().size() + 1, record.get("count").asInt());
+        int chunkCount = Math.ceilDiv(AstCodec.encode(original).length, Neo4jAstEnvelope.CHUNK_BYTES);
+        assertEquals(AstCodec.materialize(original).nodes().size() + 1 + chunkCount, record.get("count").asInt());
         assertEquals(0, session.run("MATCH (entity:AstEntity:ControlFlowGraph {astResultKey: $scope}) RETURN count(entity) AS count",
             Values.parameters("scope", original.identity().astResultKey())).single().get("count").asInt());
       });
@@ -1271,7 +1271,7 @@ class Neo4jAstResultRepositoryNeo4jIT {
     try {
       retention.retainAst(new AstPublicationRequest(ast, PublicationIntent.SAVE_COMPLETE_AST));
       withSession(settings, session -> session.run("MATCH (result:AstEntity:AstResult {astResultKey: $scope}) "
-          + "SET result.formatVersion = 'future-source-format', result.payload = 'invalid-base64'",
+          + "SET result.formatVersion = 'future-source-format', result.payloadLength = -1",
           Values.parameters("scope", identity.astResultKey())).consume());
 
       // Act
@@ -1372,9 +1372,8 @@ class Neo4jAstResultRepositoryNeo4jIT {
         assertEquals(1L, replacement.single().get("count").asLong());
         replacement.consume();
         assertEquals(countBefore, session.run(countQuery, parameters).single().get("count").asLong());
-        var payload = session.run("MATCH (root:AstEntity:AstResult {astResultKey: $scope}) RETURN root.payload AS payload", parameters)
-            .single().get("payload").asString();
-        assertEquals(Base64.getEncoder().encodeToString(AstCodec.encode(result)), payload);
+        var payload = StoredAstEnvelopeFixture.readBytes(session, identity.astResultKey());
+        assertArrayEquals(AstCodec.encode(result), payload);
       });
 
       // Act

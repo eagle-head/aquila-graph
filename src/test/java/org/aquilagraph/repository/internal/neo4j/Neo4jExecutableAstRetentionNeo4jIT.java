@@ -166,7 +166,7 @@ class Neo4jExecutableAstRetentionNeo4jIT {
       // Assert
       assertEquals(PublicationStatus.SAVED, replacement.status());
       ExecutableAstRetentionFixture.assertPreserved(mixedResult, retrieved);
-      assertEquals("java-source/25", older.identity().sourceModelVersion());
+      assertEquals("java-source/26", older.identity().sourceModelVersion());
       assertEquals(AstProfile.JAVA_SOURCE_BOUNDED, older.profile());
       assertEquals(oldResult.identity(), older.identity());
       assertArrayEquals(AstCodec.encode(oldResult), AstCodec.encode(older));
@@ -193,7 +193,7 @@ class Neo4jExecutableAstRetentionNeo4jIT {
     properties.put("astResultKey", unknown.astResultKey());
     properties.put("key", unknown.astResultKey());
     properties.put("astProfileVersion", unknown.astProfileVersion());
-    properties.put("payload", "invalid-base64");
+    properties.put("payloadLength", -1L);
     try {
       var before = query(settings).findAst(unknown);
       withSession(settings, session -> session.run("CREATE (root:AstEntity:AstResult) SET root = $properties",
@@ -363,8 +363,8 @@ class Neo4jExecutableAstRetentionNeo4jIT {
         configuration, AstProfile.JAVA_SOURCE_EXPANDED);
     var projection = new Neo4jAstResultCodec().map(ast);
     var adjacent = new Neo4jAstResultCodec().map(neighbor);
-    var link = projection.relationships().getFirst();
-    var adjacentLink = adjacent.relationships().getFirst();
+    var link = projection.relationships().stream().filter(edge -> edge.type().equals("HAS_AST_VALUES")).findFirst().orElseThrow();
+    var adjacentLink = adjacent.relationships().stream().filter(edge -> edge.type().equals("HAS_AST_VALUES")).findFirst().orElseThrow();
     try {
       assertEquals(PublicationStatus.SAVED, retention(settings).retainAst(new AstPublicationRequest(ast,
           PublicationIntent.SAVE_COMPLETE_AST)).status());
@@ -506,7 +506,7 @@ class Neo4jExecutableAstRetentionNeo4jIT {
 
       // Assert
       assertEquals(PublicationStatus.SAVED, publication.status());
-      assertEquals("java-source/25", retained.identity().sourceModelVersion());
+      assertEquals("java-source/26", retained.identity().sourceModelVersion());
       assertEquals(current.identity(), retained.identity());
       assertArrayEquals(AstCodec.encode(current), AstCodec.encode(retained));
       assertEquals(current.aggregate(), retained.aggregate());

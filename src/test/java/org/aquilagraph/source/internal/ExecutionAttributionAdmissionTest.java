@@ -44,7 +44,6 @@ import javax.tools.ToolProvider;
 import org.aquilagraph.frontend.internal.JavaFrontend;
 import org.aquilagraph.frontend.internal.JavaSourceLoader;
 import org.aquilagraph.identity.api.CompilerConfiguration;
-import org.aquilagraph.identity.api.CanonicalValueWriter;
 import org.aquilagraph.identity.api.InputSnapshot;
 import org.aquilagraph.identity.api.JavaRelease;
 import org.aquilagraph.identity.api.SourceFile;
@@ -183,7 +182,7 @@ class ExecutionAttributionAdmissionTest {
           var second = scopes.stream().filter(test.second()).findFirst().orElseThrow();
           var address = literal(first);
           var supplied = replace(original, address, literal(second).compilerPath());
-          var malformed = replaceFrames(AstCodec.encode(original), address, new AttributedBodyOccurrence(address.scopeKey(), address.nodeKey(),
+          var malformed = replaceFrames(RetainedWireFixture.expandedPayload(original), address, new AttributedBodyOccurrence(address.scopeKey(), address.nodeKey(),
               address.sourceFileKey(), address.sourceKind(), literal(second).compilerPath()), true);
 
           // Act
@@ -241,7 +240,7 @@ class ExecutionAttributionAdmissionTest {
       changed.add(wrong);
       var supplied = replaceBody(values, new CopiedAstValues.Body(outer.methodKey(), outer.root(), outer.origin(), outer.uses(),
           outer.invocations(), outer.staticAccesses(), outer.concatenations(), outer.constructors(), changed));
-      var malformed = replaceFrames(AstCodec.encode(original), outer.attributedOccurrences(), changed, true);
+      var malformed = replaceFrames(RetainedWireFixture.expandedPayload(original), outer.attributedOccurrences(), changed, true);
 
       // Act
       var failure = assertThrows(AstContractException.class, () -> qualify(original, supplied));
@@ -278,7 +277,7 @@ class ExecutionAttributionAdmissionTest {
     var qualified = qualify(original, supplied);
     var decoded = AstCodec.decode(AstCodec.encode(qualified), qualified.identity());
     var wrong = copiedRoot.compilerPath().child(SyntaxRole.STATEMENT, 0);
-    var malformed = replaceFrames(AstCodec.encode(qualified), copiedRoot,
+    var malformed = replaceFrames(RetainedWireFixture.expandedPayload(qualified), copiedRoot,
         new AttributedBodyOccurrence(copiedRoot.scopeKey(), copiedRoot.nodeKey(), copiedRoot.sourceFileKey(), copiedRoot.sourceKind(), wrong),
         true);
     var invalid = assertThrows(AstContractException.class, () -> qualify(original, replace(supplied, copiedRoot, wrong)));
@@ -395,7 +394,7 @@ class ExecutionAttributionAdmissionTest {
           steps.set(changedPosition, new SyntaxStructuralPath.Step(previous.role(), 99));
           var replacementRoot = new SyntaxStructuralPath(steps);
           var supplied = SourceValueCapture.capture(original.aggregate());
-          var malformed = AstCodec.encode(original);
+          var malformed = RetainedWireFixture.expandedPayload(original);
           for (var address : scope.attributedOccurrences()) {
             var replacement = new AttributedBodyOccurrence(address.scopeKey(), address.nodeKey(), address.sourceFileKey(), address.sourceKind(),
                 rebase(address.compilerPath(), root, replacementRoot));
@@ -480,7 +479,7 @@ class ExecutionAttributionAdmissionTest {
           : tree.members().stream().filter(member -> member.isEmpty() || member.orElseThrow().lastStep().orElseThrow().ordinal() != 0).toList();
       var changed = new DeclarationMemberOrder(order.sourceFileKey(), order.ownerTypeKey(), order.members(), Optional.of(new DeclarationMemberOrder.TreeOrder(owner, members)));
       var supplied = new CopiedAstValues(values.snapshot(), values.sources(), values.bodies(), List.of(changed), values.associations(), values.declarationTypes(), values.scopes());
-      var malformed = replaceFrames(AstCodec.encode(original), order, changed, false);
+      var malformed = replaceFrames(RetainedWireFixture.expandedPayload(original), order, changed, false);
 
       // Act
       var failure = assertThrows(AstContractException.class, () -> AstValueAdmission.admit(supplied));
@@ -566,13 +565,8 @@ class ExecutionAttributionAdmissionTest {
   }
 
   private static byte[] replaceFrames(byte[] payload, Object original, Object replacement, boolean unique) {
-    var originalWriter = new CanonicalValueWriter("");
-    var replacementWriter = new CanonicalValueWriter("");
-    var codec = new RetainedValueCodec(false);
-    codec.write(originalWriter, original);
-    codec.write(replacementWriter, replacement);
-    var originalFrame = Arrays.copyOfRange(originalWriter.toByteArray(), Integer.BYTES, originalWriter.toByteArray().length);
-    var replacementFrame = Arrays.copyOfRange(replacementWriter.toByteArray(), Integer.BYTES, replacementWriter.toByteArray().length);
+    var originalFrame = RetainedWireFixture.expandedFrame(original);
+    var replacementFrame = RetainedWireFixture.expandedFrame(replacement);
     var matches = new ArrayList<Integer>();
     for (var index = 0; index <= payload.length - originalFrame.length; index++) {
       if (Arrays.equals(payload, index, index + originalFrame.length, originalFrame, 0, originalFrame.length)) {

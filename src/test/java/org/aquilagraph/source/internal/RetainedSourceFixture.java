@@ -31,14 +31,16 @@ final class RetainedSourceFixture {
 
   static ExactEnvelope exactEnvelope(AstResult result, CopiedAstValues aggregate, LanguageFeatureCoverageResult coverage)
       throws NoSuchAlgorithmException {
-    return exactEnvelope(result, aggregate, coverage, UnaryOperator.identity());
+    return exactEnvelope(result, aggregate, coverage, UnaryOperator.identity(), UnaryOperator.identity());
   }
 
   static ExactEnvelope exactEnvelope(AstResult result, UnaryOperator<byte[]> change) throws NoSuchAlgorithmException {
-    return exactEnvelope(result, SourceValueCapture.capture(result.aggregate()), result.coverage(), change);
+    return exactEnvelope(result, SourceValueCapture.capture(result.aggregate()), result.coverage(), change,
+        bytes -> change.apply(RetainedWireFixture.expandedPayload(bytes)));
   }
 
-  private static ExactEnvelope exactEnvelope(AstResult result, CopiedAstValues aggregate, LanguageFeatureCoverageResult coverage, UnaryOperator<byte[]> change)
+  private static ExactEnvelope exactEnvelope(AstResult result, CopiedAstValues aggregate, LanguageFeatureCoverageResult coverage,
+      UnaryOperator<byte[]> changeCanonical, UnaryOperator<byte[]> changeRetained)
       throws NoSuchAlgorithmException {
     var original = result.identity();
     var canonical = new CanonicalValueWriter("canonical-java-source/1");
@@ -46,10 +48,10 @@ final class RetainedSourceFixture {
     canonical.text(result.profile().version());
     canonical.text(original.semanticProductionRevision());
     writeInput(canonical, new RetainedValueCodec(true), result, aggregate, coverage, true);
-    var digest = MessageDigest.getInstance("SHA-256").digest(change.apply(canonical.toByteArray()));
+    var digest = MessageDigest.getInstance("SHA-256").digest(changeCanonical.apply(canonical.toByteArray()));
     var identity = AstIdentity.fromContent(original.softwareSignature(), original.sourceModelVersion(), original.astProfileVersion(),
         original.semanticProductionRevision(), "ast-content:" + HexFormat.of().formatHex(digest));
-    return new ExactEnvelope(identity, change.apply(envelope(result, aggregate, coverage, identity)));
+    return new ExactEnvelope(identity, changeRetained.apply(envelope(result, aggregate, coverage, identity)));
   }
 
   record ExactEnvelope(AstIdentity identity, byte[] bytes) {

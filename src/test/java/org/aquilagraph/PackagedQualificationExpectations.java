@@ -60,7 +60,7 @@ final class PackagedQualificationExpectations {
         Publication intent: DO_NOT_SAVE
         Publication subject: AST "%3$s"
         Publication software signature: "%2$s"
-        Publication source model: "java-source/25"
+        Publication source model: "java-source/26"
         Publication AST profile: "java-source-bounded/2"
         Publication production revision: "javac-public/19"
         Publication content digest: "%4$s"

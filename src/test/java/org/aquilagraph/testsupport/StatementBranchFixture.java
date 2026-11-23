@@ -21,6 +21,7 @@ import org.aquilagraph.identity.api.SourceSpan;
 import org.aquilagraph.source.api.AstOutcome;
 import org.aquilagraph.source.api.AstProductionRequest;
 import org.aquilagraph.source.api.AstProfile;
+import org.aquilagraph.source.api.AstResult;
 import org.aquilagraph.source.api.JavaSourceKind;
 import org.aquilagraph.source.api.ReferenceKind;
 import org.aquilagraph.source.api.ResolutionStatus;
@@ -33,6 +34,7 @@ import org.aquilagraph.source.api.SyntaxStructuralPath;
 import org.aquilagraph.source.api.SyntaxType;
 import org.aquilagraph.source.api.SyntaxValue;
 import org.aquilagraph.source.internal.RetainedValueCodec;
+import org.aquilagraph.source.internal.RetainedWireFixture;
 
 public final class StatementBranchFixture {
   public static final List<JavaSourceKind> DECLARATIONS = List.of(JavaSourceKind.VARIABLE, JavaSourceKind.CLASS,
@@ -69,6 +71,10 @@ public final class StatementBranchFixture {
   public static SyntaxNode branch(AstOutcome outcome, SyntaxRole role) {
     return outcome.result().orElseThrow().aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.IF)
         .findFirst().orElseThrow().requiredChild(role);
+  }
+
+  public static byte[] withDeclaration(AstResult result, SyntaxNode leaf, JavaSourceKind kind, boolean unsupported) {
+    return withDeclaration(RetainedWireFixture.expandedPayload(result), result.identity().sourceModelVersion(), leaf, kind, unsupported);
   }
 
   public static byte[] withDeclaration(byte[] bytes, String format, SyntaxNode leaf, JavaSourceKind kind, boolean unsupported) {

@@ -276,7 +276,7 @@ class Neo4jDeclarationAstRetentionNeo4jIT {
       assertEquals(AstCompletion.COMPLETE, original.completion(), original.diagnostics().toString());
       assertEquals("java-source-expanded/16", retained.profile().version());
       assertEquals("javac-public/19", retained.identity().semanticProductionRevision());
-      assertEquals("java-source/25", retained.identity().sourceModelVersion());
+      assertEquals("java-source/26", retained.identity().sourceModelVersion());
       DeclarationAstRetentionFixture.assertPreserved(original, retained);
       assertEquals(List.of(MethodCfgState.AVAILABLE, MethodCfgState.UNSUPPORTED), graphs.methods().stream().map(method -> method.state()).toList());
       assertEquals(2, retained.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.ANNOTATION).count());
@@ -463,7 +463,7 @@ class Neo4jDeclarationAstRetentionNeo4jIT {
     // Assert
     DeclarationAstRetentionFixture.assertPreserved(original, retained);
     assertEquals(AstProfile.JAVA_SOURCE_FIDELITY, retained.profile());
-    assertEquals("java-source/25", retained.identity().sourceModelVersion());
+    assertEquals("java-source/26", retained.identity().sourceModelVersion());
     assertEquals("javac-public/19", retained.identity().semanticProductionRevision());
     assertEquals(6, retained.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.BINARY).count());
     assertEquals(3, retained.aggregate().nodes().stream().filter(node -> node.sourceKind() == JavaSourceKind.UNARY_MINUS).count());
@@ -536,7 +536,7 @@ class Neo4jDeclarationAstRetentionNeo4jIT {
     // Assert
     assertEquals(AstCompletion.COMPLETE, retained.completion());
     assertEquals("javac-public/19", retained.identity().semanticProductionRevision());
-    assertEquals("java-source/25", retained.identity().sourceModelVersion());
+    assertEquals("java-source/26", retained.identity().sourceModelVersion());
     var modifiers = retained.coverage().validationEvidence().outcomes().stream()
         .filter(value -> value.address().role().equals("TypeElement::Element#getModifiers()"))
         .flatMap(value -> value.encounteredValue().stream()).flatMap(value -> value.items().stream())
@@ -942,7 +942,7 @@ class Neo4jDeclarationAstRetentionNeo4jIT {
           properties.put("formatVersion", unknown.sourceModelVersion());
           properties.put("sourceModelVersion", unknown.sourceModelVersion());
           properties.put("astProfileVersion", unknown.astProfileVersion());
-          properties.put("payload", "invalid-base64");
+          properties.put("payloadLength", -1L);
           try {
             var before = query(settings).findAst(unknown);
             withSession(settings, session -> session.run("CREATE (root:AstEntity:AstResult) SET root = $properties",
@@ -982,7 +982,7 @@ class Neo4jDeclarationAstRetentionNeo4jIT {
           var mutation = switch (contradiction) {
             case "order" -> "MATCH (:AstOccurrence)-[:AST_CHILD {astResultKey: $scope}]->(:AstValue)-[r:AST_FIELD {astResultKey: $scope}]->() "
                 + "WHERE r.field = 'item' AND r.position = 1 SET r.position = 0 RETURN count(r) AS changed";
-            case "payload" -> "MATCH (r:AstEntity:AstResult {astResultKey: $scope}) SET r.payload = $malformed RETURN count(r) AS changed";
+            case "payload" -> "MATCH (c:AstEntity:AstPayloadChunk {astResultKey: $scope, position: 0}) SET c.data = $malformed RETURN count(c) AS changed";
             case "identity" -> "MATCH (r:AstEntity:AstResult {astResultKey: $scope}) SET r.canonicalContentDigest = 'foreign-content' RETURN count(r) AS changed";
             case "completion" -> "MATCH (r:AstEntity:AstResult {astResultKey: $scope}) SET r.completion = 'INCOMPLETE' RETURN count(r) AS changed";
             default -> throw new IllegalArgumentException("Unknown stored contradiction");
@@ -1057,9 +1057,8 @@ class Neo4jDeclarationAstRetentionNeo4jIT {
     var projection = new Neo4jAstResultCodec().map(ast);
     withSession(settings, session -> {
       var parameters = Values.parameters("scope", projection.identity().astResultKey());
-      var storedPayload = session.run("MATCH (entity:AstResult {astResultKey: $scope}) RETURN entity.payload AS payload", parameters)
-          .single().get("payload").asString();
-      assertArrayEquals(AstCodec.encode(ast.result().orElseThrow()), Base64.getDecoder().decode(storedPayload));
+      var storedPayload = StoredAstEnvelopeFixture.readBytes(session, projection.identity().astResultKey());
+      assertArrayEquals(AstCodec.encode(ast.result().orElseThrow()), storedPayload);
       var nodes = session.run("MATCH (entity:AstEntity {astResultKey: $scope}) RETURN entity.key AS key, properties(entity) AS properties", parameters).list();
       assertEquals(projection.nodes().stream().collect(Collectors.toMap(Neo4jNode::key, Neo4jNode::properties)),
           nodes.stream().collect(Collectors.toMap(record -> record.get("key").asString(), record -> record.get("properties").asMap())));
