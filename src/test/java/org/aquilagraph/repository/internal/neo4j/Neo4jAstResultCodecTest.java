@@ -25,16 +25,50 @@ import org.aquilagraph.identity.api.CompilerConfiguration;
 import org.aquilagraph.identity.api.InputSnapshot;
 import org.aquilagraph.identity.api.JavaRelease;
 import org.aquilagraph.identity.api.SourceFile;
+import org.aquilagraph.identity.api.SourceSpan;
 import org.aquilagraph.identity.api.StableId;
 import org.aquilagraph.source.retention.AstCodec;
 import org.aquilagraph.source.api.AstCompletion;
 import org.aquilagraph.source.api.AstOutcome;
 import org.aquilagraph.source.api.AstProfile;
+import org.aquilagraph.source.api.InvocationName;
+import org.aquilagraph.source.api.SyntaxRole;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class Neo4jAstResultCodecTest {
   @TempDir Path directory;
+
+  @Test
+  void givenCompleteNamedInvocation_whenMaterializingAndReadingItsResult_thenTheStoredNameNavigatesToTheCall() throws IOException {
+    // Arrange
+    var text = "class Stored { int f() { return 1; } int use() { return this.f(); } }";
+    var outcome = produce(text);
+    var original = outcome.result().orElseThrow();
+    var codec = new Neo4jAstResultCodec();
+    var start = text.indexOf("this.f()") + 5;
+    var span = new SourceSpan(original.snapshot().sourceFiles().getFirst().sourceFileKey(), start, start + 1);
+
+    // Act
+    var stored = codec.map(outcome);
+    var decoded = codec.decode(stored, original.identity()).result().orElseThrow();
+
+    // Assert
+    assertEquals(AstCompletion.COMPLETE, decoded.completion());
+    var selected = decoded.aggregate().rangeTuples().stream().filter(tuple -> tuple.range().equals(span)).toList();
+    assertEquals(1, selected.size());
+    var key = selected.getFirst().nodeKey();
+    assertTrue(stored.nodes().stream().anyMatch(node -> node.label().equals("AstOccurrence")
+        && key.equals(node.properties().get("sourceNodeKey"))));
+    var edges = decoded.aggregate().structuralEdges().stream().filter(edge -> edge.childKey().equals(key)).toList();
+    assertEquals(1, edges.size());
+    var edge = edges.getFirst();
+    assertEquals(SyntaxRole.METHOD_NAME, edge.role());
+    assertEquals(0, edge.position());
+    var call = decoded.aggregate().node(edge.parentKey()).orElseThrow();
+    assertEquals(new InvocationName.Verified("f", span), call.invocationName());
+    assertEquals(key, call.requiredChild(SyntaxRole.METHOD_NAME).nodeId());
+  }
 
   @Test
   void givenCompleteAttributedSource_whenMappingAndDecoding_thenEveryRetainedValueAndCorrelationSurvives() throws IOException {

@@ -49,4 +49,24 @@ public record SemanticReference(ReferenceKind referenceKind, ResolutionStatus st
       throw new IllegalArgumentException("Type alternatives and assignability require a compiler-reported type");
     }
   }
+
+  /**
+   * Reads the simple method name when the selected key carries an executable signature. A declaration owner may itself include an enclosing
+   * method's signature.
+   *
+   * @return the interpreted method name, or empty for an opaque key or a reference without a resolved method
+   */
+  public Optional<String> resolvedMethodName() {
+    if (referenceKind != ReferenceKind.METHOD || status != ResolutionStatus.RESOLVED) {
+      return Optional.empty();
+    }
+    var key = symbolKey.orElseThrow();
+    var ownerEnd = key.lastIndexOf('#');
+    var parameters = key.indexOf('(', ownerEnd + 1);
+    if (ownerEnd <= 0 || parameters <= ownerEnd + 1 || !key.endsWith(")")) {
+      return Optional.empty();
+    }
+    var name = key.substring(ownerEnd + 1, parameters);
+    return SyntaxValueSupport.isMethodName(name) ? Optional.of(name) : Optional.empty();
+  }
 }

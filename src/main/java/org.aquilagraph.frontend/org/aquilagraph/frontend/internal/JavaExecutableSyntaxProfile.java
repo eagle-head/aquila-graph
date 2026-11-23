@@ -76,7 +76,6 @@ import org.jspecify.annotations.Nullable;
 final class JavaExecutableSyntaxProfile extends SimpleTreeVisitor<SyntaxNodeMapping, JavaExecutableSyntaxProfile.MappingContext> {
   private static final String THIS_NAME = "this";
   private static final String SUPER_NAME = "super";
-  private static final String CONSTRUCTOR_NAME = "<init>";
   private final SemanticResolver semantics;
   private final ParsedTreeInventory inventory;
   private final JavaExecutableProjectionContext context;
@@ -422,10 +421,7 @@ final class JavaExecutableSyntaxProfile extends SimpleTreeVisitor<SyntaxNodeMapp
     var element = semantics.element(context.treePath());
     var executable = element instanceof ExecutableElement candidate ? candidate : null;
     var form = invocationForm(invocation, grammar, context, executable, children);
-    var name = expectedReference == ReferenceKind.CONSTRUCTOR
-        ? CONSTRUCTOR_NAME
-        : parsed.flatMap(ParsedInvocationSelector::name).orElse(label);
-    var description = invocationValue(name, form, context, executable);
+    var description = invocationValue(parsed.flatMap(ParsedInvocationSelector::name), form, context, executable);
     children.addAll(SyntaxRole.ARGUMENT, invocation.getArguments());
     var intrinsic = description.semantics().filter(value -> value.selection() == InvocationSelection.ARRAY_CLONE).isPresent();
     return accepted(SyntaxKind.INVOCATION, description, children,
@@ -474,12 +470,12 @@ final class JavaExecutableSyntaxProfile extends SimpleTreeVisitor<SyntaxNodeMapp
     return isQualifiedThis(qualifier) ? InvocationForm.INSTANCE_QUALIFIED_THIS : InvocationForm.INSTANCE_EXPRESSION;
   }
 
-  private SyntaxValue.Invocation invocationValue(String name, InvocationForm form, MappingContext context,
+  private SyntaxValue.Invocation invocationValue(Optional<String> unlocatedName, InvocationForm form, MappingContext context,
       @Nullable ExecutableElement executable) {
     var invocationSemantics = executable == null
         ? Optional.<InvocationSemantics>empty()
         : semantics.invocationSemantics(context.treePath(), executable, form);
-    return new SyntaxValue.Invocation(name, form, invocationSemantics);
+    return new SyntaxValue.Invocation(unlocatedName, form, invocationSemantics);
   }
 
   @Override
@@ -494,7 +490,7 @@ final class JavaExecutableSyntaxProfile extends SimpleTreeVisitor<SyntaxNodeMapp
       children.add(SyntaxRole.CLASS_BODY, creation.getClassBody());
     }
     return creation.getClassBody() == null || this.context.supportsNestedDeclarations()
-        ? accepted(SyntaxKind.OBJECT_CREATION, invocationValue(CONSTRUCTOR_NAME, form, context, executable), children,
+        ? accepted(SyntaxKind.OBJECT_CREATION, invocationValue(Optional.empty(), form, context, executable), children,
             semantics.reference(context.treePath(), ReferenceKind.CONSTRUCTOR))
         : unsupported(creation, children);
   }

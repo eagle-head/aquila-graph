@@ -294,7 +294,7 @@ class ExceptionDomainTest {
         status == ResolutionStatus.RESOLVED ? Optional.of("constructor") : Optional.empty(), Optional.of(PROBLEM), List.of(PROBLEM),
         List.of(PROBLEM, "sample.Parent", "java.lang.Throwable"), Optional.empty());
     return SyntaxNode.withoutDirectSource("source", path, JavaSourceKind.NEW_CLASS, SyntaxKind.OBJECT_CREATION,
-        new SyntaxType.Resolved(PROBLEM_TYPE), new SyntaxValue.Invocation("Problem", InvocationForm.OBJECT_CREATION, Optional.of(semantics)),
+        new SyntaxType.Resolved(PROBLEM_TYPE), new SyntaxValue.Invocation(Optional.empty(), InvocationForm.OBJECT_CREATION, Optional.of(semantics)),
         List.of(), Optional.of(reference));
   }
 

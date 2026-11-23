@@ -1,5 +1,6 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.admission.JavaSourceTokens;
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.NewClassTree;

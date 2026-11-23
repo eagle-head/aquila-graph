@@ -360,7 +360,7 @@ class JavaBodyDecisionProducerTest {
   }
 
   private static SyntaxNode call(MethodSyntax body, String name) {
-    return nodes(body, SyntaxKind.INVOCATION).stream().filter(node -> node.value(SyntaxValue.Invocation.class).name().equals(name)).findFirst().orElseThrow();
+    return nodes(body, SyntaxKind.INVOCATION).stream().filter(node -> node.invocationName().knownSpelling().filter(name::equals).isPresent()).findFirst().orElseThrow();
   }
 
   private static List<SyntaxNode> nodes(MethodSyntax body, SyntaxKind kind) {

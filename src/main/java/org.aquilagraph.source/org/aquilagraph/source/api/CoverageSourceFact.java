@@ -94,9 +94,11 @@ public record CoverageSourceFact(List<Step> structuralPath, String sourceKind, S
    *          captured source span
    * @param normalizedExpression
    *          explicit normalized-region provenance when the occurrence is grammar-derived
+   * @param methodSelector
+   *          original selector carrying a grammar-derived method name
    */
   public record Association(String nodeKey, String sourceFileKey, SourceOwnerPath ownerPath, String sourceKind, Optional<SourceSpan> origin,
-      Optional<NormalizedExpressionCorrespondence> normalizedExpression) {
+      Optional<NormalizedExpressionCorrespondence> normalizedExpression, Optional<MethodSelectorEvidence> methodSelector) {
     /**
      * Copies an exact original association.
      *
@@ -112,12 +114,13 @@ public record CoverageSourceFact(List<Step> structuralPath, String sourceKind, S
      *          original range
      */
     public Association(String nodeKey, String sourceFileKey, SourceOwnerPath ownerPath, String sourceKind, Optional<SourceSpan> origin) {
-      this(nodeKey, sourceFileKey, ownerPath, sourceKind, origin, Optional.empty());
+      this(nodeKey, sourceFileKey, ownerPath, sourceKind, origin, Optional.empty(), Optional.empty());
     }
     /** Validates copied source provenance and local source consistency. */
     public Association {
       Objects.requireNonNull(ownerPath, "ownerPath");
       Objects.requireNonNull(normalizedExpression, "normalizedExpression");
+      Objects.requireNonNull(methodSelector, "methodSelector");
       Objects.requireNonNull(origin, "origin");
       if (Objects.requireNonNull(nodeKey, "nodeKey").isBlank() || Objects.requireNonNull(sourceFileKey, "sourceFileKey").isBlank()
           || Objects.requireNonNull(sourceKind, "sourceKind").isBlank()

@@ -15,12 +15,14 @@ import org.aquilagraph.identity.api.SourceSpan;
  * @param origins
  *          copied source spans belonging to the captured source
  * @param writtenValue
- *          independently copied written accessor state, when present
+ *          independently copied accessor state, method identifier, or constructor delegation, when present
  * @param requiresAttribution
  *          whether the obligation requires a later semantic projection
  */
 public record SourceContext(Address address, Optional<LanguageFeature> feature, List<SourceSpan> origins,
     Optional<CoveragePropertyValue> writtenValue, boolean requiresAttribution) {
+  private static final String METHOD_IDENTIFIER = "method-identifier";
+  private static final String CONSTRUCTOR_SELECTOR = "constructor-selector";
   /** Validates immutable source-owned context evidence. */
   public SourceContext {
     Objects.requireNonNull(address, "address");
@@ -29,6 +31,19 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
     Objects.requireNonNull(writtenValue, "writtenValue");
     if (origins.stream().anyMatch(origin -> !origin.sourceFileKey().equals(address.sourceFileKey()))) {
       throw new IllegalArgumentException("Context origins must belong to the captured source");
+    }
+    if (address.partition() == Partition.TREE && writtenValue.isPresent()) {
+      var value = writtenValue.orElseThrow();
+      if (requiresAttribution || !"tree".equals(address.role()) || address.ordinal() != 0
+          || address.ownerPath().lastStep().filter(step -> step.role() == SourceOwnerPath.Role.METHOD_SELECT && step.ordinal() == 0)
+              .isEmpty()
+          || feature.filter(tree -> tree.category() == LanguageFeatureCategory.COMPILER_TREE_KIND
+              && (tree.identifier().equals(JavaSourceKind.IDENTIFIER.name())
+                  || tree.identifier().equals(JavaSourceKind.MEMBER_SELECT.name())))
+              .isEmpty()
+          || value.items().size() != 1 || !validSelectorValue(value, feature.orElseThrow())) {
+        throw new IllegalArgumentException("Only an original method-select tree can supply its interpreted selector");
+      }
     }
     if (address.partition() == Partition.MODULE_ENDPOINT) {
       var steps = address.ownerPath().steps();
@@ -40,6 +55,70 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
         throw new IllegalArgumentException("A module endpoint context requires its exact parsed operand role, position and origin");
       }
     }
+  }
+
+  /**
+   * Captures the interpreted name from an original method-select tree independently of its range.
+   *
+   * @param spelling
+   *          original interpreted identifier
+   * @return the named selector's written evidence
+   */
+  public static CoveragePropertyValue methodSelectorValue(String spelling) {
+    SyntaxValueSupport.requireMethodName(spelling);
+    return new CoveragePropertyValue(CoveragePropertyValue.State.SCALAR,
+        List.of(new CoveragePropertyValue.Item(METHOD_IDENTIFIER, spelling, CoveragePropertyValue.Provenance.WRITTEN)));
+  }
+
+  /**
+   * Captures an original constructor delegation independently of executable resolution.
+   *
+   * @param form
+   *          original this, super, or qualified super selection
+   * @return the constructor selector's written evidence
+   */
+  public static CoveragePropertyValue constructorSelectorValue(InvocationForm form) {
+    if (form != InvocationForm.THIS_CONSTRUCTOR && form != InvocationForm.SUPER_CONSTRUCTOR
+        && form != InvocationForm.QUALIFIED_SUPER_CONSTRUCTOR) {
+      throw new IllegalArgumentException("An original constructor selector requires a delegation form");
+    }
+    return new CoveragePropertyValue(CoveragePropertyValue.State.SCALAR,
+        List.of(new CoveragePropertyValue.Item(CONSTRUCTOR_SELECTOR, form.name(), CoveragePropertyValue.Provenance.WRITTEN)));
+  }
+
+  private static boolean validSelectorValue(CoveragePropertyValue value, LanguageFeature feature) {
+    var item = value.items().getFirst();
+    if (CONSTRUCTOR_SELECTOR.equals(item.identity())) {
+      var form = InvocationForm.valueOf(item.value());
+      return value.equals(constructorSelectorValue(form))
+          && (form == InvocationForm.QUALIFIED_SUPER_CONSTRUCTOR) == JavaSourceKind.MEMBER_SELECT.name().equals(feature.identifier());
+    }
+    return METHOD_IDENTIFIER.equals(item.identity()) && value.equals(methodSelectorValue(item.value()));
+  }
+
+  /**
+   * Returns the independently captured interpreted method name on its original tree context.
+   *
+   * @return the known selector spelling, including when its physical range was unavailable
+   */
+  public Optional<String> parsedMethodName() {
+    return selectorItem(METHOD_IDENTIFIER);
+  }
+
+  /**
+   * Returns the original constructor keyword and its qualification, when present.
+   *
+   * @return original written constructor delegation
+   */
+  public Optional<InvocationForm> parsedConstructorForm() {
+    return selectorItem(CONSTRUCTOR_SELECTOR).map(InvocationForm::valueOf);
+  }
+
+  private Optional<String> selectorItem(String identity) {
+    return address.partition() == Partition.TREE
+        ? writtenValue.map(value -> value.items().getFirst()).filter(item -> identity.equals(item.identity()))
+            .map(CoveragePropertyValue.Item::value)
+        : Optional.empty();
   }
 
   /** Independent evidence partitions in retained producer order. */

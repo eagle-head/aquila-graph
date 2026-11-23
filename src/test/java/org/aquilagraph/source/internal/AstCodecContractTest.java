@@ -1,6 +1,11 @@
 package org.aquilagraph.source.internal;
 
 import org.aquilagraph.source.admission.AstProductionAdmission;
+import org.aquilagraph.source.api.WrittenSourceAssociation;
+import org.aquilagraph.source.api.AttributedCoverageExpectations;
+import org.aquilagraph.source.api.SourceContext;
+import org.aquilagraph.source.api.SourceCoverageInventory;
+import org.aquilagraph.source.api.SourceOwnerPath;
 import org.aquilagraph.source.admission.AstValueAdmission;
 import org.aquilagraph.source.admission.CopiedAstValues;
 import org.aquilagraph.source.admission.CoverageAdmission;
@@ -14,9 +19,12 @@ import org.aquilagraph.source.retention.AstValueProjection;
 
 
 import static org.aquilagraph.testsupport.TestLocations.capturedAbsolute;
+import static org.aquilagraph.testsupport.InvocationNameFixture.withoutNameRange;
+import static org.aquilagraph.testsupport.InvocationNameFixture.withSelectedInvocation;
 import static org.aquilagraph.testsupport.TestLocations.capturedPath;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.aquilagraph.source.internal.RetainedSourceFixture.payloadWithAggregate;
+import static org.aquilagraph.source.internal.RetainedSourceFixture.exactEnvelope;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -27,11 +35,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.HashMap;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
@@ -49,6 +63,7 @@ import org.aquilagraph.identity.api.CompilerConfiguration;
 import org.aquilagraph.identity.api.InputSnapshot;
 import org.aquilagraph.identity.api.JavaRelease;
 import org.aquilagraph.identity.api.SourceFile;
+import org.aquilagraph.identity.api.SourceSpan;
 import org.aquilagraph.identity.api.AstIdentity;
 import org.aquilagraph.cfg.CfgDerivers;
 import org.aquilagraph.cfg.api.CfgProfile;
@@ -64,6 +79,9 @@ import org.aquilagraph.source.api.CoverageFactReference;
 import org.aquilagraph.source.api.CoverageFactValue;
 import org.aquilagraph.source.api.CoverageSourceFact;
 import org.aquilagraph.source.api.CoverageEvidenceValue;
+import org.aquilagraph.source.api.EvidenceOrigin;
+import org.aquilagraph.source.api.EvidenceValue;
+import org.aquilagraph.source.api.InvocationEvidence;
 import org.aquilagraph.source.api.FeatureContextOutcome;
 import org.aquilagraph.source.api.LanguageFeatureCoverageResult;
 import org.aquilagraph.source.api.AstContractException;
@@ -74,6 +92,9 @@ import org.aquilagraph.source.api.JavaProgram;
 import org.aquilagraph.source.api.JavaType;
 import org.aquilagraph.source.api.MethodBodyOrigin;
 import org.aquilagraph.source.api.JavaSourceKind;
+import org.aquilagraph.source.api.InvocationForm;
+import org.aquilagraph.source.api.InvocationName;
+import org.aquilagraph.source.api.InvocationSelection;
 import org.aquilagraph.source.api.SyntaxChild;
 import org.aquilagraph.source.api.JavaTypeCategory;
 import org.aquilagraph.source.api.JavaTypeIdentity;
@@ -100,6 +121,552 @@ import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 
 class AstCodecContractTest {
+  @Test
+  void givenIgnorableCodePointsInInterpretedNames_whenPublicOrCopiedValuesAreConstructed_thenEveryNameOwnerRejectsThem() {
+    // Arrange
+    var span = new SourceSpan("source", 0, 2);
+    var ignorable = Character.toString(0x200C);
+    for (var spelling : List.of("f" + ignorable, "this" + ignorable)) {
+      // Act
+      var known = assertThrows(IllegalArgumentException.class, () -> new InvocationName.Unlocated(spelling));
+      var verified = assertThrows(IllegalArgumentException.class, () -> new InvocationName.Verified(spelling, span));
+      var leaf = assertThrows(IllegalArgumentException.class, () -> new SyntaxValue.MethodName(spelling));
+      var call = assertThrows(IllegalArgumentException.class,
+          () -> new SyntaxValue.Invocation(Optional.of(spelling), InvocationForm.INSTANCE_IMPLICIT, Optional.empty()));
+      // Assert
+      assertEquals("A written method name requires an interpreted Java identifier", known.getMessage());
+      assertEquals(known.getMessage(), verified.getMessage());
+      assertEquals(known.getMessage(), leaf.getMessage());
+      assertEquals(known.getMessage(), call.getMessage());
+    }
+    assertThrows(IllegalArgumentException.class, () -> new InvocationName.Unlocated("this"));
+    assertEquals(Optional.of("f"), new InvocationName.Unlocated("f").knownSpelling());
+    assertEquals(Optional.of("F"), new InvocationName.Unlocated("F").knownSpelling());
+  }
+
+  @Test
+  void givenIgnorableCharacterInCapturedSelector_whenRetainedNamesAreReadmitted_thenOnlyCanonicalSpellingIsAccepted()
+      throws IOException, NoSuchAlgorithmException {
+    // Arrange
+    var raw = "f" + Character.toString(0x200C);
+    var original = referenceResult("void f() {} void run() { " + raw + "(); }");
+    var text = original.snapshot().sourceFiles().getFirst();
+    var start = text.content().indexOf(raw + "()");
+    var token = new SourceSpan(text.sourceFileKey(), start, start + raw.length());
+    var callRange = new SourceSpan(text.sourceFileKey(), start, start + raw.length() + 2);
+    var unlocated = withoutNameRange(original, callRange);
+    var call = unlocated.aggregate().nodes().stream().filter(node -> node.origin().equals(Optional.of(callRange))).findFirst().orElseThrow();
+    var current = unlocated.identity();
+    var input = SourceValueCapture.capture(unlocated);
+    var sha256 = MessageDigest.getInstance("SHA-256");
+    var control = canonicalInputWithCoverage(unlocated, input, unlocated.coverage());
+    assertEquals(current.canonicalContentDigest(), "ast-content:" + HexFormat.of().formatHex(sha256.digest(control)));
+    var capture = AstCodec.encode(unlocated);
+    // Act
+    var decoded = AstCodec.decode(AstCodec.encode(original), original.identity());
+    var decodedName = decoded.aggregate().nodes().stream().filter(node -> node.origin().equals(Optional.of(callRange)))
+        .findFirst().orElseThrow().invocationName();
+    var decodedUnlocated = AstCodec.decode(capture, current).aggregate().node(call.nodeId()).orElseThrow().invocationName();
+    // Assert
+    assertEquals(new InvocationName.Verified("f", token), decodedName);
+    assertEquals(raw, decoded.snapshot().sourceFiles().getFirst().content().substring(start, Math.toIntExact(token.endOffsetExclusive())));
+    assertEquals(new InvocationName.Unlocated("f"), decodedUnlocated);
+    for (var spelling : List.of(raw, "this" + Character.toString(0x200C))) {
+      // Arrange
+      var writer = new CanonicalValueWriter("");
+      new RetainedValueCodec(false).write(writer, call.value());
+      var malformedValue = replaceValueFrame(writer.toByteArray(), "f", spelling);
+      var frame = Arrays.copyOfRange(malformedValue, Integer.BYTES, malformedValue.length);
+      var fact = replacedCoverageField(referenceCoverageValue(unlocated, call.nodeId()), "unlocatedName",
+          new CoverageEvidenceValue.OptionalValue(Optional.of(new CoverageEvidenceValue.Text(spelling))));
+      var coverage = alteredReferenceCoverage(unlocated, call.nodeId(), call.semanticReference(), Optional.of(fact));
+      var modified = canonicalInputWithCoverage(unlocated, input, coverage);
+      var subject = replaceNodeValueFrame(modified, call, frame);
+      var digest = "ast-content:" + HexFormat.of().formatHex(sha256.digest(subject));
+      var identity = AstIdentity.fromContent(current.softwareSignature(), current.sourceModelVersion(), current.astProfileVersion(),
+          current.semanticProductionRevision(), digest);
+      var encoded = payloadWithAggregate(unlocated, SourceValueCapture.capture(unlocated.aggregate()), coverage);
+      var envelope = replaceValueFrame(replaceNodeValueFrame(encoded, call, frame), current, identity);
+      // Act
+      var refusal = assertThrows(AstContractException.class, () -> AstCodec.decode(envelope, identity));
+      // Assert
+      assertEquals("A written method name requires an interpreted Java identifier", deepestCause(refusal).getMessage());
+    }
+  }
+
+  private static byte[] canonicalInputWithCoverage(AstResult result, SyntaxAnalysisInput input, LanguageFeatureCoverageResult coverage) {
+    var writer = new CanonicalValueWriter("canonical-java-source/1");
+    writer.text(result.identity().sourceModelVersion());
+    writer.text(result.profile().version());
+    writer.text(result.identity().semanticProductionRevision());
+    var codec = new RetainedValueCodec(true);
+    var shape = (Fields) AstValueSchema.shape(input);
+    writer.text(shape.tag());
+    var components = shape.components(input, true);
+    writer.count(components.size());
+    for (var field : components) {
+      writer.text(field.name());
+      codec.write(writer, field.name().equals("languageFeatureCoverageResult") ? coverage : field.value());
+    }
+    return writer.toByteArray();
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenUnlocatedCallWithUnchangedSource_whenCopiedSpellingOrSelectorInventoryIsSubstituted_thenAdmissionAndExactReadbackReject() {
+    record Call(String expression, String memberPrefix, AstCompletion completion) {}
+    var ordinary = "int f(int x) { return x; } int g() { return 1; } int use() { return ";
+    var qualified = "<T> int f(int x) { return x; } int g() { return 1; } int use(Example obj) { return ";
+    return Stream.of(new Call("f()", "void f() {} void run() { ", AstCompletion.COMPLETE),
+        new Call("obj.<String>f()", "void run(Example obj) { ", AstCompletion.INCOMPLETE),
+        new Call("f(g())", ordinary, AstCompletion.COMPLETE), new Call("f(g()", ordinary, AstCompletion.INCOMPLETE),
+        new Call("obj.<String>f(g())", qualified, AstCompletion.COMPLETE), new Call("obj.<String>f(g()", qualified, AstCompletion.INCOMPLETE))
+        .map(fixture -> DynamicTest.dynamicTest(fixture.expression(), () -> {
+      // Arrange
+      var expression = fixture.expression();
+      var nested = expression.contains("g()");
+      var produced = referenceResult(fixture.memberPrefix() + expression + "; }");
+      var file = produced.snapshot().sourceFiles().getFirst();
+      var start = file.content().lastIndexOf(expression);
+      var callRange = new SourceSpan(file.sourceFileKey(), start, start + expression.length());
+      var f = start + expression.indexOf("f(");
+      var verifiedName = new InvocationName.Verified("f", new SourceSpan(file.sourceFileKey(), f, f + 1));
+      var call = produced.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
+          && node.origin().equals(Optional.of(callRange))).findFirst().orElseThrow();
+      var result = withoutNameRange(produced, callRange);
+      var unlocated = result.aggregate().node(call.nodeId()).orElseThrow();
+      var truthful = AstCodec.decode(AstCodec.encode(result), result.identity());
+      var original = unlocated.value(SyntaxValue.Invocation.class);
+      var claimed = new SyntaxValue.Invocation(Optional.of("g"), original.form(), original.semantics());
+      var changed = copyNode(unlocated, unlocated.type(), claimed, unlocated.children(), unlocated.semanticReference());
+      var replacements = new IdentityHashMap<SyntaxNode, SyntaxNode>();
+      replacements.put(unlocated, changed);
+      var values = withReplacedNodes(result, replacements, Set.of());
+      var supplied = AstValueAdmission.admit(values);
+      var neutral = replacedCoverageField(referenceCoverageValue(result, call.nodeId()), "unlocatedName",
+          new CoverageEvidenceValue.OptionalValue(Optional.of(new CoverageEvidenceValue.Text("g"))));
+      var coverage = alteredReferenceCoverage(result, call.nodeId(), unlocated.semanticReference(), Optional.of(neutral));
+      var selectorPath = result.aggregate().writtenSourceAssociation(call.nodeId()).orElseThrow().ownerPath().child(SourceOwnerPath.Role.METHOD_SELECT, 0);
+      var selector = coverage.validationEvidence().writtenInventory().contexts().stream().filter(context -> context.address().partition() == SourceContext.Partition.TREE
+          && context.address().ownerPath().equals(selectorPath)).findFirst().orElseThrow();
+      assertEquals(Optional.of("f"), selector.parsedMethodName());
+      if (nested && fixture.completion() == AstCompletion.INCOMPLETE) {
+        var diagnostics = produced.diagnostics();
+        assertEquals(List.of("compiler.err.expected2"), diagnostics.stream().map(diagnostic -> diagnostic.code()).toList(), expression);
+        assertEquals(List.of(new SourceSpan(file.sourceFileKey(), start + expression.length(), start + expression.length())),
+            diagnostics.getFirst().origins(), expression);
+      }
+      for (var control : List.of(produced, AstCodec.decode(AstCodec.encode(produced), produced.identity()), result, truthful)) {
+        var retained = control.aggregate().node(call.nodeId()).orElseThrow();
+        assertEquals(fixture.completion(), control.completion(), expression);
+        assertEquals(produced.diagnostics(), control.diagnostics(), expression);
+        var unlocatedControl = control == result || control == truthful;
+        assertEquals(unlocatedControl ? new InvocationName.Unlocated("f") : verifiedName, retained.invocationName(), expression);
+        assertEquals(unlocatedControl ? 0 : 1, retained.children(SyntaxRole.METHOD_NAME).size(), expression);
+        if (nested) {
+          var argument = retained.requiredChild(SyntaxRole.ARGUMENT);
+          var g = start + expression.indexOf("g()");
+          assertEquals(Optional.of(new SourceSpan(file.sourceFileKey(), g, g + 3)), argument.origin(), expression);
+          assertEquals(new InvocationName.Verified("g", new SourceSpan(file.sourceFileKey(), g, g + 1)), argument.invocationName(), expression);
+          assertTrue(argument.requiredReference().symbolKey().orElseThrow().endsWith("#g()"), expression);
+          assertTrue(retained.requiredReference().symbolKey().orElseThrow().endsWith("#f(int)"), expression);
+        }
+      }
+      for (var independent : List.of(Optional.of("f"), Optional.of("g"), Optional.<String>empty())) {
+        var expected = independent.equals(Optional.of("g")) ? "A written method name must match the terminal identifier in its captured source"
+            : "A written method name must match its independently captured selector spelling";
+        var evidence = replaceSelectorMeaning(coverage, selector, independent);
+        var canonical = canonicalInputWithCoverage(result, SourceValueCapture.capture(result), evidence);
+        var frame = new CanonicalValueWriter("");
+        new RetainedValueCodec(false).write(frame, claimed);
+        var subject = replaceNodeValueFrame(canonical, unlocated, Arrays.copyOfRange(frame.toByteArray(), Integer.BYTES, frame.toByteArray().length));
+        var current = result.identity();
+        var identity = AstIdentity.fromContent(current.softwareSignature(), current.sourceModelVersion(), current.astProfileVersion(),
+            current.semanticProductionRevision(), "ast-content:" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(subject)));
+        var payload = replaceValueFrame(payloadWithAggregate(result, values, evidence), current, identity);
+        // Act and assert
+        assertAll(expression,
+            () -> assertEquals(expected, assertThrows(IllegalArgumentException.class, () -> new SyntaxAnalysisInput(result.snapshot(),
+                result.environment(), result.program(), Optional.of(supplied), result.diagnostics(), evidence)).getMessage()),
+            () -> assertEquals(expected, deepestCause(assertThrows(AstContractException.class, () -> AstCodec.decode(payload, identity))).getMessage()));
+      }
+    }));
+  }
+
+  private static LanguageFeatureCoverageResult replaceSelectorMeaning(LanguageFeatureCoverageResult coverage, SourceContext selector,
+      Optional<String> spelling) {
+    var evidence = coverage.validationEvidence();
+    var written = evidence.writtenInventory();
+    var contexts = written.contexts().stream().map(context -> context.equals(selector) ? new SourceContext(context.address(), context.feature(),
+        context.origins(), spelling.map(SourceContext::methodSelectorValue), false) : context).toList();
+    var inventory = new SourceCoverageInventory(written.snapshot(), written.release(), written.contractIdentity(), contexts, written.writtenExpressions());
+    return CoverageAdmission.fromEvidence(coverage.coverage(), inventory, new AttributedCoverageExpectations(inventory, evidence.attributedExpectations().projections()),
+        evidence.outcomes(), evidence.unmatchedFacts(), evidence.diagnosticEmissions());
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenAnUnlocatedQualifiedCallWithAnIncompleteTypeArgumentRange_whenBothSpellingsChange_thenTheCapturedTerminalRejectsBothPaths() {
+    return Stream.of(false, true).flatMap(missingEnd -> Stream.of(false, true).map(recovered ->
+        DynamicTest.dynamicTest("missing type argument " + (missingEnd ? "end" : "start") + ", recovered=" + recovered, () -> {
+          // Arrange
+          var expression = "self().<java.util.List<String>>named(ok()" + (recovered ? "" : ")");
+          var original = referenceResult("Example self(){return this;} int ok(){return 1;} <T> int named(int n){return n;} int run(){return "
+              + expression + "; }");
+          var source = original.snapshot().sourceFiles().getFirst();
+          var start = source.content().indexOf(expression);
+          var file = source.sourceFileKey();
+          var type = "java.util.List<String>";
+          var typeStart = source.content().indexOf(type, start);
+          var partial = JavaCoverageTestSupport.withMissingTypeArgumentEndpoint(original, new SourceSpan(file, typeStart, typeStart + type.length()), missingEnd);
+          var run = partial.program().methods().stream().filter(method -> method.name().equals("run")).findFirst().orElseThrow().methodKey();
+          var named = start + expression.indexOf("named");
+          var ok = start + expression.indexOf("ok()");
+          var unmodified = original.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
+              && node.invocationName().knownSpelling().equals(Optional.of("named"))).findFirst().orElseThrow();
+          assertEquals(new InvocationName.Verified("named", new SourceSpan(file, named, named + "named".length())), unmodified.invocationName());
+          assertEquals(new InvocationName.Verified("self", new SourceSpan(file, start, start + "self".length())),
+              unmodified.requiredChild(SyntaxRole.RECEIVER).invocationName());
+          assertEquals(new InvocationName.Verified("ok", new SourceSpan(file, ok, ok + "ok".length())),
+              unmodified.requiredChild(SyntaxRole.ARGUMENT).invocationName());
+          for (var control : List.of(partial, AstCodec.decode(AstCodec.encode(partial), partial.identity()))) {
+            assertEquals(AstCompletion.INCOMPLETE, control.completion());
+            assertEquals(partial.identity(), control.identity());
+            assertEquals(partial.diagnostics(), control.diagnostics());
+            assertTrue(control.diagnostics().stream().anyMatch(diagnostic -> diagnostic.code().equals("frontend.missing-source-position")));
+            assertEquals(recovered, control.diagnostics().stream().anyMatch(diagnostic -> diagnostic.code().equals("compiler.err.expected2")));
+            assertEquals(Optional.of(MethodBodyOrigin.UNAVAILABLE_SOURCE_POSITION), control.aggregate().methodBodyOrigin(run));
+            var outer = control.body(run).orElseThrow().root().descendantsAndSelf().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION)
+                .filter(node -> node.origin().equals(Optional.of(new SourceSpan(file, start, start + expression.length())))).findFirst().orElseThrow();
+            assertEquals(new InvocationName.Unlocated("named"), outer.invocationName());
+            assertTrue(outer.children(SyntaxRole.METHOD_NAME).isEmpty());
+            assertTrue(outer.requiredReference().symbolKey().orElseThrow().endsWith("#named(int)"));
+            var receiver = outer.requiredChild(SyntaxRole.RECEIVER);
+            assertEquals(new InvocationName.Unlocated("self"), receiver.invocationName());
+            assertEquals(Optional.of(new SourceSpan(file, start, start + "self()".length())), receiver.origin());
+            assertTrue(receiver.requiredReference().symbolKey().orElseThrow().endsWith("#self()"));
+            var argument = outer.requiredChild(SyntaxRole.ARGUMENT);
+            assertEquals(new InvocationName.Unlocated("ok"), argument.invocationName());
+            assertEquals(Optional.of(new SourceSpan(file, ok, ok + "ok()".length())), argument.origin());
+            assertTrue(argument.requiredReference().symbolKey().orElseThrow().endsWith("#ok()"));
+          }
+          var trees = partial.coverage().validationEvidence().writtenInventory().contexts().stream()
+              .filter(context -> context.address().partition() == SourceContext.Partition.TREE).toList();
+          var selector = trees.stream().filter(context -> context.parsedMethodName().equals(Optional.of("named"))).findFirst().orElseThrow();
+          var callPath = selector.address().ownerPath().parent().orElseThrow();
+          var typePath = callPath.child(SourceOwnerPath.Role.TYPE_ARGUMENT, 0);
+          assertEquals(List.of(new SourceSpan(file, start, named + "named".length())), selector.origins());
+          assertEquals('(', source.content().charAt(named + "named".length()));
+          var typeTree = trees.stream().filter(context -> context.address().ownerPath().equals(typePath)).findFirst().orElseThrow();
+          assertEquals("PARAMETERIZED_TYPE", typeTree.feature().orElseThrow().identifier());
+          assertTrue(typeTree.origins().isEmpty());
+          var receiverSelector = selector.address().ownerPath().child(SourceOwnerPath.Role.TYPE_QUALIFIER, 0).child(SourceOwnerPath.Role.METHOD_SELECT, 0);
+          var argumentSelector = callPath.child(SourceOwnerPath.Role.ARGUMENT, 0).child(SourceOwnerPath.Role.METHOD_SELECT, 0);
+          assertEquals(List.of(new SourceSpan(file, start, start + "self".length())),
+              trees.stream().filter(context -> context.address().ownerPath().equals(receiverSelector)).findFirst().orElseThrow().origins());
+          assertEquals(List.of(new SourceSpan(file, ok, ok + "ok".length())),
+              trees.stream().filter(context -> context.address().ownerPath().equals(argumentSelector)).findFirst().orElseThrow().origins());
+          var call = partial.body(run).orElseThrow().root().descendantsAndSelf().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
+              && node.invocationName().equals(new InvocationName.Unlocated("named"))).findFirst().orElseThrow();
+          // Act and assert
+          assertSubstitutedAuxiliaryNameRejected(partial, call, selector, "other");
+        })));
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenNestedInvocationsWithAnUnlocatedFirstArgument_whenTheOuterClosingParenthesisIsMissing_thenEachSelectorKeepsItsOwnName() {
+    record Selectors(String outer, String inner) {}
+    var forms = List.of(new Selectors("obj.outer", "obj.inner"), new Selectors("outer", "obj.inner"),
+        new Selectors("obj.<String>outer", "inner"));
+    return forms.stream().flatMap(form -> Stream.of(false, true).flatMap(missingEnd -> Stream.of(false, true).map(recovered -> {
+      var expression = form.outer() + "(" + form.inner() + "()" + (recovered ? "" : ")");
+      return DynamicTest.dynamicTest(expression + ", first argument missing " + (missingEnd ? "end" : "start"), () -> {
+        // Arrange
+        var generic = form.outer().contains("<") ? "<T> " : "";
+        var text = "class Example { int inner(){return 1;} " + generic + "int outer(int n){return n;} int run(Example obj){return " + expression + ";} }";
+        var file = SourceFile.fromContent(capturedPath(Path.of("Example.java")), text);
+        var snapshot = InputSnapshot.fromSources(capturedAbsolute(directory), List.of(file));
+        var original = new JavaFrontend(new JavaSourceLoader()).produce(snapshot, CompilerConfiguration.forRelease(JavaRelease.JAVA_25),
+            AstProfile.JAVA_SOURCE_MODULE_SERVICES).result().orElseThrow();
+        var start = text.indexOf(expression);
+        var outerEnd = start + form.outer().length();
+        var innerStart = outerEnd + 1;
+        var innerEnd = innerStart + form.inner().length();
+        var fileKey = file.sourceFileKey();
+        var callRange = new SourceSpan(fileKey, start, start + expression.length());
+        var argumentRange = new SourceSpan(fileKey, innerStart, innerEnd + "()".length());
+        var run = original.program().methods().stream().filter(method -> method.name().equals("run")).findFirst().orElseThrow().methodKey();
+        var partial = JavaCoverageTestSupport.withMissingInvocationEndpoint(original, argumentRange, missingEnd);
+        var trees = partial.coverage().validationEvidence().writtenInventory().contexts().stream()
+            .filter(context -> context.address().partition() == SourceContext.Partition.TREE).toList();
+        var outerSelector = trees.stream().filter(context -> context.parsedMethodName().equals(Optional.of("outer"))).findFirst().orElseThrow();
+        var argumentPath = outerSelector.address().ownerPath().parent().orElseThrow().child(SourceOwnerPath.Role.ARGUMENT, 0);
+        var argument = trees.stream().filter(context -> context.address().ownerPath().equals(argumentPath)).findFirst().orElseThrow();
+        var innerSelector = trees.stream().filter(context -> context.address().ownerPath().equals(argumentPath.child(SourceOwnerPath.Role.METHOD_SELECT, 0)))
+            .findFirst().orElseThrow();
+        // Act
+        var copied = AstResultAdmission.admit(SourceValueCapture.capture(partial), partial.profile(), partial.identity().semanticProductionRevision());
+        var decoded = AstCodec.decode(AstCodec.encode(partial), partial.identity());
+        // Assert
+        assertEquals(List.of(new SourceSpan(fileKey, start, outerEnd)), outerSelector.origins());
+        assertEquals(Optional.of("inner"), innerSelector.parsedMethodName());
+        assertEquals(List.of(new SourceSpan(fileKey, innerStart, innerEnd)), innerSelector.origins());
+        assertEquals("METHOD_INVOCATION", argument.feature().orElseThrow().identifier());
+        assertEquals(List.of(), argument.origins());
+        for (var control : List.of(partial, copied, decoded)) {
+          assertEquals(AstCompletion.INCOMPLETE, control.completion());
+          assertEquals(partial.identity(), control.identity());
+          assertEquals(partial.diagnostics(), control.diagnostics());
+          var diagnostics = control.diagnostics().stream().map(diagnostic -> diagnostic.code()).toList();
+          assertEquals(recovered ? List.of("compiler.err.expected2", "frontend.missing-source-position") : List.of("frontend.missing-source-position"),
+              diagnostics.subList(0, recovered ? 2 : 1));
+          assertEquals(recovered ? 1 : 0, diagnostics.stream().filter(code -> code.startsWith("compiler.")).count());
+          if (recovered) {
+            assertEquals(List.of(new SourceSpan(fileKey, callRange.endOffsetExclusive(), callRange.endOffsetExclusive())), control.diagnostics().getFirst().origins());
+          }
+          assertEquals(Optional.of(MethodBodyOrigin.UNAVAILABLE_SOURCE_POSITION), control.aggregate().methodBodyOrigin(run));
+          var outer = control.body(run).orElseThrow().root().descendantsAndSelf().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
+              && node.origin().equals(Optional.of(callRange))).findFirst().orElseThrow();
+          var inner = outer.requiredChild(SyntaxRole.ARGUMENT);
+          assertEquals(new InvocationName.Unlocated("outer"), outer.invocationName());
+          assertEquals(new InvocationName.Unlocated("inner"), inner.invocationName());
+          assertEquals(Optional.empty(), inner.origin());
+          assertTrue(outer.requiredReference().symbolKey().orElseThrow().endsWith("#outer(int)"));
+          assertTrue(inner.requiredReference().symbolKey().orElseThrow().endsWith("#inner()"));
+        }
+        var outer = partial.body(run).orElseThrow().root().descendantsAndSelf().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
+            && node.origin().equals(Optional.of(callRange))).findFirst().orElseThrow();
+        assertSubstitutedAuxiliaryNameRejected(partial, outer, outerSelector, "inner");
+      });
+    })));
+  }
+
+  private static void assertSubstitutedAuxiliaryNameRejected(AstResult partial, SyntaxNode call, SourceContext selector, String spelling)
+      throws NoSuchAlgorithmException {
+    var value = call.value(SyntaxValue.Invocation.class);
+    var changed = new SyntaxValue.Invocation(Optional.of(spelling), value.form(), value.semantics());
+    var replacement = copyNode(call, call.type(), changed, call.children(), call.semanticReference());
+    var copiedValues = withReplacedNodes(partial, new IdentityHashMap<>(Map.of(call, replacement)), Set.of());
+    var copied = AstValueAdmission.admit(copiedValues);
+    var coverage = replaceSelectorMeaning(partial.coverage(), selector, Optional.of(spelling));
+    var envelope = exactEnvelope(partial, copiedValues, coverage);
+    var expected = "A written method name must match the terminal identifier in its captured source";
+    assertNotEquals(partial.identity(), envelope.identity());
+    assertAll(
+        () -> assertEquals(expected, assertThrows(IllegalArgumentException.class, () -> new SyntaxAnalysisInput(partial.snapshot(), partial.environment(),
+            partial.program(), Optional.of(copied), partial.diagnostics(), coverage)).getMessage()),
+        () -> assertEquals(expected, deepestCause(assertThrows(AstContractException.class, envelope::decode)).getMessage()));
+  }
+
+  @Test
+  void givenOriginalNamedCallsInAnAuxiliaryConstructor_whenCopiedSpellingsTradePlaces_thenSourceAndExactReadbackReject()
+      throws IOException, NoSuchAlgorithmException {
+    // Arrange
+    var file = SourceFile.fromContent(capturedPath(Path.of("Example.java")), "class Example { Example() { f(); g(); } void f() {} void g() {} }");
+    var snapshot = InputSnapshot.fromSources(capturedAbsolute(directory), List.of(file));
+    var result = JavaCoverageTestSupport.withUnavailableBody(snapshot, AstProfile.JAVA_SOURCE_MODULE_SERVICES, "<init>");
+    var key = result.program().methods().stream().filter(method -> method.constructor()).findFirst().orElseThrow().methodKey();
+    var roundtrip = AstCodec.decode(AstCodec.encode(result), result.identity());
+    var calls = result.body(key).orElseThrow().root().descendantsAndSelf().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION).toList();
+    var decoded = roundtrip.body(key).orElseThrow().root().descendantsAndSelf().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION).toList();
+    var input = SourceValueCapture.capture(result);
+    var canonical = canonicalInputWithCoverage(result, input, result.coverage());
+    var replacements = new IdentityHashMap<SyntaxNode, SyntaxNode>();
+    assertEquals(MethodBodyOrigin.UNAVAILABLE_SOURCE_POSITION, roundtrip.aggregate().methodBodyOrigin(key).orElseThrow());
+    assertEquals(AstCompletion.INCOMPLETE, roundtrip.completion());
+    assertEquals(List.of(InvocationName.Inapplicable.INSTANCE, new InvocationName.Unlocated("f"), new InvocationName.Unlocated("g")),
+        decoded.stream().map(SyntaxNode::invocationName).toList());
+    for (var position = 1; position <= 2; position++) {
+      var call = calls.get(position);
+      var other = calls.get(3 - position).invocationName().knownSpelling();
+      var original = call.value(SyntaxValue.Invocation.class);
+      var changed = new SyntaxValue.Invocation(other, original.form(), original.semantics());
+      replacements.put(call, copyNode(call, call.type(), changed, call.children(), call.semanticReference()));
+      canonical = replaceNodeValueFrame(canonical, call, changed);
+    }
+    var values = withReplacedNodes(result, replacements, Set.of());
+    var aggregate = AstValueAdmission.admit(values);
+    var current = result.identity();
+    var identity = AstIdentity.fromContent(current.softwareSignature(), current.sourceModelVersion(), current.astProfileVersion(),
+        current.semanticProductionRevision(), "ast-content:" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(canonical)));
+    var envelope = replaceValueFrame(payloadWithAggregate(result, values), current, identity);
+
+    // Act
+    var admission = assertThrows(IllegalArgumentException.class, () -> new SyntaxAnalysisInput(snapshot, result.environment(), result.program(),
+        Optional.of(aggregate), result.diagnostics(), result.coverage()));
+    var binary = assertThrows(AstContractException.class, () -> AstCodec.decode(envelope, identity));
+
+    // Assert
+    assertEquals("A written method name must match its independently captured selector spelling", admission.getMessage());
+    assertEquals(admission.getMessage(), deepestCause(binary).getMessage());
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenAKnownSelectorWithoutAPublishedRange_whenTheCallOmitsItsName_thenSourceAndExactReadbackRejectTheOmission() {
+    return Stream.of(MethodBodyOrigin.SOURCE_AST, MethodBodyOrigin.UNAVAILABLE_SOURCE_POSITION).flatMap(origin ->
+        Stream.of(true, false).map(retainInventoryName -> DynamicTest.dynamicTest(origin + " with inventory spelling " + retainInventoryName, () -> {
+          // Arrange
+          var original = referenceResult("Example() { sum(3, 5); } int sum(int a, int b) { return a + b; }");
+          var located = namedCalls(original, "sum").getFirst();
+          var result = origin == MethodBodyOrigin.SOURCE_AST ? withoutNameRange(original, located.origin().orElseThrow())
+              : JavaCoverageTestSupport.withUnavailableBody(original.snapshot(), AstProfile.JAVA_SOURCE_MODULE_SERVICES, "<init>");
+          var scope = result.program().methods().stream().filter(method -> method.constructor()).findFirst().orElseThrow().methodKey();
+          var call = result.body(scope).orElseThrow().root().descendantsAndSelf().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
+              && node.invocationName().equals(new InvocationName.Unlocated("sum"))).findFirst().orElseThrow();
+          var invocation = call.value(SyntaxValue.Invocation.class);
+          var omitted = new SyntaxValue.Invocation(Optional.empty(), invocation.form(), invocation.semantics());
+          var changed = copyNode(call, call.type(), omitted, call.children(), call.semanticReference());
+          var values = withReplacedNodes(result, new IdentityHashMap<>(Map.of(call, changed)), Set.of());
+          var aggregate = AstValueAdmission.admit(values);
+          var coverage = result.coverage();
+          if (origin == MethodBodyOrigin.SOURCE_AST) {
+            var neutral = replacedCoverageField(referenceCoverageValue(result, call.nodeId()), "unlocatedName",
+                new CoverageEvidenceValue.OptionalValue(Optional.empty()));
+            coverage = alteredReferenceCoverage(result, call.nodeId(), call.semanticReference(), Optional.of(neutral));
+          }
+          var selector = coverage.validationEvidence().writtenInventory().contexts().stream()
+              .filter(context -> context.parsedMethodName().equals(Optional.of("sum"))).findFirst().orElseThrow();
+          var evidence = retainInventoryName ? coverage : replaceSelectorMeaning(coverage, selector, Optional.empty());
+          var exact = exactEnvelope(result, values, evidence);
+          var expected = "An invocation must retain its independently known method name";
+          // Act and assert
+          assertEquals(origin, result.aggregate().methodBodyOrigin(scope).orElseThrow());
+          assertEquals(InvocationName.Unknown.INSTANCE, changed.invocationName());
+          assertTrue(changed.requiredReference().symbolKey().orElseThrow().endsWith("#sum(int,int)"));
+          assertNotEquals(result.identity(), exact.identity());
+          assertAll(
+              () -> assertEquals(expected, assertThrows(IllegalArgumentException.class, () -> new SyntaxAnalysisInput(result.snapshot(), result.environment(),
+                  result.program(), Optional.of(aggregate), result.diagnostics(), evidence)).getMessage()),
+              () -> assertEquals(expected, deepestCause(assertThrows(AstContractException.class, exact::decode)).getMessage()));
+        })));
+  }
+
+  @Test
+  void givenVerifiedCallName_whenAnotherSpellingOrAConstructorFormIsSupplied_thenCopyAndBinaryAdmissionRejectBoth()
+      throws IOException, NoSuchAlgorithmException {
+    // Arrange
+    var result = referenceResult("void f() {} void run() { f(); }");
+    var call = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
+        && node.invocationName().knownSpelling().equals(Optional.of("f"))).findFirst().orElseThrow();
+    var value = call.value(SyntaxValue.Invocation.class);
+    var control = exactEnvelope(result, SourceValueCapture.capture(result.aggregate()));
+    assertEquals(result.identity(), control.identity());
+    assertArrayEquals(AstCodec.encode(result), control.bytes());
+    var cases = Map.of(new SyntaxValue.Invocation(Optional.of("f"), value.form(), value.semantics()),
+        "A verified method name cannot coexist with an unlocated spelling",
+        new SyntaxValue.Invocation(Optional.empty(), InvocationForm.THIS_CONSTRUCTOR, Optional.empty()),
+        "Syntax role METHOD_NAME has invalid cardinality for its parent kind");
+    for (var entry : cases.entrySet()) {
+      var subject = exactEnvelope(result, bytes -> replaceNodeValueFrame(bytes, call, entry.getKey()));
+      // Act
+      var direct = assertThrows(IllegalArgumentException.class,
+          () -> copyNode(call, call.type(), entry.getKey(), call.children(), call.semanticReference()));
+      var binary = assertThrows(AstContractException.class, subject::decode);
+      // Assert
+      assertNotEquals(result.identity(), subject.identity());
+      assertEquals(entry.getValue(), direct.getMessage());
+      assertEquals(direct.getMessage(), deepestCause(binary).getMessage());
+    }
+  }
+
+  @Test
+  void givenVerifiedCallName_whenItsRangeIsEmptyForeignOrOutsideTheCall_thenCopyAndBinaryAdmissionRejectEachRange()
+      throws IOException, NoSuchAlgorithmException {
+    // Arrange
+    var result = referenceResult("void f() {} void run() { f(); }");
+    var leaf = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.METHOD_NAME).findFirst().orElseThrow();
+    var call = result.aggregate().nodes().stream().filter(node -> node.children(SyntaxRole.METHOD_NAME).contains(leaf)).findFirst().orElseThrow();
+    var range = leaf.origin().orElseThrow();
+    var cases = Map.of(new SourceSpan(range.sourceFileKey(), range.startOffset(), range.startOffset()),
+        "A method name requires a nonempty written range at method-name position zero",
+        new SourceSpan("another-file", range.startOffset(), range.endOffsetExclusive()), "Syntax source range must belong to the node's source file",
+        new SourceSpan(range.sourceFileKey(), 0, 1), "A method name must belong to its exact written call and range");
+    for (var entry : cases.entrySet()) {
+      var subject = exactEnvelope(result, bytes -> replaceExactFrame(bytes, leafFields(leaf, range), leafFields(leaf, entry.getKey())));
+      // Act
+      var direct = assertThrows(IllegalArgumentException.class, () -> {
+        var changed = SyntaxNode.source(leaf.sourceFileKey(), leaf.structuralPath(), leaf.sourceKind(), leaf.syntaxKind(), leaf.type(),
+            leaf.value(), leaf.children(), leaf.semanticReference(), entry.getKey());
+        copyNode(call, call.type(), call.value(), List.of(new SyntaxChild(SyntaxRole.METHOD_NAME, 0, changed)), call.semanticReference());
+      });
+      var binary = assertThrows(AstContractException.class, subject::decode);
+      // Assert
+      assertNotEquals(result.identity(), subject.identity());
+      assertEquals(entry.getValue(), direct.getMessage());
+      assertEquals(direct.getMessage(), deepestCause(binary).getMessage());
+    }
+  }
+
+  @Test
+  void givenOneVerifiedCallName_whenItsLeafIsAttachedTwice_thenCopyAndBinaryAdmissionRejectTheSecondEdge() throws IOException, NoSuchAlgorithmException {
+    // Arrange
+    var result = referenceResult("void f() {} void run() { f(); }");
+    var call = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
+        && node.invocationName().knownSpelling().equals(Optional.of("f"))).findFirst().orElseThrow();
+    var leaf = call.requiredChild(SyntaxRole.METHOD_NAME);
+    var second = new SyntaxChild(SyntaxRole.METHOD_NAME, 1, leaf);
+    var leafFrame = leafFields(leaf, leaf.origin().orElseThrow());
+    var subject = exactEnvelope(result, bytes -> {
+      var leafOffset = uniqueFrameOffset(bytes, leafFrame);
+      var leafOrdinal = ByteBuffer.wrap(bytes).getInt(leafOffset - Integer.BYTES);
+      return replaceExactFrame(bytes, callNameChildren(call, leafFrame, leafOrdinal, false), callNameChildren(call, leafFrame, leafOrdinal, true));
+    });
+    // Act
+    var direct = assertThrows(IllegalArgumentException.class, () -> copyNode(call, call.type(), call.value(),
+        List.of(call.children().getFirst(), second), call.semanticReference()));
+    var binary = assertThrows(AstContractException.class, subject::decode);
+    // Assert
+    assertNotEquals(result.identity(), subject.identity());
+    assertEquals("Syntax role METHOD_NAME has invalid cardinality for its parent kind", direct.getMessage());
+    assertEquals(direct.getMessage(), deepestCause(binary).getMessage());
+  }
+
+  private static byte[] leafFields(SyntaxNode leaf, SourceSpan range) {
+    var writer = new CanonicalValueWriter("");
+    var codec = new RetainedValueCodec(false);
+    var fields = ((Fields) AstValueSchema.shape(leaf)).components(leaf, false);
+    writer.count(fields.size());
+    for (var field : fields) {
+      writer.text(field.name());
+      codec.write(writer, field.name().equals("origin") ? Optional.of(range) : field.value());
+    }
+    return Arrays.copyOfRange(writer.toByteArray(), Integer.BYTES, writer.toByteArray().length);
+  }
+
+  private static byte[] callNameChildren(SyntaxNode call, byte[] leafFields, int ordinal, boolean duplicate) {
+    var writer = new CanonicalValueWriter("");
+    var codec = new RetainedValueCodec(false);
+    writeNodePrefix(writer, codec, call);
+    writer.text("type");
+    codec.write(writer, call.type());
+    writer.text("value");
+    codec.write(writer, call.value());
+    writer.text("children");
+    writer.text("list");
+    writer.count(duplicate ? 2 : 1);
+    var bytes = new ByteArrayOutputStream();
+    bytes.writeBytes(Arrays.copyOfRange(writer.toByteArray(), Integer.BYTES, writer.toByteArray().length));
+    bytes.writeBytes(callNameEdge(0, "source-node", ordinal));
+    bytes.writeBytes(leafFields);
+    if (duplicate) {
+      bytes.writeBytes(callNameEdge(1, "source-node-reference", ordinal));
+    }
+    return bytes.toByteArray();
+  }
+
+  private static byte[] callNameEdge(int position, String nodeTag, int ordinal) {
+    var writer = new CanonicalValueWriter("");
+    var codec = new RetainedValueCodec(false);
+    writer.text("syntax-child");
+    writer.count(3);
+    writer.text("role");
+    codec.write(writer, SyntaxRole.METHOD_NAME);
+    writer.text("position");
+    codec.write(writer, position);
+    writer.text("node");
+    writer.text(nodeTag);
+    writer.integer(ordinal);
+    return Arrays.copyOfRange(writer.toByteArray(), Integer.BYTES, writer.toByteArray().length);
+  }
+
   @Test
   void givenRetainedAnnotationInInitializerBlock_whenReconstructedWithoutDirectSource_thenTheSharedCategoryRejectsPlacement() {
     for (var kind : List.of(SyntaxKind.BLOCK, SyntaxKind.STATIC_INITIALIZER_BLOCK, SyntaxKind.INSTANCE_INITIALIZER_BLOCK)) {
@@ -1473,6 +2040,74 @@ class AstCodecContractTest {
   }
 
   @TestFactory
+  Stream<DynamicTest> givenQualifiedTerminalIdentifier_whenCopiedProvenanceIsReplaced_thenAdmissionAndDecodingRejectTheSpecificMismatch() {
+    return Stream.of("earlier call", "comment", "different meaning", "standalone tree", "normalized expression", "other owner")
+        .map(variant -> DynamicTest.dynamicTest(variant, () -> {
+          // Arrange
+          var expression = "obj.f().f /* f */ ()";
+          var result = referenceResult("Example f() { return this; } Example test(Example obj) { return " + expression
+              + "; } String constant() { return \"a\" + \"b\"; }");
+          var file = result.snapshot().sourceFiles().getFirst();
+          var start = file.content().indexOf(expression);
+          var call = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
+              && node.origin().equals(Optional.of(new SourceSpan(file.sourceFileKey(), start, start + expression.length())))).findFirst().orElseThrow();
+          var leaf = call.requiredChild(SyntaxRole.METHOD_NAME);
+          var association = result.aggregate().writtenSourceAssociation(leaf.nodeId()).orElseThrow();
+          var selector = association.methodSelector().orElseThrow();
+          var evidence = association;
+          var replacements = new IdentityHashMap<SyntaxNode, SyntaxNode>();
+          String expected;
+          switch (variant) {
+            case "earlier call", "comment" -> {
+              var offset = start + (variant.equals("earlier call") ? expression.indexOf('f') : expression.lastIndexOf('f'));
+              var span = new SourceSpan(file.sourceFileKey(), offset, offset + 1);
+              var altered = SyntaxNode.source(leaf.sourceFileKey(), leaf.structuralPath(), leaf.sourceKind(), leaf.syntaxKind(), leaf.type(),
+                  leaf.value(), leaf.children(), leaf.semanticReference(), span);
+              replacements.put(leaf, altered);
+              evidence = WrittenSourceAssociation.methodName(altered, association.ownerPath().parent().orElseThrow(), selector.selectorKind(),
+                  new SourceSpan(file.sourceFileKey(), start, offset + 1));
+              expected = variant.equals("earlier call") ? "A method name must precede the argument list of its owning invocation"
+                  : "A method name must match the physical identifier and its meaning at the original selector";
+            }
+            case "different meaning" -> {
+              replacements.put(leaf, copyNode(leaf, leaf.type(), new SyntaxValue.MethodName("g"), leaf.children(), leaf.semanticReference()));
+              expected = "A method name must match the physical identifier and its meaning at the original selector";
+            }
+            case "standalone tree" -> {
+              evidence = new WrittenSourceAssociation(leaf.nodeId(), leaf.sourceFileKey(), association.ownerPath(), leaf.sourceKind(), leaf.origin());
+              expected = "A method name requires its grammar-derived terminal-selector association";
+            }
+            case "normalized expression" -> {
+              var other = result.aggregate().writtenSourceAssociations().stream().filter(value -> value.normalizedExpression().isPresent()).findFirst().orElseThrow();
+              evidence = new WrittenSourceAssociation(leaf.nodeId(), other.sourceFileKey(), other.ownerPath(), other.sourceKind(), other.origin(), other.normalizedExpression());
+              expected = "A method name requires its grammar-derived terminal-selector association";
+            }
+            case "other owner" -> {
+              var wrongCall = association.ownerPath().child(SourceOwnerPath.Role.TYPE_QUALIFIER, 0);
+              evidence = WrittenSourceAssociation.methodName(leaf, wrongCall, selector.selectorKind(), selector.selectorRange());
+              expected = "A method name must belong to the original parsed invocation's method-select slot";
+            }
+            default -> throw new AssertionError(variant);
+          }
+          var captured = withReplacedNodes(result, replacements, Set.of());
+          var replacement = evidence;
+          var associations = captured.associations().stream().map(value -> value.nodeKey().equals(leaf.nodeId()) ? replacement : value).toList();
+          var altered = new CopiedAstValues(captured.snapshot(), captured.sources(), captured.bodies(), captured.memberOrders(), associations,
+              captured.declarationTypes(), captured.scopes());
+          var subject = exactEnvelope(result, altered);
+          // Act
+          var copying = assertThrows(AstContractException.class, () -> AstValueAdmission.admit(altered));
+          var decoding = assertThrows(AstContractException.class, subject::decode);
+          // Assert
+          assertEquals(AstCompletion.COMPLETE, result.completion(), result.diagnostics().toString());
+          assertEquals(expected, copying.getMessage());
+          assertEquals(expected, deepestCause(decoding).getMessage());
+          assertNotEquals(result.identity(), subject.identity());
+          assertEquals(leaf, AstCodec.decode(AstCodec.encode(result), result.identity()).aggregate().node(leaf.nodeId()).orElseThrow());
+        }));
+  }
+
+  @TestFactory
   Stream<DynamicTest> givenOwnedSelectedExecutable_whenCanonicalKindIsReversed_thenAdmissionAndReconciledClosedEnvelopeRejectBothDirections() {
     return Stream.of(false, true).flatMap(constructor -> Stream.of(false, true).map(missingType -> DynamicTest.dynamicTest(
         "constructor=" + constructor + " missing selected type=" + missingType, () -> {
@@ -1695,10 +2330,180 @@ class AstCodecContractTest {
     return result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.MEMBER_REFERENCE).findFirst().orElseThrow();
   }
 
+  @Test
+  void givenExchangedCallAndSelectorRangesAtCorrectSlots_whenSourceInputAndEnvelopeAreAdmitted_thenIndependentParsedInventoryRejectsBoth()
+      throws IOException, NoSuchAlgorithmException {
+    // Arrange
+    var result = referenceResult("void f() {} void use() { f(); f(); }");
+    var calls = namedCalls(result, "f");
+    assertEquals(2, calls.size());
+    var supplied = relocatedOccurrences(result, List.of(calls.getFirst(), calls.getLast()), List.of(calls.getLast(), calls.getFirst()), false);
+    var aggregate = AstValueAdmission.admit(supplied);
+    var subject = exactEnvelope(result, supplied);
+    // Act
+    var admission = assertThrows(IllegalArgumentException.class, () -> new SyntaxAnalysisInput(result.snapshot(), result.environment(), result.program(),
+        Optional.of(aggregate), result.diagnostics(), result.coverage()));
+    var decoding = assertThrows(AstContractException.class, subject::decode);
+    // Assert
+    assertNotEquals(result.identity(), subject.identity());
+    assertEquals("A method name requires its independent original call and selector tree inventory", admission.getMessage());
+    assertEquals(admission.getMessage(), deepestCause(decoding).getMessage());
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenDistinctParsedCalls_whenCompleteOccurrencesChangeSlots_thenCopiedAndBinaryAdmissionRejectTheExchange() {
+    return Stream.of("adjacent calls", "complete statements", "sibling arguments", "unlocated names").map(variant -> DynamicTest.dynamicTest(variant, () -> {
+      // Arrange
+      var statements = !variant.equals("sibling arguments");
+      var members = statements ? "void f() {} void use() { f(); f(); f(); }"
+          : "int f() { return 0; } void g(int a, int b, int c) {} void use() { g(f(), f(), f()); }";
+      var original = referenceResult(members);
+      var result = original;
+      if (variant.equals("unlocated names")) {
+        for (var call : namedCalls(original, "f")) {
+          result = withoutNameRange(result, call.origin().orElseThrow());
+        }
+      }
+      var calls = namedCalls(result, "f");
+      assertEquals(3, calls.size());
+      var selected = variant.equals("complete statements") ? result.aggregate().nodes().stream()
+          .filter(node -> node.syntaxKind() == SyntaxKind.EXPRESSION_STATEMENT && calls.contains(node.requiredChild(SyntaxRole.EXPRESSION)))
+          .sorted(Comparator.comparingLong(node -> node.origin().orElseThrow().startOffset())).toList() : calls;
+      var rotated = List.of(selected.get(1), selected.getLast(), selected.getFirst());
+      var supplied = relocatedOccurrences(result, selected, rotated, true);
+      var subject = exactEnvelope(result, supplied);
+      // Act
+      var control = AstCodec.decode(AstCodec.encode(result), result.identity());
+      var copying = assertThrows(AstContractException.class, () -> AstValueAdmission.admit(supplied));
+      var decoding = assertThrows(AstContractException.class, subject::decode);
+      // Assert
+      assertEquals(AstCompletion.COMPLETE, control.completion());
+      assertNotEquals(result.identity(), subject.identity());
+      assertEquals(calls.stream().map(SyntaxNode::origin).toList(), namedCalls(control, "f").stream().map(SyntaxNode::origin).toList());
+      assertEquals("A named invocation requires its exact parsed occurrence within the enclosing written syntax", copying.getMessage());
+      assertEquals(copying.getMessage(), deepestCause(decoding).getMessage());
+    }));
+  }
+
+  private static List<SyntaxNode> namedCalls(AstResult result, String spelling) {
+    return result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
+        && node.invocationName().knownSpelling().equals(Optional.of(spelling)))
+        .sorted(Comparator.comparingLong(node -> node.origin().orElseThrow().startOffset())).toList();
+  }
+
+  @Test
+  void givenEnumArgumentsAndCallsInNestedExpressionForms_whenReadmitted_thenEverySelectorRetainsItsOriginalRoleAndRange() throws IOException {
+    // Arrange
+    var text = "class Example { static int f() { return 0; } Example next() { return this; } int[] array() { return new int[1]; } class Inner {} "
+        + "enum Choice { A(f(), f()); Choice(int a, int b) {} } "
+        + "java.util.function.Supplier<String> use() { return () -> \"a\" + \"b\" + next().next().f(); } "
+        + "int pick() { return switch (array()[f()]) { case 0 -> f(); default -> f(); }; } Inner inner() { return next().new Inner(); } }";
+    var file = SourceFile.fromContent(capturedPath(Path.of("Example.java")), text);
+    var snapshot = InputSnapshot.fromSources(capturedAbsolute(directory), List.of(file));
+    var result = new JavaFrontend(new JavaSourceLoader()).produce(snapshot, CompilerConfiguration.forRelease(JavaRelease.JAVA_25),
+        AstProfile.JAVA_SOURCE_ENUM_INITIALIZATION).result().orElseThrow();
+    var expected = List.of("f", "f", "next", "next", "f", "array", "f", "f", "f", "next");
+    // Act
+    var copy = AstValueAdmission.admit(SourceValueCapture.capture(result.aggregate()));
+    var read = AstCodec.decode(AstCodec.encode(result), result.identity());
+    var observed = read.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION)
+        .map(node -> assertInstanceOf(InvocationName.Verified.class, node.invocationName()))
+        .sorted(Comparator.comparingLong(name -> name.origin().startOffset())).toList();
+    // Assert
+    assertEquals(AstCompletion.COMPLETE, read.completion(), read.diagnostics().toString());
+    assertEquals(copy, read.aggregate());
+    assertEquals(expected, observed.stream().map(InvocationName.Verified::spelling).toList());
+    var cursor = text.indexOf("enum Choice");
+    for (var index = 0; index < expected.size(); index++) {
+      var spelling = expected.get(index);
+      var start = text.indexOf(spelling + "()", cursor);
+      cursor = start + spelling.length();
+      assertEquals(new SourceSpan(file.sourceFileKey(), start, cursor), observed.get(index).origin());
+    }
+    assertTrue(copy.nodes().stream().filter(node -> copy.writtenSourceAssociation(node.nodeId())
+        .flatMap(WrittenSourceAssociation::normalizedExpression).isPresent())
+        .anyMatch(node -> node.descendantsAndSelf().stream().anyMatch(child -> child.syntaxKind() == SyntaxKind.INVOCATION)));
+  }
+
+  private static CopiedAstValues relocatedOccurrences(AstResult result, List<SyntaxNode> targets, List<SyntaxNode> originals, boolean moveParsedSlots) {
+    var replacements = new IdentityHashMap<SyntaxNode, SyntaxNode>();
+    var origins = new HashMap<String, SyntaxNode>();
+    for (var index = 0; index < targets.size(); index++) {
+      relocateOccurrence(targets.get(index), originals.get(index), origins, replacements);
+    }
+    var captured = withReplacedNodes(result, replacements, Set.of());
+    var associations = captured.associations().stream().map(value -> {
+      var donor = origins.get(value.nodeKey());
+      if (donor == null) return value;
+      var original = result.aggregate().writtenSourceAssociation(donor.nodeId()).orElseThrow();
+      return new WrittenSourceAssociation(value.nodeKey(), value.sourceFileKey(), moveParsedSlots ? original.ownerPath() : value.ownerPath(),
+          value.sourceKind(), original.origin(), original.normalizedExpression(), original.methodSelector());
+    }).toList();
+    var bodies = captured.bodies().stream().map(body -> {
+      var invocations = body.invocations().stream().map(value -> {
+        var original = origins.get(value.consumerNodeId());
+        if (original == null) return value;
+        var address = value.applicability().origin();
+        var relocated = new EvidenceOrigin(address.scopeKey(), address.nodeKey(), address.slot(), original.origin());
+        return new InvocationEvidence(EvidenceValue.known(value.applicability().knownValue().orElseThrow(), relocated));
+      }).toList();
+      return new CopiedAstValues.Body(body.methodKey(), body.root(), body.origin(), body.uses(), invocations, body.staticAccesses(),
+          body.concatenations(), body.constructors(), body.attributedOccurrences());
+    }).toList();
+    return new CopiedAstValues(captured.snapshot(), captured.sources(), bodies, captured.memberOrders(), associations,
+        captured.declarationTypes(), captured.scopes());
+  }
+
+  private static SyntaxNode relocateOccurrence(SyntaxNode target, SyntaxNode original, Map<String, SyntaxNode> origins,
+      Map<SyntaxNode, SyntaxNode> replacements) {
+    var children = target.children().stream().map(child -> new SyntaxChild(child.role(), child.position(),
+        relocateOccurrence(child.node(), original.children(child.role()).get(child.position()), origins, replacements))).toList();
+    var changed = SyntaxNode.source(target.sourceFileKey(), target.structuralPath(), target.sourceKind(), target.syntaxKind(),
+        target.type(), target.value(), children, target.semanticReference(), original.origin().orElseThrow());
+    origins.put(target.nodeId(), original);
+    replacements.put(target, changed);
+    return changed;
+  }
+
   private static SyntaxNode copyNode(SyntaxNode original, SyntaxType type, SyntaxValue value, List<SyntaxChild> children, Optional<SemanticReference> reference) {
     return original.origin().isPresent()
         ? SyntaxNode.source(original.sourceFileKey(), original.structuralPath(), original.sourceKind(), original.syntaxKind(), type, value, children, reference, original.origin().orElseThrow())
         : SyntaxNode.withoutDirectSource(original.sourceFileKey(), original.structuralPath(), original.sourceKind(), original.syntaxKind(), type, value, children, reference);
+  }
+
+  @Test
+  void givenAdjacentCalls_whenBothAllocationsClaimTheSameParsedIdentifier_thenCopiedAndBinaryAdmissionRejectDuplicateOwnership()
+      throws IOException, NoSuchAlgorithmException {
+    // Arrange
+    var members = " { void f() {} void use() { f(); f(); } }";
+    var file = SourceFile.fromContent(capturedPath(Path.of("First.java")), "class First" + members);
+    var other = SourceFile.fromContent(capturedPath(Path.of("Other.java")), "class Other" + members);
+    var snapshot = InputSnapshot.fromSources(capturedAbsolute(directory), List.of(file, other));
+    var result = new JavaFrontend(new JavaSourceLoader()).produce(snapshot, CompilerConfiguration.forRelease(JavaRelease.JAVA_25),
+        AstProfile.JAVA_SOURCE_EXPANDED).result().orElseThrow();
+    var firstStart = file.content().indexOf("f(); f();");
+    var secondStart = firstStart + "f(); ".length();
+    var calls = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION).toList();
+    var first = calls.stream().filter(node -> node.origin().equals(Optional.of(new SourceSpan(file.sourceFileKey(), firstStart, firstStart + 3)))).findFirst().orElseThrow();
+    var second = calls.stream().filter(node -> node.origin().equals(Optional.of(new SourceSpan(file.sourceFileKey(), secondStart, secondStart + 3)))).findFirst().orElseThrow();
+    var firstName = first.requiredChild(SyntaxRole.METHOD_NAME);
+    var secondName = second.requiredChild(SyntaxRole.METHOD_NAME);
+    var supplied = relocatedOccurrences(result, List.of(second), List.of(first), true);
+    var subject = exactEnvelope(result, supplied);
+    // Act
+    var control = AstCodec.decode(AstCodec.encode(result), result.identity());
+    var copying = assertThrows(AstContractException.class, () -> AstValueAdmission.admit(supplied));
+    var decoding = assertThrows(AstContractException.class, subject::decode);
+    // Assert
+    assertEquals(AstCompletion.COMPLETE, control.completion());
+    assertEquals(1L, control.aggregate().rangeTuples().stream().filter(tuple -> tuple.range().equals(new SourceSpan(other.sourceFileKey(), firstStart, firstStart + 1)))
+        .filter(tuple -> control.aggregate().node(tuple.nodeKey()).orElseThrow().syntaxKind() == SyntaxKind.METHOD_NAME).count());
+    assertEquals(Optional.of(new SourceSpan(file.sourceFileKey(), firstStart, firstStart + 1)), control.aggregate().node(firstName.nodeId()).orElseThrow().origin());
+    assertEquals(Optional.of(new SourceSpan(file.sourceFileKey(), secondStart, secondStart + 1)), control.aggregate().node(secondName.nodeId()).orElseThrow().origin());
+    assertNotEquals(firstName.nodeId(), secondName.nodeId());
+    assertNotEquals(result.identity(), subject.identity());
+    assertEquals("A written method identifier token can belong to only one invocation", copying.getMessage());
+    assertEquals(copying.getMessage(), deepestCause(decoding).getMessage());
   }
 
   private static CopiedAstValues withReplacedNodes(AstResult result, Map<SyntaxNode, SyntaxNode> replacements, Set<String> removedReferenceSources) {
@@ -1881,6 +2686,15 @@ class AstCodecContractTest {
   }
 
   private static byte[] replaceExactFrame(byte[] bytes, byte[] originalFrame, byte[] replacementFrame) {
+    var offset = uniqueFrameOffset(bytes, originalFrame);
+    var altered = new ByteArrayOutputStream();
+    altered.write(bytes, 0, offset);
+    altered.writeBytes(replacementFrame);
+    altered.write(bytes, offset + originalFrame.length, bytes.length - offset - originalFrame.length);
+    return altered.toByteArray();
+  }
+
+  private static int uniqueFrameOffset(byte[] bytes, byte[] originalFrame) {
     var offset = -1;
     var matches = 0;
     for (var index = 0; index <= bytes.length - originalFrame.length; index++) {
@@ -1890,11 +2704,7 @@ class AstCodecContractTest {
       }
     }
     assertEquals(1, matches, "The fixture contains exactly one selected reference value frame");
-    var altered = new ByteArrayOutputStream();
-    altered.write(bytes, 0, offset);
-    altered.writeBytes(replacementFrame);
-    altered.write(bytes, offset + originalFrame.length, bytes.length - offset - originalFrame.length);
-    return altered.toByteArray();
+    return offset;
   }
 
   @TestFactory
@@ -2876,6 +3686,39 @@ class AstCodecContractTest {
         codec.write(writer, components.get(index).value());
       }
     }
+  }
+
+  @Test
+  void givenAnUnknownMethodNameOnAnArray_whenOnlyTheSelectedMethodChangesToObjectClone_thenCopyAndReadbackRejectIt()
+      throws IOException, NoSuchAlgorithmException {
+    // Arrange
+    var original = referenceResult("void partial(int[] array) { array.(); } int hash(int[] array) { return array.hashCode(); } "
+        + "Object inherited() throws CloneNotSupportedException { return super.clone(); }");
+    var selected = original.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
+        && node.invocationName().knownSpelling().equals(Optional.of("hashCode"))).findFirst().orElseThrow();
+    var objectClone = original.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
+        && node.invocationName().knownSpelling().equals(Optional.of("clone"))).findFirst().orElseThrow();
+    var scope = original.program().methods().stream().filter(method -> method.name().equals("partial")).findFirst().orElseThrow().methodKey();
+    var call = original.body(scope).orElseThrow().root().descendantsAndSelf().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION).findFirst().orElseThrow();
+    var positive = withSelectedInvocation(original, scope, call, selected);
+    var partial = positive.aggregate().node(call.nodeId()).orElseThrow();
+    var encoded = AstCodec.encode(positive);
+    var subject = exactEnvelope(positive, bytes -> withSelectedReference(bytes, partial, objectClone.semanticReference()));
+
+    // Act
+    var retained = AstCodec.decode(encoded, positive.identity()).aggregate().node(call.nodeId()).orElseThrow();
+    var copying = assertThrows(IllegalArgumentException.class, () -> copyNode(partial, partial.type(), partial.value(),
+        partial.children(), objectClone.semanticReference()));
+    var decoding = assertThrows(AstContractException.class, subject::decode);
+
+    // Assert
+    assertEquals(InvocationName.Unknown.INSTANCE, retained.invocationName());
+    assertNotEquals(positive.identity(), subject.identity());
+    assertEquals(InvocationSelection.NAMED_EXECUTABLE, retained.value(SyntaxValue.Invocation.class).semantics().orElseThrow().selection());
+    assertTrue(retained.requiredReference().symbolKey().orElseThrow().endsWith("#hashCode()"));
+    assertTrue(objectClone.requiredReference().symbolKey().orElseThrow().endsWith("#clone()"));
+    assertEquals("A resolved array clone cannot select a named executable declaration", copying.getMessage());
+    assertEquals(copying.getMessage(), deepestCause(decoding).getMessage());
   }
 
   private static void writeRecord(CanonicalValueWriter writer, RetainedValueCodec codec, Object value, String changedField) {

@@ -65,8 +65,8 @@ class IntrinsicInvocationCodecTest {
     var applicability = execution.invocationArity(clone.nodeId()).orElseThrow();
 
     // Assert
-    assertEquals("java-source/24", decoded.identity().sourceModelVersion());
-    assertEquals("javac-public/17", decoded.identity().semanticProductionRevision());
+    assertEquals("java-source/25", decoded.identity().sourceModelVersion());
+    assertEquals("javac-public/18", decoded.identity().semanticProductionRevision());
     assertEquals(AstCompletion.COMPLETE, decoded.completion());
     assertEquals(new InvocationSemantics(InvocationMode.VIRTUAL, new JavaTypeReference(expectedType.identity(), Optional.empty()),
         InvocationForm.INSTANCE_EXPRESSION, InvocationSelection.ARRAY_CLONE), clone.value(SyntaxValue.Invocation.class).semantics().orElseThrow());
@@ -151,7 +151,7 @@ class IntrinsicInvocationCodecTest {
   }
 
   private static boolean isClone(SyntaxNode node) {
-    return node.syntaxKind() == SyntaxKind.INVOCATION && node.value(SyntaxValue.Invocation.class).name().equals("clone");
+    return node.syntaxKind() == SyntaxKind.INVOCATION && node.invocationName().knownSpelling().equals(Optional.of("clone"));
   }
 
   private static byte[] expectedSemantics() {

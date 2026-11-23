@@ -1,4 +1,4 @@
-package org.aquilagraph.frontend.internal;
+package org.aquilagraph.source.admission;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -6,8 +6,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.OptionalInt;
 
-/** Immutable Unicode translation, raw UTF-16 boundaries and lexical trivia for one captured unit. */
-final class JavaTranslatedSource {
+/**
+ * Unicode translation of a complete captured file for producer and admission checks. Physical offsets index the captured UTF-16 text.
+ * Translated offsets index {@link #text()} after eligible Unicode escapes are interpreted.
+ */
+public final class JavaTranslatedSource {
   private final String translatedText;
   private final List<Integer> starts;
   private final List<Integer> ends;
@@ -20,7 +23,14 @@ final class JavaTranslatedSource {
     this.rawLength = rawLength;
   }
 
-  static JavaTranslatedSource capture(String source) {
+  /**
+   * Translates Unicode escapes in their original lexical context.
+   *
+   * @param source
+   *          complete captured input
+   * @return translated view
+   */
+  public static JavaTranslatedSource capture(String source) {
     Objects.requireNonNull(source, "source");
     var text = new StringBuilder(source.length());
     var starts = new ArrayList<Integer>();
@@ -62,20 +72,49 @@ final class JavaTranslatedSource {
     return new JavaTranslatedSource(text.toString(), starts, ends, source.length());
   }
 
-  String text() {
+  /**
+   * Returns the translated characters.
+   *
+   * @return translated file text
+   */
+  public String text() {
     return translatedText;
   }
 
-  int rawStart(int index) {
+  /**
+   * Maps a translated character to its physical start.
+   *
+   * @param index
+   *          translated character offset
+   * @return inclusive physical offset
+   * @throws IndexOutOfBoundsException
+   *           if the offset does not identify a translated character
+   */
+  public int rawStart(int index) {
     return starts.get(index);
   }
 
-  int rawEnd(int exclusiveIndex) {
+  /**
+   * Maps a translated character boundary to its physical end.
+   *
+   * @param exclusiveIndex
+   *          exclusive translated end after at least one character
+   * @return exclusive physical offset
+   * @throws IndexOutOfBoundsException
+   *           if the supplied boundary does not follow a translated character
+   */
+  public int rawEnd(int exclusiveIndex) {
     return ends.get(exclusiveIndex - 1);
   }
 
-  /** Returns only exact boundaries, never a position inside an escape or surrogate pair. */
-  OptionalInt translatedOffset(long rawOffset) {
+  /**
+   * Maps exact physical boundaries, excluding interior escape and surrogate positions.
+   *
+   * @param rawOffset
+   *          physical UTF-16 offset
+   * @return translated boundary, if exact
+   */
+  public OptionalInt translatedOffset(long rawOffset) {
     if (rawOffset == rawLength) {
       return OptionalInt.of(translatedText.length());
     }
@@ -90,7 +129,16 @@ final class JavaTranslatedSource {
     return OptionalInt.of(index);
   }
 
-  OptionalInt identifierEnd(int start) {
+  /**
+   * Scans an identifier beginning at the translated offset.
+   *
+   * @param start
+   *          nonnegative translated starting offset
+   * @return exclusive translated end if the first code point starts an identifier, or empty at end of input
+   * @throws IndexOutOfBoundsException
+   *           if the starting offset is negative
+   */
+  public OptionalInt identifierEnd(int start) {
     if (start >= translatedText.length() || !Character.isJavaIdentifierStart(translatedText.codePointAt(start))) {
       return OptionalInt.empty();
     }
@@ -101,8 +149,18 @@ final class JavaTranslatedSource {
     return OptionalInt.of(index);
   }
 
-  /** Matches the complete interval, allowing trivia before, between and after the expected punctuation. */
-  boolean separatedBy(long leftEnd, String punctuation, long rightStart) {
+  /**
+   * Matches the complete interval, allowing trivia before, between and after the expected punctuation.
+   *
+   * @param leftEnd
+   *          physical end of preceding token
+   * @param punctuation
+   *          expected punctuation
+   * @param rightStart
+   *          physical start of following token
+   * @return whether the interval matches
+   */
+  public boolean separatedBy(long leftEnd, String punctuation, long rightStart) {
     var start = translatedOffset(leftEnd);
     var end = translatedOffset(rightStart);
     if (start.isEmpty() || end.isEmpty() || start.orElseThrow() > end.orElseThrow()) {
@@ -120,8 +178,16 @@ final class JavaTranslatedSource {
     return triviaEnd(cursor, limit).orElse(-1) == limit;
   }
 
-  /** An unfinished block comment is unknown at a bounded consumer, not evidence of absent syntax. */
-  OptionalInt triviaEnd(int start, int end) {
+  /**
+   * Skips complete lexical trivia within a translated interval.
+   *
+   * @param start
+   *          inclusive offset in the translated text
+   * @param end
+   *          exclusive translated limit at or after the starting offset and within the text
+   * @return offset of the first significant character or the limit, empty if a block comment continues beyond the limit
+   */
+  public OptionalInt triviaEnd(int start, int end) {
     var index = start;
     while (index < end) {
       var character = translatedText.charAt(index);

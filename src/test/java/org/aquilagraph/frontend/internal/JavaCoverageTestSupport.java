@@ -1,5 +1,11 @@
 package org.aquilagraph.frontend.internal;
 
+import com.sun.source.tree.ClassTree;
+import com.sun.source.tree.CompilationUnitTree;
+import com.sun.source.tree.MethodTree;
+import com.sun.source.tree.Tree;
+import com.sun.source.tree.Tree.Kind;
+import com.sun.source.util.SourcePositions;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
@@ -10,10 +16,16 @@ import javax.tools.ToolProvider;
 import org.aquilagraph.frontend.internal.JavaSourceCoverageReconciler.ReconciledCoverage;
 import org.aquilagraph.frontend.internal.JavaTypeKindObserver.ObservedTypeKinds;
 import org.aquilagraph.identity.api.InputSnapshot;
+import org.aquilagraph.identity.api.CompilerConfiguration;
+import org.aquilagraph.identity.api.JavaRelease;
+import org.aquilagraph.identity.api.SourceSpan;
 import org.aquilagraph.source.admission.CoverageAdmission;
 import org.aquilagraph.source.admission.SyntaxAnalysisInput;
 import org.aquilagraph.source.api.AnalysisDiagnostic;
 import org.aquilagraph.source.api.AstProfile;
+import org.aquilagraph.source.api.AstResult;
+import org.aquilagraph.source.internal.AstResultAdmission;
+import org.aquilagraph.source.internal.SourceValueCapture;
 import org.aquilagraph.source.api.AttributedCoverageExpectations;
 import org.aquilagraph.source.api.DiagnosticEmission;
 import org.aquilagraph.source.api.FeatureContextOutcome;
@@ -30,6 +42,32 @@ import org.aquilagraph.source.api.SourceOwnerPath;
 /** Supplies altered actual evidence while retaining the independently captured expectation stages. */
 public final class JavaCoverageTestSupport {
   private JavaCoverageTestSupport() {
+  }
+
+  public static AstResult withUnavailableBody(InputSnapshot snapshot, AstProfile profile, String methodName) throws IOException {
+    var configuration = CompilerConfiguration.forRelease(JavaRelease.JAVA_25);
+    var policy = JavaTranslationPolicy.forProfile(profile);
+    var baseline = new JavaAnalysisPipeline(new AnalysisEnvironmentCapture(new CompilerDependencyCapture())).analyze(snapshot, configuration, policy);
+    var sources = new SnapshotSourceCatalog(snapshot);
+    try (var session = CompilerSessionAcquisition.open(ToolProvider.getSystemJavaCompiler(), JavaCompilerInvocation.from(configuration), sources)) {
+      var compilation = session.analyze(session.parse(), policy);
+      var declaration = (ClassTree) compilation.units().getFirst().getTypeDecls().getFirst();
+      var missing = declaration.getMembers().stream().filter(MethodTree.class::isInstance).map(MethodTree.class::cast)
+          .filter(method -> method.getName().contentEquals(methodName)).findFirst().orElseThrow().getBody();
+      var positions = new JavaSourceEvidence(new SourcePositions() {
+        @Override public long getStartPosition(CompilationUnitTree unit, Tree tree) {
+          return tree == missing ? Diagnostic.NOPOS : compilation.sourceEvidence().rawStart(unit, tree);
+        }
+
+        @Override public long getEndPosition(CompilationUnitTree unit, Tree tree) {
+          return compilation.sourceEvidence().rawEnd(unit, tree);
+        }
+      });
+      var translated = new JavaProgramTranslator(sources, compilation.semantics(), positions, compilation.treeInventory(), policy)
+          .translate(snapshot, compilation.units());
+      var input = capture(baseline, profile).withFacts(translated.value().program(), translated.value().aggregate(), translated.emissions());
+      return AstResultAdmission.admit(input, profile, policy.semanticRevision());
+    }
   }
 
   static LanguageFeatureCoverageResult emptyResult(LanguageFeatureCoverage coverage, InputSnapshot snapshot) {
@@ -67,12 +105,56 @@ public final class JavaCoverageTestSupport {
   }
 
   public static Captured capture(SyntaxAnalysisInput original, AstProfile profile) {
+    return observe(original, profile, Optional.empty()).evidence();
+  }
+
+  public static AstResult withMissingTypeArgumentEndpoint(AstResult result, SourceSpan typeArgument, boolean missingEnd) {
+    return withMissingEndpoint(result, new TreeEndpointGap(Kind.PARAMETERIZED_TYPE, typeArgument, missingEnd));
+  }
+
+  public static AstResult withMissingInvocationEndpoint(AstResult result, SourceSpan invocation, boolean missingEnd) {
+    return withMissingEndpoint(result, new TreeEndpointGap(Kind.METHOD_INVOCATION, invocation, missingEnd));
+  }
+
+  private static AstResult withMissingEndpoint(AstResult result, TreeEndpointGap gap) {
+    var observed = observe(SourceValueCapture.capture(result), result.profile(), Optional.of(gap));
+    var translated = observed.translated();
+    var input = observed.evidence().withFacts(translated.program(), translated.aggregate());
+    return AstResultAdmission.admit(input, result.profile(), result.identity().semanticProductionRevision());
+  }
+
+  private record CompilerCapture(Captured evidence, TranslatedProgram translated) {}
+
+  private record TreeEndpointGap(Kind kind, SourceSpan range, boolean end) {
+    ParsedJavaSource apply(ParsedJavaSource parsed, SnapshotSourceCatalog sources) {
+      var actual = parsed.sourceEvidence();
+      var positions = new JavaSourceEvidence(new SourcePositions() {
+        private boolean selected(CompilationUnitTree unit, Tree tree) {
+          return tree.getKind() == kind && actual.rawStart(unit, tree) == range.startOffset()
+              && actual.rawEnd(unit, tree) == range.endOffsetExclusive()
+              && sources.find(unit).filter(file -> file.sourceFileKey().equals(range.sourceFileKey())).isPresent();
+        }
+
+        @Override public long getStartPosition(CompilationUnitTree unit, Tree tree) {
+          return !end && selected(unit, tree) ? Diagnostic.NOPOS : actual.rawStart(unit, tree);
+        }
+
+        @Override public long getEndPosition(CompilationUnitTree unit, Tree tree) {
+          return end && selected(unit, tree) ? Diagnostic.NOPOS : actual.rawEnd(unit, tree);
+        }
+      });
+      return new ParsedJavaSource(parsed.units(), positions, ParsedTreeInventory.capture(parsed.units(), sources::find, positions));
+    }
+  }
+
+  private static CompilerCapture observe(SyntaxAnalysisInput original, AstProfile profile, Optional<TreeEndpointGap> gap) {
     var configuration = original.environmentSnapshot().compilerConfiguration();
     var policy = JavaTranslationPolicy.forProfile(profile);
     var coverage = JavaLanguageFeatureCoverage.fromConfiguration(configuration);
     var sources = new SnapshotSourceCatalog(original.snapshot());
     try (var session = CompilerSessionAcquisition.open(ToolProvider.getSystemJavaCompiler(), JavaCompilerInvocation.from(configuration), sources)) {
-      var parsed = session.parse();
+      var complete = session.parse();
+      var parsed = gap.map(missing -> missing.apply(complete, sources)).orElse(complete);
       var capture = JavaSourceCoverageCapture.capture(original.snapshot(), parsed, sources, coverage, policy);
       var properties = new JavaDeclarationPropertyEncounterProducer(parsed.units(), sources, parsed.sourceEvidence(), coverage, policy);
       var written = properties.observeWritten();
@@ -89,7 +171,7 @@ public final class JavaCoverageTestSupport {
       var emissions = DiagnosticEmissions.combine(new CompilerDiagnosticTranslator(sources).translate(compilation.diagnostics()), trees.emissions(),
           types.emissions(), translated.emissions(), JavaTypeUseCompleteness.reconcile(original.snapshot(), trees.observations(), translated.value().aggregate()),
           completeness.reconcile(translated.value().aggregate()));
-      return new Captured(original, capture.inventory(), attributed, trees, types, written, attributedProperties, emissions);
+      return new CompilerCapture(new Captured(original, capture.inventory(), attributed, trees, types, written, attributedProperties, emissions), translated.value());
     } catch (IOException failure) {
       throw new UncheckedIOException("Cannot capture compiler evidence for supplied-fact reconciliation", failure);
     }

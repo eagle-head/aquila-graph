@@ -46,9 +46,12 @@ import org.aquilagraph.source.api.ExecutionSyntax;
 import org.aquilagraph.source.api.InvocationApplicabilityMode;
 import org.aquilagraph.source.api.InvocationForm;
 import org.aquilagraph.source.api.InvocationMode;
+import org.aquilagraph.source.api.InvocationName;
 import org.aquilagraph.source.api.JavaSourceKind;
 import org.aquilagraph.source.api.JavaTypeDeclarationIdentity;
 import org.aquilagraph.source.api.ReferenceKind;
+import org.aquilagraph.source.api.SourceContext.Partition;
+import org.aquilagraph.source.api.SourceOwnerPath.Role;
 import org.aquilagraph.source.api.SyntaxKind;
 import org.aquilagraph.source.api.SyntaxNode;
 import org.aquilagraph.source.api.SyntaxRole;
@@ -197,7 +200,6 @@ class InvocationSelectorCorrespondenceTest {
     assertSame(node, result.aggregate().node(node.nodeId()).orElseThrow());
     assertEquals(JavaSourceKind.METHOD_INVOCATION, node.sourceKind());
     var value = node.value(SyntaxValue.Invocation.class);
-    assertEquals(expected.name(), value.name());
     assertEquals(expected.form(), value.form());
     assertEquals(expected.form(), value.semantics().orElseThrow().form());
     assertEquals(expected.mode(), value.semantics().orElseThrow().mode());
@@ -213,6 +215,24 @@ class InvocationSelectorCorrespondenceTest {
     }
     if (expected.form() == InvocationForm.STATIC_TYPE) {
       children.add(new ChildExpectation(SyntaxRole.QUALIFIER, 0, expected.qualifier()));
+    }
+    var selectorPath = result.aggregate().writtenSourceAssociation(node.nodeId()).orElseThrow().ownerPath().child(Role.METHOD_SELECT, 0);
+    var selectors = result.coverage().validationEvidence().writtenInventory().contexts().stream()
+        .filter(context -> context.address().partition() == Partition.TREE && context.address().sourceFileKey().equals(node.sourceFileKey())
+            && context.address().ownerPath().equals(selectorPath)).toList();
+    assertEquals(1, selectors.size(), expected.text());
+    var selector = selectors.getFirst();
+    if (expected.mode() == InvocationMode.CONSTRUCTOR) {
+      assertEquals(Optional.of(expected.form()), selector.parsedConstructorForm());
+      assertEquals(Optional.empty(), selector.parsedMethodName());
+      assertEquals(InvocationName.Inapplicable.INSTANCE, node.invocationName());
+    } else {
+      assertEquals(Optional.empty(), selector.parsedConstructorForm());
+      assertEquals(Optional.of(expected.name()), selector.parsedMethodName());
+      var start = SOURCE.indexOf(expected.text()) + expected.text().indexOf(expected.name() + "(");
+      var span = new SourceSpan(node.sourceFileKey(), start, start + expected.name().length());
+      assertEquals(new InvocationName.Verified(expected.name(), span), node.invocationName());
+      children.add(new ChildExpectation(SyntaxRole.METHOD_NAME, 0, expected.name()));
     }
     assertEquals(children.stream().map(ChildExpectation::role).toList(), node.children().stream().map(child -> child.role()).toList());
     var invocationStart = SOURCE.indexOf(expected.text());

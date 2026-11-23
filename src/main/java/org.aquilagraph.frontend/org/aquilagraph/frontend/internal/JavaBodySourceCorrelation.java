@@ -360,7 +360,9 @@ final class JavaBodySourceCorrelation {
       return Optional.of(original);
     }
     var value = original.value();
-    if (value instanceof SyntaxValue.LocalDeclaration local && attached.bindingAnnotations().isPresent()) {
+    if (value instanceof SyntaxValue.Invocation invocation && children.stream().anyMatch(child -> child.role() == SyntaxRole.METHOD_NAME)) {
+      value = new SyntaxValue.Invocation(Optional.empty(), invocation.form(), invocation.semantics());
+    } else if (value instanceof SyntaxValue.LocalDeclaration local && attached.bindingAnnotations().isPresent()) {
       var binding = local.bindingEvidence().orElseThrow();
       var annotations = attached.bindingAnnotations().orElseThrow();
       value = new SyntaxValue.LocalDeclaration(local.name(), local.writtenType(), local.writtenModifiers(),

@@ -35,6 +35,7 @@ import org.aquilagraph.source.api.LanguageFeature;
 import org.aquilagraph.source.api.LanguageFeatureCategory;
 import org.aquilagraph.source.api.LanguageFeatureCoverage;
 import org.aquilagraph.source.api.SourceContext;
+import org.aquilagraph.source.api.InvocationForm;
 import org.aquilagraph.source.api.SourceContext.Partition;
 import org.aquilagraph.source.api.SourceCoverageInventory;
 import org.aquilagraph.source.api.SourceOwnerPath.Role;
@@ -66,9 +67,13 @@ final class JavaSourceCoverageCapture {
         .toList();
     var contexts = new ArrayList<SourceContext>();
     for (var owner : owners) {
+      var originalSelector = owner.path().lastStep().filter(step -> step.role() == Role.METHOD_SELECT && step.ordinal() == 0)
+          .flatMap(step -> parsed.treeInventory().invocationSelector(Objects.requireNonNull(owner.treePath().getParentPath())))
+          .filter(selector -> JavaProjectionIdentity.sameTreePath(selector.selectorPath(), owner.treePath()))
+          .flatMap(JavaSourceCoverageCapture::selectorValue);
       contexts.add(new SourceContext(address(owner, Partition.TREE, "tree", 0),
           Optional.of(new LanguageFeature(LanguageFeatureCategory.COMPILER_TREE_KIND, owner.tree().getKind().name())),
-          owner.origin().stream().toList(), Optional.empty(), false));
+          owner.origin().stream().toList(), originalSelector, false));
     }
     var descriptors = new LinkedHashMap<SourceContext.Address, SemanticDescriptor>();
     if (policy.profile().supportsModuleServices()) {
@@ -158,6 +163,16 @@ final class JavaSourceCoverageCapture {
     return new JavaSourceCoverageCapture(
         new SourceCoverageInventory(snapshot, coverage.release(), coverage.contractIdentity(), contexts, Optional.of(expressionRegions)),
         descriptors, parsed.sourceEvidence(), policy);
+  }
+
+  private static Optional<CoveragePropertyValue> selectorValue(ParsedInvocationSelector selector) {
+    return switch (selector.form()) {
+      case NAMED -> selector.name().map(SourceContext::methodSelectorValue);
+      case THIS_CONSTRUCTOR -> Optional.of(SourceContext.constructorSelectorValue(InvocationForm.THIS_CONSTRUCTOR));
+      case SUPER_CONSTRUCTOR -> Optional.of(SourceContext.constructorSelectorValue(InvocationForm.SUPER_CONSTRUCTOR));
+      case QUALIFIED_SUPER_CONSTRUCTOR -> Optional.of(SourceContext.constructorSelectorValue(InvocationForm.QUALIFIED_SUPER_CONSTRUCTOR));
+      case UNRECOGNIZED -> Optional.empty();
+    };
   }
 
   static SourceCoverageInventory empty(InputSnapshot snapshot, LanguageFeatureCoverage coverage) {

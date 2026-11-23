@@ -264,7 +264,7 @@ class SharedAnnotationAdmissionTest {
         scope.concatenations(), scope.attributedOccurrences())).toList();
     var associations = copied.associations().stream().map(association -> new WrittenSourceAssociation(association.nodeKey(),
         association.sourceFileKey(), association.ownerPath(), association.sourceKind(), nodes.get(association.nodeKey()).origin(),
-        association.normalizedExpression())).toList();
+        association.normalizedExpression(), association.methodSelector())).toList();
     return new CopiedAstValues(copied.snapshot(), sources, bodies, copied.memberOrders(), associations,
         copied.declarationTypes(), scopes);
   }

@@ -136,7 +136,7 @@ class ExceptionAstTest {
     assertEquals(2, statement.descendantsAndSelf().stream().filter(node -> node.syntaxKind() == SyntaxKind.VARIABLE_ACCESS
         && node.semanticReference().flatMap(reference -> reference.symbolKey()).filter(firstKey::equals).isPresent()).count());
     assertFalse(statement.descendantsAndSelf().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION)
-        .anyMatch(node -> node.value(SyntaxValue.Invocation.class).name().equals("close") || node.value(SyntaxValue.Invocation.class).name().equals("addSuppressed")));
+        .flatMap(node -> node.invocationName().knownSpelling().stream()).anyMatch(List.of("close", "addSuppressed")::contains));
   }
 
   @TestFactory

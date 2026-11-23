@@ -133,7 +133,8 @@ class WrittenAttachmentProjectionTest {
         assertEquals(List.of(SyntaxRole.QUALIFIER), roles(local(nodes, "sized").requiredChild(SyntaxRole.INITIALIZER)));
         assertEquals(List.of(SyntaxRole.QUALIFIER), roles(local(nodes, "bound").requiredChild(SyntaxRole.INITIALIZER)));
         assertEquals(List.of(SyntaxRole.QUALIFIER, SyntaxRole.TYPE_ARGUMENT), roles(local(nodes, "selected").requiredChild(SyntaxRole.INITIALIZER)));
-        assertEquals(List.of(SyntaxRole.ARGUMENT, SyntaxRole.TYPE_ARGUMENT, SyntaxRole.QUALIFIER), roles(local(nodes, "invoked").requiredChild(SyntaxRole.INITIALIZER)));
+        assertEquals(List.of(SyntaxRole.ARGUMENT, SyntaxRole.TYPE_ARGUMENT, SyntaxRole.QUALIFIER, SyntaxRole.METHOD_NAME),
+            roles(local(nodes, "invoked").requiredChild(SyntaxRole.INITIALIZER)));
         assertEquals(List.of(SyntaxRole.EXPRESSION, SyntaxRole.TYPE_OPERAND), roles(local(nodes, "cast").requiredChild(SyntaxRole.INITIALIZER)));
         assertEquals(List.of(SyntaxRole.EXPRESSION, SyntaxRole.TYPE_OPERAND), roles(local(nodes, "ordinary").requiredChild(SyntaxRole.INITIALIZER)));
         assertTrue(nodes.stream().filter(node -> node.syntaxKind() == SyntaxKind.CLASS_LITERAL)

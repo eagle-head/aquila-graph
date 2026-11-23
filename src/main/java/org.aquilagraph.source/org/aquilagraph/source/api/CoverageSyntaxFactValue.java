@@ -45,6 +45,9 @@ public record CoverageSyntaxFactValue(SyntaxStructuralPath structuralPath, JavaS
    * @return original exact or normalization-root category; absent for a derived descendant
    */
   public Optional<JavaSourceKind> observedCompilerKind() {
+    if (sourceAssociation.flatMap(WrittenSourceAssociation::methodSelector).isPresent()) {
+      return Optional.empty();
+    }
     var normalized = sourceAssociation.flatMap(WrittenSourceAssociation::normalizedExpression);
     return normalized.isEmpty()
         ? Optional.of(sourceAssociation.map(WrittenSourceAssociation::sourceKind).orElse(sourceKind))

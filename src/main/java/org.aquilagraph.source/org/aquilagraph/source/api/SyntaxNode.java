@@ -50,7 +50,11 @@ public final class SyntaxNode {
     validateAnnotationChildLocations(childNodes);
     validateShape(syntaxKind, sourceKind, value, childNodes, semanticReference);
     if (value instanceof SyntaxValue.Invocation invocation) {
-      InvocationSyntaxValidation.validate(syntaxKind, type, invocation, childNodes, semanticReference);
+      InvocationSyntaxValidation.validate(this, invocation);
+    }
+    if (syntaxKind == SyntaxKind.METHOD_NAME && (sourceOrigin.isEmpty() || sourceOrigin.orElseThrow().length() == 0
+        || path.steps().getLast().role() != SyntaxRole.METHOD_NAME || path.steps().getLast().position() != 0)) {
+      throw new IllegalArgumentException("A method name requires a nonempty written range at method-name position zero");
     }
     if (syntaxKind == SyntaxKind.MODULE_TYPE_REFERENCE && (sourceOrigin.isEmpty() || path.steps().size() < 2
         || !Set.of(SyntaxRole.SERVICE_TYPE, SyntaxRole.PROVIDER_TYPE).contains(path.steps().getLast().role())
@@ -293,6 +297,26 @@ public final class SyntaxNode {
    */
   public SyntaxValue value() {
     return syntaxValue;
+  }
+
+  /**
+   * Returns this invocation's written method identifier after compiler closure.
+   *
+   * @return the spelling and location outcome derived from the call's written evidence
+   * @throws IllegalStateException
+   *           if this node is not an invocation or construction
+   */
+  public InvocationName invocationName() {
+    var invocation = value(SyntaxValue.Invocation.class);
+    var leaf = optionalChild(SyntaxRole.METHOD_NAME);
+    if (leaf.isPresent()) {
+      var name = leaf.orElseThrow();
+      return new InvocationName.Verified(name.value(SyntaxValue.MethodName.class).spelling(), name.origin().orElseThrow());
+    }
+    if (!invocation.form().hasMethodName()) {
+      return InvocationName.Inapplicable.INSTANCE;
+    }
+    return invocation.unlocatedName().<InvocationName>map(InvocationName.Unlocated::new).orElse(InvocationName.Unknown.INSTANCE);
   }
 
   /**
@@ -781,6 +805,7 @@ public final class SyntaxNode {
       case VARIABLE_ACCESS, ARRAY_LENGTH -> SyntaxValue.SourceSymbol.class;
       case FIELD_ACCESS -> SyntaxValue.FieldAccess.class;
       case INVOCATION, OBJECT_CREATION -> SyntaxValue.Invocation.class;
+      case METHOD_NAME -> SyntaxValue.MethodName.class;
       case RECEIVER -> SyntaxValue.Receiver.class;
       case LITERAL -> SyntaxValue.Literal.class;
       case UNARY, BINARY, CONDITIONAL_AND, CONDITIONAL_OR, COMPOUND_ASSIGNMENT, UPDATE -> SyntaxValue.Operator.class;
@@ -1129,7 +1154,8 @@ public final class SyntaxNode {
         requireCount(children, SyntaxRole.QUALIFIER, 0,
             receiver == SyntaxValue.ReceiverKind.QUALIFIED_THIS || receiver == SyntaxValue.ReceiverKind.QUALIFIED_SUPER ? 1 : 0);
       }
-      case BREAK, CONTINUE, ANNOTATION_ELEMENT_NAME, VARIABLE_ACCESS, LITERAL, EMPTY, ANY_PATTERN -> requireShape(children, Set.of());
+      case BREAK, CONTINUE, METHOD_NAME, ANNOTATION_ELEMENT_NAME, VARIABLE_ACCESS, LITERAL, EMPTY, ANY_PATTERN ->
+        requireShape(children, Set.of());
       case RECEIVER_NAME -> {
         requireShape(children, Set.of());
         validateReceiverName(sourceKind, SyntaxValue.SourceSymbol.class.cast(value));
@@ -1153,6 +1179,10 @@ public final class SyntaxNode {
   private static void validateExecutableChildren(SyntaxKind kind, List<SyntaxChild> children) {
     for (var child : children) {
       var node = child.node();
+      if ((child.role() == SyntaxRole.METHOD_NAME) != (node.syntaxKind() == SyntaxKind.METHOD_NAME)
+          || (child.role() == SyntaxRole.METHOD_NAME && kind != SyntaxKind.INVOCATION)) {
+        throw new IllegalArgumentException("A method-name role requires an invocation and a method-name occurrence");
+      }
       if (hasInferredRecordType(node) && !(kind == SyntaxKind.DECONSTRUCTION_PATTERN && child.role() == SyntaxRole.TYPE_OPERAND)
           && !(kind == SyntaxKind.TYPE_USE && child.role() == SyntaxRole.UNDERLYING_TYPE)) {
         throw new IllegalArgumentException("Inferred record type arguments require their deconstruction pattern owner");
@@ -1216,6 +1246,7 @@ public final class SyntaxNode {
           default -> isExpression(node);
         };
         case INVOCATION, OBJECT_CREATION -> switch (child.role()) {
+          case METHOD_NAME -> node.syntaxKind() == SyntaxKind.METHOD_NAME;
           case TYPE_ARGUMENT, TYPE_OPERAND -> true;
           case CLASS_BODY -> node.syntaxKind() == SyntaxKind.TYPE_DECLARATION;
           case QUALIFIER -> node.syntaxKind() == SyntaxKind.TYPE_USE || node.syntaxKind() == SyntaxKind.RECEIVER;
@@ -2090,7 +2121,12 @@ public final class SyntaxNode {
   }
 
   private static void validateInvocation(SyntaxValue.Invocation invocation, List<SyntaxChild> children) {
-    requireShape(children, Set.of(SyntaxRole.RECEIVER, SyntaxRole.QUALIFIER, SyntaxRole.ARGUMENT, SyntaxRole.TYPE_ARGUMENT));
+    if (invocation.form() == InvocationForm.OBJECT_CREATION || invocation.form() == InvocationForm.QUALIFIED_OBJECT_CREATION) {
+      throw new IllegalArgumentException("An invocation cannot have an object-creation form");
+    }
+    requireShape(children,
+        Set.of(SyntaxRole.RECEIVER, SyntaxRole.QUALIFIER, SyntaxRole.ARGUMENT, SyntaxRole.TYPE_ARGUMENT, SyntaxRole.METHOD_NAME));
+    requireCount(children, SyntaxRole.METHOD_NAME, 0, invocation.form().hasMethodName() ? 1 : 0);
     requireCount(children, SyntaxRole.RECEIVER, invocation.form().hasReceiverExpression() ? 1 : 0,
         invocation.form().hasReceiverExpression() ? 1 : 0);
     requireCount(children, SyntaxRole.QUALIFIER, 0, invocation.form().hasWrittenQualifier() ? 1 : 0);

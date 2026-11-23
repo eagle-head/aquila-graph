@@ -1,5 +1,7 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.admission.JavaSourceTokens;
+import org.aquilagraph.source.admission.JavaTranslatedSource;
 import com.sun.source.tree.ExpressionTree;
 import com.sun.source.tree.IdentifierTree;
 import com.sun.source.tree.MemberSelectTree;

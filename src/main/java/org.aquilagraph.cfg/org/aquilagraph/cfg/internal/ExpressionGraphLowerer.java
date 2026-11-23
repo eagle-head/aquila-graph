@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.aquilagraph.source.api.InvocationForm;
+import org.aquilagraph.source.api.InvocationSelection;
 import org.aquilagraph.source.api.JavaSourceKind;
 import org.aquilagraph.source.api.InvocationMode;
 import org.aquilagraph.source.api.JavaTypeCategory;
@@ -28,6 +29,7 @@ import org.aquilagraph.source.api.SyntaxValue.PatternBinding;
 import org.aquilagraph.source.api.SyntaxValue.StatementLabel;
 
 final class ExpressionGraphLowerer {
+  private static final String CONSTRUCTOR_LABEL = "<init>";
   private static final String NULL_POINTER_EXCEPTION = "java.lang.NullPointerException";
 
   private final SyntaxGraphLowerer syntax;
@@ -165,11 +167,12 @@ final class ExpressionGraphLowerer {
       exceptions.add(ExceptionType.runtime(NULL_POINTER_EXCEPTION));
     }
     exceptions.add(ExceptionType.unknown(ExceptionTarget.UNKNOWN_INVOCATION_EXCEPTION));
+    var label = invocationLabel(node, invocation);
     var operationNodeId = graph.operationNodeId(node, "invoke");
     var result = node.resolvedType().filter(type -> type.category() != JavaTypeCategory.VOID)
-        .map(type -> graph.temporaryValue(operationNodeId, invocation.name(), Optional.of(type)));
-    var operation = graph.addInvocationOperationWithId(operationNodeId, node, OperationKind.INVOKE, invocation.name(),
-        selectedArguments.operands(), result, exceptions, invocation.semantics().orElseThrow());
+        .map(type -> graph.temporaryValue(operationNodeId, label, Optional.of(type)));
+    var operation = graph.addInvocationOperationWithId(operationNodeId, node, OperationKind.INVOKE, label, selectedArguments.operands(),
+        result, exceptions, invocation.semantics().orElseThrow());
     graph.connectExits(evaluation, operation.nodeId(), TransferKind.NORMAL, Optional.empty());
     return new GraphFragment(evaluation.entry().or(() -> Optional.of(operation.nodeId())), List.of(operation.nodeId()), result);
   }
@@ -186,15 +189,15 @@ final class ExpressionGraphLowerer {
     }
     evaluation = graph.sequence(evaluation, graph.classInitialization(node, invocation.semantics().orElseThrow().qualifyingType()));
     var allocationId = graph.operationNodeId(node, "new-allocation");
-    var allocated = graph.temporaryValue(allocationId, invocation.name(), node.resolvedType());
-    var allocation = graph.addOperationWithId(allocationId, node, OperationKind.NEW_ALLOCATION, invocation.name(), enclosingOperands,
+    var allocated = graph.temporaryValue(allocationId, CONSTRUCTOR_LABEL, node.resolvedType());
+    var allocation = graph.addOperationWithId(allocationId, node, OperationKind.NEW_ALLOCATION, CONSTRUCTOR_LABEL, enclosingOperands,
         Optional.of(allocated), List.of(UseConversionLowerer.allocationFailure()), List.of());
     evaluation = graph.sequence(evaluation, GraphFragment.value(allocation.nodeId(), allocated));
     var selectedArguments = arguments.lower(node, evaluation, List.of(allocated));
     evaluation = selectedArguments.fragment();
     var operationNodeId = graph.operationNodeId(node, "new_object");
     var exceptions = List.of(ExceptionType.unknown(ExceptionTarget.UNKNOWN_CONSTRUCTOR_EXCEPTION));
-    var operation = graph.addInvocationOperationWithId(operationNodeId, node, OperationKind.NEW_OBJECT, invocation.name(),
+    var operation = graph.addInvocationOperationWithId(operationNodeId, node, OperationKind.NEW_OBJECT, CONSTRUCTOR_LABEL,
         selectedArguments.operands(), Optional.of(allocated), exceptions, invocation.semantics().orElseThrow());
     graph.connectExits(evaluation, operation.nodeId(), TransferKind.NORMAL, Optional.empty());
     return new GraphFragment(evaluation.entry().or(() -> Optional.of(operation.nodeId())), List.of(operation.nodeId()),
@@ -494,11 +497,11 @@ final class ExpressionGraphLowerer {
       case SyntaxValue.None _ -> node.syntaxKind().name().toLowerCase(Locale.ROOT);
       case SyntaxValue.DiamondType _ -> "<>";
       case SyntaxValue.LocalDeclaration declaration -> declaration.name();
-      case PatternBinding _,MemberReference _,Lambda _,StatementLabel _,ArrayCreation _,ModuleTypeReference _ ->
+      case PatternBinding _,MemberReference _,Lambda _,StatementLabel _,ArrayCreation _,ModuleTypeReference _,SyntaxValue.MethodName _ ->
         throw new IllegalArgumentException("Source syntax is outside the bounded CFG profile: " + node.syntaxKind());
       case SyntaxValue.Symbol symbol -> symbol.name();
       case SyntaxValue.FieldAccess field -> field.name();
-      case SyntaxValue.Invocation invocation -> invocation.name();
+      case SyntaxValue.Invocation invocation -> invocationLabel(node, invocation);
       case SyntaxValue.Receiver receiver -> receiver.kind().name().toLowerCase(Locale.ROOT);
       case SyntaxValue.Literal literal -> literal.text();
       case SyntaxValue.Operator operator -> operator.operator().name();
@@ -506,6 +509,18 @@ final class ExpressionGraphLowerer {
       case SyntaxValue.SwitchCase switchCase -> switchCase.form().name().toLowerCase(Locale.ROOT);
       case SyntaxValue.Unsupported unsupported -> unsupported.compilerKind();
     };
+  }
+
+  private static String invocationLabel(SyntaxNode node, SyntaxValue.Invocation invocation) {
+    var semantics = invocation.semantics().orElseThrow();
+    if (semantics.mode() == InvocationMode.CONSTRUCTOR) {
+      return CONSTRUCTOR_LABEL;
+    }
+    if (semantics.selection() == InvocationSelection.ARRAY_CLONE) {
+      return "clone";
+    }
+    var target = node.requiredReference();
+    return target.resolvedMethodName().or(() -> node.invocationName().knownSpelling()).orElseGet(() -> target.symbolKey().orElseThrow());
   }
 
   private static String receiverName(InvocationForm form) {

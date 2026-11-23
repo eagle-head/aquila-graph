@@ -45,7 +45,6 @@ import org.aquilagraph.source.api.SyntaxNode;
 import org.aquilagraph.source.api.SyntaxRole;
 import org.aquilagraph.source.api.SyntaxSourceContribution;
 import org.aquilagraph.source.api.SyntaxType;
-import org.aquilagraph.source.api.SyntaxValue;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -91,7 +90,7 @@ class AssertionMonitorAstTest {
     assertEquals(List.of(SyntaxRole.CONDITION, SyntaxRole.DETAIL), roles(assertions.get(1)));
     assertEquals(JavaTypeCategory.DECLARED, resolved(assertions.get(1).requiredChild(SyntaxRole.CONDITION)));
     assertEquals(SyntaxKind.INVOCATION, assertions.get(1).requiredChild(SyntaxRole.DETAIL).syntaxKind());
-    assertEquals("detail", assertions.get(1).requiredChild(SyntaxRole.DETAIL).value(SyntaxValue.Invocation.class).name());
+    assertEquals("detail", assertions.get(1).requiredChild(SyntaxRole.DETAIL).invocationName().knownSpelling().orElseThrow());
     assertEquals(SyntaxKind.UPDATE, assertions.get(2).requiredChild(SyntaxRole.DETAIL).syntaxKind());
     assertEquals(JavaTypeCategory.BOOLEAN, resolved(assertions.get(2).requiredChild(SyntaxRole.CONDITION)));
     assertEquals(3, monitors.size());

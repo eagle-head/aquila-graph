@@ -28,6 +28,11 @@ import org.aquilagraph.identity.api.InputSnapshot;
 import org.aquilagraph.identity.api.JavaRelease;
 import org.aquilagraph.identity.api.SourceFile;
 import org.aquilagraph.identity.api.SourceSpan;
+import org.aquilagraph.source.api.AstProfile;
+import org.aquilagraph.source.api.InvocationName;
+import org.aquilagraph.source.api.JavaTypeDeclarationIdentity;
+import org.aquilagraph.source.api.SyntaxKind;
+import org.aquilagraph.source.api.SyntaxRole;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -131,6 +136,46 @@ class ParsedInvocationSelectorTest {
         assertEquals(Optional.of(new SourceSpan(file.sourceFileKey(), innerEnd - "lookup".length(), innerEnd)),
             inventory.invocationSelector(inner).orElseThrow().nameRange());
       }
+    }
+  }
+
+  @Test
+  void givenOriginalSelectorWithoutItsEnd_whenWrittenBodyIsProjected_thenResolvedCallRetainsOnlyTheUnlocatedSpelling() throws IOException {
+    // Arrange
+    var file = file("class C { int f() { return 7; } int use(C obj) { return obj.f(); } }");
+    var snapshot = InputSnapshot.fromSources(capturedAbsolute(directory), List.of(file));
+    var sources = new SnapshotSourceCatalog(snapshot);
+    var policy = JavaTranslationPolicy.forProfile(AstProfile.JAVA_SOURCE_MODULE_SERVICES);
+    var owner = new JavaTypeDeclarationIdentity(Optional.empty(), "C").declarationKey();
+    try (var session = open(file)) {
+      var parsed = session.parse();
+      var unit = parsed.units().getFirst();
+      var call = (MethodInvocationTree) invocations(unit).getFirst().getLeaf();
+      var selector = call.getMethodSelect();
+      var positions = parsed.sourceEvidence();
+      var missing = new JavaSourceEvidence(new SelectorPositions(positions, selector, positions.rawStart(unit, selector), Diagnostic.NOPOS));
+      var captured = new ParsedJavaSource(parsed.units(), missing, ParsedTreeInventory.capture(parsed.units(), sources::find, missing));
+      var inventory = JavaSourceCoverageCapture.capture(snapshot, captured, sources,
+          JavaLanguageFeatureCoverage.fromConfiguration(CompilerConfiguration.forRelease(JavaRelease.JAVA_25)), policy).inventory();
+
+      // Act
+      var compilation = session.analyze(captured, policy);
+      var translated = new JavaProgramTranslator(sources, compilation.semantics(), missing, captured.treeInventory(), policy)
+          .translate(snapshot, compilation.units());
+      var calls = translated.value().aggregate().orElseThrow().methodSyntax(owner + "#use(C)").orElseThrow().root()
+          .descendantsAndSelf().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION).toList();
+
+      // Assert
+      assertEquals(1, calls.size());
+      var invocation = calls.getFirst();
+      var selectors = inventory.contexts().stream().filter(context -> context.parsedMethodName().equals(Optional.of("f"))).toList();
+      assertEquals(1, selectors.size());
+      assertTrue(selectors.getFirst().origins().isEmpty());
+      var start = file.content().indexOf("obj.f()");
+      assertEquals(Optional.of(new SourceSpan(file.sourceFileKey(), start, start + "obj.f()".length())), invocation.origin());
+      assertEquals(Optional.of(owner + "#f()"), invocation.requiredReference().symbolKey());
+      assertEquals(new InvocationName.Unlocated("f"), invocation.invocationName());
+      assertEquals(List.of(), invocation.children(SyntaxRole.METHOD_NAME));
     }
   }
 

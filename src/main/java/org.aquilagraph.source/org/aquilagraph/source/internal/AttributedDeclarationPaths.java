@@ -27,21 +27,19 @@ public final class AttributedDeclarationPaths {
   AttributedDeclarationPaths(List<DeclarationMemberOrder> declarations, SourceDeclarations sourceDeclarations,
       Map<String, WrittenSourceAssociation> associations) {
     sourceKinds = associations.values().stream()
-        .filter(
-            association -> association.normalizedExpression().map(value -> value.occurrencePath().isEmpty()).orElse(true))
-        .collect(
-            Collectors
-                .groupingBy(WrittenSourceAssociation::sourceFileKey,
-                    Collectors
-                        .toMap(
-                            WrittenSourceAssociation::ownerPath, association -> association.normalizedExpression()
-                                .map(NormalizedExpressionCorrespondence::compilerKind).orElse(association.sourceKind()),
-                            (first, second) -> {
-                              if (first != second) {
-                                throw new IllegalArgumentException("Parsed source owners require one exact source kind");
-                              }
-                              return first;
-                            })));
+        .filter(association -> association.normalizedExpression().map(
+            value -> value.occurrencePath().isEmpty()).orElse(
+                true))
+        .collect(Collectors.groupingBy(WrittenSourceAssociation::sourceFileKey,
+            Collectors.toMap(WrittenSourceAssociation::ownerPath,
+                association -> association.normalizedExpression().map(NormalizedExpressionCorrespondence::compilerKind).orElseGet(
+                    () -> association.methodSelector().map(selector -> selector.selectorKind()).orElse(association.sourceKind())),
+                (first, second) -> {
+                  if (first != second) {
+                    throw new IllegalArgumentException("Parsed source owners require one exact source kind");
+                  }
+                  return first;
+                })));
     for (var declaration : declarations) {
       declaration.attributedTreeOrder().ifPresent(order -> {
         validateOwner(declaration, order, sourceDeclarations, associations);

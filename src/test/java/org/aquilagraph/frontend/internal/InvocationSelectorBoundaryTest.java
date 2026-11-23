@@ -11,7 +11,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.source.tree.ExpressionStatementTree;
 import com.sun.source.tree.ExpressionTree;
+import com.sun.source.tree.IdentifierTree;
 import com.sun.source.tree.LiteralTree;
+import com.sun.source.tree.MemberSelectTree;
 import com.sun.source.tree.MethodInvocationTree;
 import com.sun.source.tree.MethodTree;
 import com.sun.source.tree.Tree;
@@ -43,6 +45,7 @@ import org.aquilagraph.source.api.JavaSourceKind;
 import org.aquilagraph.source.api.MethodBodyOrigin;
 import org.aquilagraph.source.api.InvocationForm;
 import org.aquilagraph.source.api.InvocationMode;
+import org.aquilagraph.source.api.InvocationName;
 import org.aquilagraph.source.api.JavaTypeDeclarationIdentity;
 import org.aquilagraph.source.api.ReferenceKind;
 import org.aquilagraph.source.api.ResolutionStatus;
@@ -90,7 +93,7 @@ class InvocationSelectorBoundaryTest {
       assertEquals(AstCompletion.COMPLETE, healthy.completion(), healthy.diagnostics().toString());
       assertEquals(List.of(), healthy.diagnostics());
       var healthyCalls = healthy.result().orElseThrow().aggregate().nodes().stream()
-          .filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION && node.value(SyntaxValue.Invocation.class).name().equals("known"))
+          .filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION && node.invocationName().knownSpelling().equals(Optional.of("known")))
           .toList();
       assertEquals(1, healthyCalls.size());
       assertEquals(InvocationForm.INSTANCE_IMPLICIT, healthyCalls.getFirst().value(SyntaxValue.Invocation.class).form());
@@ -102,7 +105,7 @@ class InvocationSelectorBoundaryTest {
     var method = new JavaTypeDeclarationIdentity(Optional.empty(), "Sample").declarationKey() + "#run()";
     var scope = result.aggregate().methodSyntax(method).orElseThrow().root().descendantsAndSelf();
     var calls = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
-        && !node.value(SyntaxValue.Invocation.class).name().equals("<init>")).toList();
+        && node.invocationName() != InvocationName.Inapplicable.INSTANCE).toList();
     assertEquals(observations.size(), calls.size());
     for (var observed : observations) {
       var matches = calls.stream().filter(node -> node.origin().equals(observed.origin())).toList();
@@ -110,13 +113,20 @@ class InvocationSelectorBoundaryTest {
       var call = matches.getFirst();
       assertTrue(scope.contains(call));
       var value = call.value(SyntaxValue.Invocation.class);
-      assertEquals(observed.selector().name(), value.name());
+      var unknown = observed.selector().name().equals("<error>");
+      if (unknown) {
+        assertEquals(InvocationName.Unknown.INSTANCE, call.invocationName());
+        assertTrue(call.children(SyntaxRole.METHOD_NAME).isEmpty());
+      } else {
+        assertEquals(Optional.of(observed.selector().name()), call.invocationName().knownSpelling());
+      }
       assertEquals(observed.selector().form(), value.form());
       assertEquals(observed.selector().selected(), value.semantics().isPresent());
       assertEquals(ReferenceKind.METHOD, call.requiredReference().referenceKind());
       assertEquals(observed.selector().selected(), call.requiredReference().symbolKey().isPresent());
       if (observed.selector().form() == InvocationForm.INSTANCE_THIS) {
-        assertEquals(List.of(SyntaxRole.QUALIFIER), call.children().stream().map(child -> child.role()).toList());
+        var roles = unknown ? List.of(SyntaxRole.QUALIFIER) : List.of(SyntaxRole.QUALIFIER, SyntaxRole.METHOD_NAME);
+        assertEquals(roles, call.children().stream().map(child -> child.role()).toList());
         var qualifier = call.children().getFirst();
         var start = observed.origin().orElseThrow().startOffset();
         assertEquals(0, qualifier.position());
@@ -158,7 +168,7 @@ class InvocationSelectorBoundaryTest {
         var call = calls.getFirst();
         assertEquals(Optional.of(callSpan), call.origin());
         var value = call.value(SyntaxValue.Invocation.class);
-        assertEquals("<init>", value.name());
+        assertEquals(InvocationName.Inapplicable.INSTANCE, call.invocationName());
         assertEquals(delegation.form(), value.form());
         assertTrue(value.semantics().isEmpty());
         assertEquals(ReferenceKind.CONSTRUCTOR, call.requiredReference().referenceKind());
@@ -207,7 +217,7 @@ class InvocationSelectorBoundaryTest {
 
     // Assert
     assertEquals(List.of(new SelectorObservation(
-        new Selector(Tree.Kind.IDENTIFIER, "<init>", true, InvocationForm.SUPER_CONSTRUCTOR), Optional.empty())), attributed);
+        new Selector(Tree.Kind.IDENTIFIER, "super", true, InvocationForm.SUPER_CONSTRUCTOR), Optional.empty())), attributed);
     for (var result : List.of(original, decoded)) {
       assertEquals(AstCompletion.COMPLETE, result.completion(), result.diagnostics().toString());
       var constructor = result.aggregate().methodSyntax(owner + "#<init>(int)").orElseThrow();
@@ -218,7 +228,7 @@ class InvocationSelectorBoundaryTest {
       var creation = creations.getFirst();
       assertEquals(Optional.of(new SourceSpan(file.sourceFileKey(), start, start + "new Sample(17)".length())), creation.origin());
       var value = creation.value(SyntaxValue.Invocation.class);
-      assertEquals("<init>", value.name());
+      assertEquals(InvocationName.Inapplicable.INSTANCE, creation.invocationName());
       assertEquals(InvocationForm.OBJECT_CREATION, value.form());
       assertEquals(InvocationMode.CONSTRUCTOR, value.semantics().orElseThrow().mode());
       assertEquals(ReferenceKind.CONSTRUCTOR, creation.requiredReference().referenceKind());
@@ -460,7 +470,7 @@ class InvocationSelectorBoundaryTest {
       assertEquals(2, paths.size());
       assertTrue(compilation.treeInventory().invocationSelector(writtenPath).isPresent());
       assertTrue(compilation.treeInventory().invocationSelector(generatedPath).isEmpty());
-      assertEquals("ok", ((SyntaxValue.Invocation) observedWritten.value()).name());
+      assertEquals(Optional.of("ok"), ((SyntaxValue.Invocation) observedWritten.value()).unlocatedName());
       assertEquals(InvocationForm.INSTANCE_IMPLICIT, ((SyntaxValue.Invocation) observedWritten.value()).form());
       assertEquals(InvocationForm.SUPER_CONSTRUCTOR, ((SyntaxValue.Invocation) observedGenerated.value()).form());
       for (var failure : List.of(wrongWritten, wrongGenerated, wrongInvented)) {
@@ -516,7 +526,10 @@ class InvocationSelectorBoundaryTest {
         public Void visitMethodInvocation(MethodInvocationTree invocation, Void unused) {
           var description = mapping.describe(invocation, getCurrentPath(), SyntaxStructuralPath.sourceFileRoot());
           var value = (SyntaxValue.Invocation) description.value();
-          observations.add(new SelectorObservation(new Selector(invocation.getMethodSelect().getKind(), value.name(),
+          var selector = invocation.getMethodSelect();
+          var label = selector instanceof IdentifierTree identifier ? identifier.getName().toString()
+              : ((MemberSelectTree) selector).getIdentifier().toString();
+          observations.add(new SelectorObservation(new Selector(selector.getKind(), label,
               compilation.semantics().element(getCurrentPath()) instanceof ExecutableElement, value.form()),
               compilation.sourceEvidence().origin(getCurrentPath().getCompilationUnit(), input.sourceFiles().getFirst(), invocation)));
           return super.visitMethodInvocation(invocation, unused);
