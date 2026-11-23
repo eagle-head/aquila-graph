@@ -13,7 +13,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -268,9 +267,9 @@ class Neo4jAstRecordContractTest {
   void givenValidEnvelope_whenOnlyThePayloadIsTruncated_thenTheSourceContractFailureSurvivesTheAdapter() throws IOException {
     // Arrange
     var fixture = fixture();
-    var truncated = Base64.getEncoder().encodeToString(Arrays.copyOf(fixture.bytes(), fixture.bytes().length - 1));
-    var driver = supplied(withRootProperty(fixture.projection(), "payload", truncated));
-    assertEquals(truncated, driver.stored.root().properties().get("payload"));
+    var truncated = Arrays.copyOf(fixture.bytes(), fixture.bytes().length - 1);
+    var driver = supplied(StoredAstEnvelopeFixture.replaceBytes(fixture.projection(), truncated));
+    assertArrayEquals(truncated, Neo4jAstEnvelope.read(driver.stored));
 
     // Act
     var failure = reject(fixture, driver);
@@ -354,7 +353,8 @@ class Neo4jAstRecordContractTest {
                   assertEquals(fixture.original().identity().astResultKey(), row.put("targetAstResultKey", "other-subject"));
                   return row;
                 });
-            case "FloatingOrdinal" -> driver.nodeRows = rows -> changeRow(rows, fixture.projection().nodes().get(1).key(), row -> {
+            case "FloatingOrdinal" -> driver.nodeRows = rows -> changeRow(rows, fixture.projection().nodes().stream()
+                .filter(node -> node.properties().containsKey("ordinal")).findFirst().orElseThrow().key(), row -> {
               var properties = properties(row);
               var ordinal = assertInstanceOf(Long.class, properties.get("ordinal"));
               properties.put("ordinal", ordinal.doubleValue());
@@ -400,7 +400,7 @@ class Neo4jAstRecordContractTest {
           properties.put("astProfileVersion", unknown.astProfileVersion());
           properties.put("formatVersion", unknown.sourceModelVersion());
           properties.put("sourceModelVersion", unknown.sourceModelVersion());
-          properties.put("payload", "invalid-base64!");
+          properties.put("payloadLength", -1L);
           var driver = supplied(new Neo4jAstProjection(unknown,
               List.of(new Neo4jNode(unknown.astResultKey(), "AstResult", properties)), List.of()));
 
@@ -428,7 +428,7 @@ class Neo4jAstRecordContractTest {
     var unsupported = "java-source/99";
     var projection = withRootProperty(fixture.projection(), "formatVersion", unsupported);
     projection = withRootProperty(projection, "astProfileVersion", "java-source-expanded/99");
-    projection = withRootProperty(projection, "payload", "invalid-base64!");
+    projection = withRootProperty(projection, "payloadLength", -1L);
     var driver = supplied(projection);
     assertNotEquals(identity.astProfileVersion(), projection.root().properties().get("astProfileVersion"));
 

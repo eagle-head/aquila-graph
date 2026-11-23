@@ -100,8 +100,9 @@ class Neo4jAstResultCodecTest {
     var labels = projection.nodes().stream().map(Neo4jNode::label).collect(Collectors.toSet());
     assertTrue(labels.containsAll(Set.of("AstResult", "AstInput", "AstEnvironment", "AstSourceFile", "AstDeclaration", "AstOccurrence",
         "AstType", "AstBody", "AstEvidence", "AstCoverage", "AstAnnotationValue", "AstValue")), labels.toString());
-    assertEquals(AstCodec.materialize(original).nodes().size() + 1, projection.nodes().size());
-    assertEquals(AstCodec.materialize(original).links().size() + 1, projection.relationships().size());
+    int chunkCount = Math.ceilDiv(AstCodec.encode(original).length, Neo4jAstEnvelope.CHUNK_BYTES);
+    assertEquals(AstCodec.materialize(original).nodes().size() + 1 + chunkCount, projection.nodes().size());
+    assertEquals(AstCodec.materialize(original).links().size() + 1 + chunkCount, projection.relationships().size());
     assertTrue(projection.nodes().stream().noneMatch(node -> node.properties().containsKey("runId")));
   }
 
@@ -152,6 +153,11 @@ class Neo4jAstResultCodecTest {
     }).collect(Collectors.toSet());
     var valueRootKey = StableId.sha256("ast-field", scope, scope, expectedKeys.get(0L), "HAS_AST_VALUES", "values", "0");
     expectedLinks.add(valueRootKey);
+    int chunkCount = Math.ceilDiv(AstCodec.encode(original).length, Neo4jAstEnvelope.CHUNK_BYTES);
+    for (int position = 0; position < chunkCount; position++) {
+      var chunk = StableId.sha256("ast-payload-chunk", scope, Integer.toString(position));
+      expectedLinks.add(StableId.sha256("ast-field", scope, scope, chunk, "HAS_AST_PAYLOAD", "payload", Integer.toString(position)));
+    }
     assertEquals(expectedLinks, projection.relationships().stream().map(Neo4jRelationship::key).collect(Collectors.toSet()));
   }
 
@@ -162,10 +168,10 @@ class Neo4jAstResultCodecTest {
     var codec = new Neo4jAstResultCodec();
     var projection = codec.map(outcome);
     var nodes = new ArrayList<>(projection.nodes());
-    var original = nodes.get(1);
+    var original = nodes.stream().filter(node -> node.properties().containsKey("tag")).findFirst().orElseThrow();
     var changed = new HashMap<>(original.properties());
     changed.put("tag", "text");
-    nodes.set(1, new Neo4jNode(original.key(), original.label(), changed));
+    nodes.set(nodes.indexOf(original), new Neo4jNode(original.key(), original.label(), changed));
     var corrupted = new Neo4jAstProjection(projection.identity(), nodes, projection.relationships());
 
     // Act and assert
@@ -179,10 +185,10 @@ class Neo4jAstResultCodecTest {
     var codec = new Neo4jAstResultCodec();
     var projection = codec.map(outcome);
     var relationships = new ArrayList<>(projection.relationships());
-    var original = relationships.get(1);
+    var original = relationships.stream().filter(link -> "item".equals(link.properties().get("field"))).findFirst().orElseThrow();
     var changed = new HashMap<>(original.properties());
     changed.put("position", ((Long) changed.get("position")) + 1);
-    relationships.set(1, new Neo4jRelationship(original.key(), original.type(), original.sourceKey(), original.targetKey(), changed));
+    relationships.set(relationships.indexOf(original), new Neo4jRelationship(original.key(), original.type(), original.sourceKey(), original.targetKey(), changed));
     var corrupted = new Neo4jAstProjection(projection.identity(), projection.nodes(), relationships);
 
     // Act and assert

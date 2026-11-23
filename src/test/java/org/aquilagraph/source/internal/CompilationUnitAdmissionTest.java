@@ -146,7 +146,7 @@ class CompilationUnitAdmissionTest {
     // Assert
     assertTrue(profileError.getMessage().contains("profile"), profileError.toString());
     assertEquals("javac-public/19", ast.identity().semanticProductionRevision());
-    assertEquals("java-source/25", ast.identity().sourceModelVersion());
+    assertEquals("java-source/26", ast.identity().sourceModelVersion());
     assertEquals("java-source-expanded/14", ast.profile().version());
   }
 

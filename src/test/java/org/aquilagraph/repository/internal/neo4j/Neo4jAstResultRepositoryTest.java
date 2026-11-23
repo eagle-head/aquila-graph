@@ -18,9 +18,7 @@ import static org.aquilagraph.testsupport.TestLocations.capturedPath;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -189,15 +187,10 @@ class Neo4jAstResultRepositoryTest {
         var ast = StatementBranchFixture.produce(directory, AstProfile.JAVA_SOURCE_MODULE_SERVICES);
         var result = ast.result().orElseThrow();
         var projection = new Neo4jAstResultCodec().map(ast);
-        var root = projection.root();
-        var properties = new HashMap<>(root.properties());
-        var malformed = StatementBranchFixture.withDeclaration(AstCodec.encode(result), result.identity().sourceModelVersion(),
+        var malformed = StatementBranchFixture.withDeclaration(result,
             StatementBranchFixture.branch(ast, role), kind, false);
-        properties.put("payload", Base64.getEncoder().encodeToString(malformed));
-        var nodes = new ArrayList<>(projection.nodes());
-        nodes.set(nodes.indexOf(root), new Neo4jNode(root.key(), root.label(), properties));
         var backend = new AstRepositoryDriverStub();
-        backend.stored = new Neo4jAstProjection(projection.identity(), nodes, projection.relationships());
+        backend.stored = StoredAstEnvelopeFixture.replaceBytes(projection, malformed);
         backend.closeFailure = new IllegalStateException("Read cleanup after invalid branch");
         backend.failingClose = 0;
         backend.driverCloseFailure = new Neo4jException("Driver cleanup after invalid branch");
@@ -712,14 +705,9 @@ class Neo4jAstResultRepositoryTest {
     // Arrange
     var ast = produce();
     var projection = new Neo4jAstResultCodec().map(ast);
-    var nodes = new ArrayList<>(projection.nodes());
-    var root = projection.root();
-    var properties = new HashMap<>(root.properties());
     var encoded = AstCodec.encode(ast.result().orElseThrow());
-    properties.put("payload", Base64.getEncoder().encodeToString(Arrays.copyOf(encoded, encoded.length - 1)));
-    nodes.set(nodes.indexOf(root), new Neo4jNode(root.key(), root.label(), properties));
     var backend = new AstRepositoryDriverStub();
-    backend.stored = new Neo4jAstProjection(projection.identity(), nodes, projection.relationships());
+    backend.stored = StoredAstEnvelopeFixture.replaceBytes(projection, Arrays.copyOf(encoded, encoded.length - 1));
     backend.closeFailure = new IllegalStateException("Read cleanup failed after source rejection");
     backend.failingClose = 0;
     backend.driverCloseFailure = new Neo4jException("Driver cleanup failed after source rejection");

@@ -6,9 +6,11 @@ import java.lang.reflect.TypeVariable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -17,19 +19,28 @@ import java.util.function.IntFunction;
 import java.util.function.ToIntFunction;
 import org.aquilagraph.identity.api.CanonicalValueReader;
 import org.aquilagraph.identity.api.CanonicalValueWriter;
+import org.aquilagraph.identity.api.SourceSpan;
+import org.aquilagraph.source.api.SourceContext.Address;
+import org.aquilagraph.source.api.SourceOwnerPath;
 import org.aquilagraph.source.api.SyntaxNode;
+import org.aquilagraph.source.api.SyntaxStructuralPath;
 import org.aquilagraph.source.internal.AstValueSchema.Container;
 import org.aquilagraph.source.internal.AstValueSchema.Fields;
 import org.aquilagraph.source.internal.AstValueSchema.Scalar;
 import org.jspecify.annotations.Nullable;
 
-/** Reads and writes a retained value stream with operation-owned occurrence references. */
+/** Reads and writes one value stream, preserving occurrence identity and sharing equal retained source locations. */
 public final class RetainedValueCodec {
   private static final String SCALAR_FORMAT = "source-value/1";
+  private static final String LOCATION_REFERENCE = "source-location-reference";
+  private static final Set<Class<?>> LOCATION_TYPES = Set.of(SourceSpan.class, SourceOwnerPath.class, SyntaxStructuralPath.class,
+      Address.class);
   private final boolean canonical;
   private final Function<SyntaxNode, @Nullable Integer> nodeOrdinal;
   private final ToIntFunction<SyntaxNode> registerNode;
   private final List<@Nullable SyntaxNode> readNodes = new ArrayList<>();
+  private final Map<Object, Integer> writtenLocations = new HashMap<>();
+  private final List<Object> readLocations = new ArrayList<>();
 
   /**
    * Creates one codec for an entire retained or canonical value stream.
@@ -77,6 +88,15 @@ public final class RetainedValueCodec {
   }
 
   private void writeFields(CanonicalValueWriter writer, Fields fields, Object value) {
+    var shareLocation = !canonical && LOCATION_TYPES.contains(fields.valueType());
+    if (shareLocation) {
+      var slot = writtenLocations.get(value);
+      if (slot != null) {
+        writer.text(LOCATION_REFERENCE);
+        writer.integer(slot);
+        return;
+      }
+    }
     if (fields.occurrence()) {
       var node = required(value, SyntaxNode.class);
       var previous = nodeOrdinal.apply(node);
@@ -95,6 +115,10 @@ public final class RetainedValueCodec {
     for (var component : components) {
       writer.text(component.name());
       write(writer, component.value());
+    }
+    if (shareLocation) {
+      // Nested locations finish first. Both ends assign slots in this postorder.
+      writtenLocations.put(value, writtenLocations.size());
     }
   }
 
@@ -153,6 +177,15 @@ public final class RetainedValueCodec {
   private Object startValue(CanonicalValueReader reader, ValuePosition position) {
     var expected = boundType(position.type(), position.owner());
     var tag = reader.text();
+    if (!canonical && LOCATION_REFERENCE.equals(tag)) {
+      var slot = reader.integer();
+      if (slot < 0 || slot >= readLocations.size()) {
+        throw new IllegalArgumentException("Source location reference requires an earlier complete location");
+      }
+      var location = readLocations.get(slot);
+      AstValueSchema.requireAssignable(expected, location.getClass(), position.field());
+      return location;
+    }
     if (AstValueSchema.OCCURRENCE_REFERENCE.equals(tag)) {
       AstValueSchema.requireAssignable(expected, SyntaxNode.class, position.field());
       return readReference(reader);
@@ -163,6 +196,11 @@ public final class RetainedValueCodec {
       case Scalar scalar -> scalar.read().apply(reader);
       case Container container -> startContainer(reader, container, expected, position);
       case Fields fields when fields.occurrence() -> startOccurrence(reader, fields);
+      case Fields fields when !canonical && LOCATION_TYPES.contains(fields.valueType()) -> startFields(reader, fields, expected, values -> {
+        var location = fields.reconstruct(values);
+        readLocations.add(location);
+        return location;
+      });
       case Fields fields -> startFields(reader, fields, expected, fields::reconstruct);
     };
   }

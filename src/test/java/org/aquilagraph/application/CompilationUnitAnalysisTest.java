@@ -39,7 +39,7 @@ class CompilationUnitAnalysisTest {
     // Arrange
     var valid = StatementBranchFixture.produce(directory, AstProfile.JAVA_SOURCE_MODULE_SERVICES);
     var result = valid.result().orElseThrow();
-    var malformed = StatementBranchFixture.withDeclaration(AstCodec.encode(result), result.identity().sourceModelVersion(),
+    var malformed = StatementBranchFixture.withDeclaration(result,
         StatementBranchFixture.branch(valid, SyntaxRole.THEN_BRANCH), JavaSourceKind.CLASS, false);
     var runner = AnalysisCapabilities.computation(ignored -> AstOutcome.available(AstCodec.decode(malformed, result.identity())), CfgDerivers.standard());
     var service = AnalysisCapabilities.execution(runner, ignored -> { throw new AssertionError("Rejected values must not acquire retention"); }, ignored -> { throw new AssertionError("No completed run may be published"); });

@@ -94,12 +94,12 @@ class CanonicalAstEmissionTest {
     for (var literal : literals) {
       assertSame(literal, decoded.aggregate().node(literal.nodeId()).orElseThrow());
     }
-    assertEquals("java-source/25", result.identity().sourceModelVersion());
+    assertEquals("java-source/26", result.identity().sourceModelVersion());
     assertEquals("java-source-expanded/15", result.identity().astProfileVersion());
     assertEquals("javac-public/19", revision);
-    assertEquals("ast-content:6430bc3641c20f6a08808c0a9dde5147e2c8ce056a605f198a77366612e6f36b", outcome.sourceSubjectDigest());
+    assertEquals("ast-content:72009ab63e087106337ade54cf2be6cd05b011685c9b2f24e9474cb7fc81dc51", outcome.sourceSubjectDigest());
     assertNotEquals(outcome.sourceSubjectDigest(), reorderedOutcome.sourceSubjectDigest());
-    assertEquals("b32b94319e832f211044ea78b70b0e69f461dc851059638f2b283e8f115afb84",
+    assertEquals("70807530eccffbfe844ab00580edf4f8f5a08e4dff8f8a3582f4b6525049b700",
         HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(retained)));
     assertArrayEquals(retained, AstCodec.encode(decoded));
   }
@@ -121,7 +121,7 @@ class CanonicalAstEmissionTest {
     assertEquals(Optional.of(CONFIGURATION), outcome.requestedConfiguration());
     assertEquals(List.of(Category.EMPTY_SOURCE), outcome.qualification().reasons().stream().map(reason -> reason.category()).toList());
     assertEquals(snapshot, outcome.coverageQualification().orElseThrow().validationEvidence().writtenInventory().snapshot());
-    assertEquals("source-subject:46d4c42558088c04034cd4b75573aeb5d0923f04a54fbc7c82494677758c42d4", outcome.sourceSubjectDigest());
+    assertEquals("source-subject:f53376cb94cb2fff318850aad72dbbc705195de0454a8a098a7703372f7cc968", outcome.sourceSubjectDigest());
   }
 
   @Test

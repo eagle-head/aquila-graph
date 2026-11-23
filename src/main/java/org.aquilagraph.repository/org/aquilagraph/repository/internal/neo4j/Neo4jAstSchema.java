@@ -1,15 +1,35 @@
 package org.aquilagraph.repository.internal.neo4j;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
+import org.aquilagraph.identity.api.AstIdentity;
+import org.aquilagraph.identity.api.StableId;
 
 /** Closed labels and relationship types for the independent AST namespace. */
 final class Neo4jAstSchema {
-  private static final Set<String> LABELS = Set.of("AstResult", "AstInput", "AstEnvironment", "AstSourceFile", "AstDeclaration",
-      "AstOccurrence", "AstType", "AstAnnotationValue", "AstBody", "AstEvidence", "AstCoverage", "AstDiagnostic", "AstValue");
+  private static final Set<String> LABELS = Set.of("AstResult", "AstPayloadChunk", "AstInput", "AstEnvironment", "AstSourceFile",
+      "AstDeclaration", "AstOccurrence", "AstType", "AstAnnotationValue", "AstBody", "AstEvidence", "AstCoverage", "AstDiagnostic",
+      "AstValue");
   private static final Set<String> RELATIONSHIPS = Set.of("AST_FIELD", "HAS_AST_INPUT", "HAS_AST_ENVIRONMENT", "DECLARES_AST", "AST_CHILD",
-      "AST_SEMANTIC", "HAS_AST_BODY", "HAS_AST_EVIDENCE", "HAS_AST_COVERAGE", "HAS_AST_DIAGNOSTIC", "HAS_AST_VALUES");
+      "AST_SEMANTIC", "HAS_AST_BODY", "HAS_AST_EVIDENCE", "HAS_AST_COVERAGE", "HAS_AST_DIAGNOSTIC", "HAS_AST_VALUES", "HAS_AST_PAYLOAD");
 
   private Neo4jAstSchema() {
+  }
+
+  static Neo4jRelationship link(AstIdentity identity, String source, String target, String type, String field, int position) {
+    var key = StableId.sha256("ast-field", identity.astResultKey(), source, target, type, field, Integer.toString(position));
+    var properties = scoped(identity, key);
+    properties.put("field", field);
+    properties.put("position", (long) position);
+    return new Neo4jRelationship(key, type, source, target, properties);
+  }
+
+  static Map<String, Object> scoped(AstIdentity identity, String key) {
+    var properties = new LinkedHashMap<String, Object>();
+    properties.put("astResultKey", identity.astResultKey());
+    properties.put("key", key);
+    return properties;
   }
 
   static void requireLabel(String label) {

@@ -29,8 +29,9 @@ class Neo4jExecutableAstRetentionTest {
     // Assert
     ExecutableAstRetentionFixture.assertPreserved(original, decoded);
     ExecutableAstRetentionFixture.assertPreserved(original, retained);
-    assertEquals(AstCodec.materialize(original).nodes().size() + 1, projection.nodes().size());
-    assertEquals(AstCodec.materialize(original).links().size() + 1, projection.relationships().size());
+    int chunkCount = Math.ceilDiv(AstCodec.encode(original).length, Neo4jAstEnvelope.CHUNK_BYTES);
+    assertEquals(AstCodec.materialize(original).nodes().size() + 1 + chunkCount, projection.nodes().size());
+    assertEquals(AstCodec.materialize(original).links().size() + 1 + chunkCount, projection.relationships().size());
     assertTrue(projection.nodes().stream().noneMatch(node -> node.properties().containsKey("runId")));
   }
 
