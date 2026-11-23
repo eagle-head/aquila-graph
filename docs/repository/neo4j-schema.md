@@ -185,6 +185,7 @@ An admitted `Neo4jAstProjection` has exactly one node with the domain label `Ast
 | Domain family | Retained values |
 | --- | --- |
 | `AstResult`, `AstInput`, `AstEnvironment`, `AstSourceFile` | Qualified result root, captured snapshots, source keys and content. |
+| `AstPayloadChunk` | One position in the binary envelope, linked directly from the result root. |
 | `AstDeclaration` | Canonical declaration and declaration-support values, including types, members, generics, and synthesized facts. |
 | `AstOccurrence`, `AstType`, `AstAnnotationValue` | Owned occurrences, recursive type and capture structure, written annotation facts, and annotation values. |
 | `AstBody`, `AstEvidence` | Body registrations and origin values, and tagged executable evidence with its exact slot and state. |
@@ -196,7 +197,32 @@ Required AST uniqueness definitions are `ast_entity_identity` on `(AstEntity.ast
 
 ### Complete retained value materialization
 
-`Neo4jAstResultCodec` stores the full `java-source/23` envelope as Base64 in the result root's `payload` property. Both `formatVersion` and `sourceModelVersion` record that active version. The root also carries the remaining `AstIdentity` components and the `COMPLETE` qualification required for retention. `AstCodec.materialize` emits ordered nodes and component links from the same closed source shapes. `AstValue` is the auxiliary label for values outside the domain families above.[7][9]
+A `SAVE_COMPLETE_AST` publication request for an incomplete result returns
+`NOT_ELIGIBLE` and `NOT_STARTED` with the subject identity, before repository
+acquisition. A direct `saveComplete` validates that its result is complete
+and matches the operation's exact subject before mapping or opening a session.
+[Publication decision](../../src/main/java/org.aquilagraph.application/org/aquilagraph/application/PublicationCoordinator.java#L53) ·
+[Direct save validation](../../src/main/java/org.aquilagraph.repository/org/aquilagraph/repository/internal/neo4j/Neo4jAstResultRepository.java#L75).
+
+The `AstResult` root records the [active source-model format](../design/ast-value-format.md#format-source-profile-and-producer-revision)
+in both `formatVersion` and `sourceModelVersion`. It also stores the other
+`AstIdentity` components, the required `COMPLETE` qualification, and
+`payloadLength`, the byte length of the complete binary envelope.[7][9]
+
+Each `AstPayloadChunk` holds up to 48 KiB of envelope bytes, independently
+Base64-encoded in its `data` property. Its zero-based `position` determines
+the chunk key, `StableId.sha256("ast-payload-chunk", astResultKey, decimalPosition)`.
+One `HAS_AST_PAYLOAD` relationship runs from the root to each chunk with field
+`payload` and the same position. The reader uses the declared byte length to
+check the expected chunk count and sizes. It verifies keys, positions and links,
+then reconstructs the bytes by position regardless of record arrival order.
+A missing chunk or link, an incorrect endpoint, or invalid data fails readback.
+[Envelope writer and reader](../../src/main/java/org.aquilagraph.repository/org/aquilagraph/repository/internal/neo4j/Neo4jAstEnvelope.java#L20).
+
+The root's `HAS_AST_VALUES` link enters a separate projection of the same
+admitted source input. `AstCodec.materialize` emits its value nodes and ordered
+component links. `AstValue` is the auxiliary label for values outside the
+domain families above.[7][9]
 
 Value keys are `StableId.sha256("ast-value", astResultKey, decimalEncounterOrdinal)`. Each value node stores its closed `tag` and a `long` encounter `ordinal`. A scalar stores `scalarEncoding`, the Base64 encoding of its full tagged `source-value/1` value. This preserves UTF-16 code units, numeric widths, raw floating-point bits and enum variants. A captured location uses ordered fields for syntax, root, components and spelling. An owned source occurrence also stores its exact `sourceNodeKey`. Repeated references to the same occurrence resolve to the same value node, and other repeated values occupy distinct ordered slots.
 
@@ -214,7 +240,7 @@ name. This mapping is independent of the source and target node labels.[9]
 | `children` | `AST_CHILD` |
 | `semanticReference`, `semanticEdges` | `AST_SEMANTIC` |
 | `bodies`, `root` | `HAS_AST_BODY` |
-| `uses`, `invocations`, `staticAccesses`, `concatenations` | `HAS_AST_EVIDENCE` |
+| `uses`, `invocations`, `staticAccesses`, `concatenations`, `enumConstructors` | `HAS_AST_EVIDENCE` |
 | `languageFeatureCoverageResult`, `validationEvidence` | `HAS_AST_COVERAGE` |
 | `diagnostics`, `diagnosticEmissions` | `HAS_AST_DIAGNOSTIC` |
 
@@ -226,11 +252,21 @@ each child's role and role-local position as components of the child record.
 The link's own position indexes the component or container slot. Optional
 presence is explicit in the `optional/present` and `optional/absent` tags.[9]
 
-When lookup reaches the codec, `AstCodec.decode` recomputes qualification through intrinsic source admission and compares it with completion encoded in the envelope. `Neo4jAstResultCodec` rematerializes the admitted result and checks the root's `completion` property as part of exact node and relationship equality by key. That comparison includes labels, tags, properties, scope, endpoints, field names, and positions. An invalid envelope or altered materialization fails admission. A nonblank unsupported format yields `INCOMPATIBLE` before full materialization loading and decoding. The [repository design](../design/analysis-repository.md#target-ast-retention) defines absence, profile checks, and failure precedence. Lookup is compiler-independent and leaves CFG unloaded. Actual database effects require separate verification.[7][9]
+A nonblank unsupported root format yields `INCOMPATIBLE` before lookup loads
+the chunks or component rows. For a supported format, a successful lookup
+reconstructs the envelope and calls `AstCodec.decode` with the exact requested
+identity. Source admission recomputes the identity and qualification.
+`Neo4jAstResultCodec` then projects the complete result again and compares all
+stored nodes and relationships by key, including root completion, chunk records,
+component labels, properties, endpoints and positions. Removing, moving or
+redirecting a materialized method-name link fails admission even when the
+envelope bytes are intact. The [binary reader contract](../design/ast-value-format.md#read-admission-and-retired-formats)
+defines direct decoding. The [repository lookup contract](../design/analysis-repository.md#target-ast-retention)
+defines absence, profile checks and failure precedence.[7][9]
 
 Target CFG persistence, when implemented, uses a separate derivation scope qualified by `derivationKey` and stores exact `astResultKey`, canonical method/body provenance, optional occurrence keys and graph/profile versions. Association validation rejects foreign/incompatible identity before mapping and after decoding. AST query does not traverse CFG. Do not silently add a graph-retention policy as part of this AST decision. Retained graph references require an existing compatible AST subject; AST replacement must preserve its content identity or reject the replacement. Deletion of referenced ASTs requires a separately defined operation, which this task does not introduce.
 
-The AST namespace has its own label and relationship allowlists and validates exact endpoints. The adapter uses the source codec's canonical encoding and the shared constraint creation and inspection mechanism. Completed-run `AnalysisRun` entities reference the source result. Full AST retrieval requires an independently retained AST. An explicit production operation can create a qualified AST from captured sources and environment where reproducible. Preserve older stored identities and separate projection namespaces. The repository design defines required database round trips and schema-failure observations. Actual storage verification remains subject to the [deferred integration scope](../build-quality.md#development-verification-scope), and the roadmap retains the broader source-profile requirements.[1][4][7][9]
+The AST namespace has its own label and relationship allowlists and validates exact endpoints. The adapter uses the source codec's retained binary encoding and the shared constraint creation and inspection mechanism. Completed-run `AnalysisRun` entities reference the source result. Full AST retrieval requires an independently retained AST. An explicit production operation can create a qualified AST from captured sources and environment where reproducible. Preserve older stored identities and separate projection namespaces. The repository design defines required database round trips and schema-failure observations. Actual storage verification remains subject to the [deferred integration scope](../build-quality.md#development-verification-scope), and the roadmap retains the broader source-profile requirements.[1][4][7][9]
 
 ## References
 

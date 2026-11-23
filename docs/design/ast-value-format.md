@@ -1,7 +1,7 @@
 # Retained AST value format
 
-`java-source/23` is the sole format emitted and admitted by the current retained
-source codec. It stores the entire admitted
+The retained source codec writes and reads one [active format](#format-source-profile-and-producer-revision).
+It stores the entire admitted
 [AstResult](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/api/AstResult.java),
 including captured values, canonical declarations, the source aggregate, all body
 registrations and independently retained fact families, coverage expectations and
@@ -13,24 +13,27 @@ The application admits only `COMPLETE` ASTs for independent retention.
 
 ## Format, source profile, and producer revision
 
-The source format defines the retained representation. The nine current
-[source profiles](java-analysis.md#supported-source-profiles) are
-`java-source-bounded/1` and `java-source-expanded/1` through `java-source-expanded/8`.
-Each keeps its source capability and qualification policy, including its
-compilation-unit range requirements. Source admission applies the selected
-profile's current rules. CFG qualification has its own profile and graph model.
+| Identity component | Current value | Owner |
+| --- | --- | --- |
+| Source-model format | `java-source/26` | [`AstResult.SOURCE_MODEL_VERSION`](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/api/AstResult.java#L15) defines the envelope tag and the sole supported format. |
+| Source profile | `java-source-bounded/2` and `java-source-expanded/9` through `java-source-expanded/16` | [`AstProfile`](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/api/AstProfile.java#L14) declares the nine supported profiles and their capabilities. |
+| Semantic-production revision | `javac-public/19` for the built-in frontend | [`JavaTranslationPolicy.semanticRevision()`](../../src/main/java/org.aquilagraph.frontend/org/aquilagraph/frontend/internal/JavaTranslationPolicy.java#L29) supplies the revision. [Production admission](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/admission/AstProductionAdmission.java#L41) retains the producer's nonblank revision as a separate identity input. |
 
-The built-in frontend supplies `javac-public/14`. Source admission retains the
-supplied nonblank semantic-production revision as provenance and identity input.
-The field preserves the revision independently of the profile and of the
-format. [AstProfile](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/api/AstProfile.java),
-[AstProductionAdmission](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/admission/AstProductionAdmission.java),
-and [JavaTranslationPolicy](../../src/main/java/org.aquilagraph.frontend/org/aquilagraph/frontend/internal/JavaTranslationPolicy.java)
-own these boundaries.
+All nine profiles require the exact written identifier of each named method call
+they retain. The verified identifier is a source-only child in role `METHOD_NAME`
+at position zero. Its span selects the original token. The call owns the
+executable reference when resolution succeeds. A missing required name or
+location produces a `SOURCE_FORM` reason for that call and makes the source
+result incomplete even when the target is known.
+Constructor calls have an inapplicable method name. The selected profile still
+determines which source forms, scopes and compilation-unit ranges it requires. [Profile capabilities](java-analysis.md#supported-source-profiles) ·
+[Source-form qualification](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/internal/SourceFormRequirements.java#L157) ·
+[Call and file in the qualification reason](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/internal/SourceRequirements.java#L236) ·
+[Written name outcomes](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/api/SyntaxNode.java#L309).
 
 ## Envelope and primitive fields
 
-The stream begins with the framed `java-source/23` tag, followed in order by the
+The stream begins with the framed [source-model format](#format-source-profile-and-producer-revision), followed in order by the
 AST profile version, semantic-production revision, source completion tag, and
 the tagged `AstIdentity` and `SyntaxAnalysisInput` values. Each string and scalar
 uses the [canonical primitive format](captured-value-encoding.md#primitive-representation).
@@ -166,10 +169,20 @@ factory-based reconstruction. The schema registry defines their exact names.
 | --- | --- |
 | `source-node` | Contiguous encounter ordinal; nine counted values: source key, structural path, exact source kind, syntax kind, type, syntax value, children, semantic reference, direct origin. |
 | `source-node-reference` | An earlier completely decoded occurrence ordinal. Equal-looking auxiliary and written occurrences are not merged. |
+| `source-location-reference` | A zero-based slot for a previously completed location value in this binary stream. The referenced value must be assignable to the receiving field. |
+| `syntax-value/invocation` | Optional `unlocatedName`, invocation `form`, and `semantics`. A verified name comes from the call's `METHOD_NAME` child. |
+| `syntax-value/method-name` | The interpreted `spelling` of the written identifier. Its occurrence supplies the physical source span. |
 | `source-aggregate` | One `copiedValues` component containing the captured input, per-source contributions, body registrations and facts, member orders, written associations, declaration types, and declaration execution scopes. |
 | `source-coverage-contract` | Release and complete ordered classifications. |
 | `source-coverage-result` | Coverage contract and complete independent validation evidence. |
 | `syntax-value/annotation` | Seven counted values: form, argument headers, location, applicable targets, closest-type admissibility, argument failure code, repeatable container key. |
+
+The binary writer shares equal `SourceSpan`, `SourceOwnerPath`, `SyntaxStructuralPath`
+and `SourceContext.Address` values. It writes the first value in full and assigns
+its slot after its nested fields are complete. A later equal value can use that
+slot. Canonical identity encoding always writes these locations in full.
+[Location encoding and readback](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/internal/RetainedValueCodec.java#L91) ·
+[Invocation and method-name shapes](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/internal/AstValueSchema.java#L487).
 
 Occurrence references preserve the exact object sharing required by aggregate
 admission. Body references to source occurrences resolve to that same decoded
@@ -200,16 +213,17 @@ semantic-production revision.
 
 ## Read admission and retired formats
 
-The codec rejects a requested format other than `java-source/23` before opening
-the payload. For the active format it checks the frame and exact requested
-identity, reads the typed values, and re-admits them. The derived identity and
-completion must match the envelope. Readmission works after compiler closure and
-requires only the retained source and Identity contracts.
+Direct `AstCodec.decode` raises `AstContractException` for an unsupported
+requested format before reading the payload. For the [active format](#format-source-profile-and-producer-revision)
+it checks the frame and exact requested identity, reads the typed input through
+the end of the stream, and re-admits it under the encoded profile and producer
+revision. The derived identity and completion must match the envelope.
+Readmission works after compiler closure. [Binary reader](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/retention/AstCodec.java#L68).
 
 Repository lookup classifies a present root with a nonblank unsupported format
-as `INCOMPATIBLE` before reading payload or materialization. This includes the
-retired `java-source/2` through `java-source/22` formats. A missing root with no
-scoped rows yields `NOT_FOUND`. Read, decode, or owned-close failure fails the
+as `INCOMPATIBLE` before loading chunks or materialized values. A missing root with no
+scoped rows yields `NOT_FOUND`. Orphaned rows or a root without an explicit
+format fail admission. Read, decode, or owned-close failure fails the
 query. The [repository lookup contract](analysis-repository.md#target-ast-retention)
 owns the profile checks and error precedence. Retired data keeps its stored
 identity and bytes. Producing a current result is a separate analysis under a
@@ -219,7 +233,7 @@ current qualified identity.
 
 - [Source identity](source-snapshots.md#target-qualified-analysis-identity), canonical captured values and qualification.
 - [Canonical body evidence controls](../../src/test/java/org/aquilagraph/source/internal/CanonicalBodyEvidenceTest.java), consistent copied cross-role permutations, qualified identity equivalence, physical storage order, and rejection of changed attachment roles, positions, or identities.
-- [Source profile](java-analysis.md#initial-source-profile), required versus optional source evidence.
+- [Supported source profiles](java-analysis.md#supported-source-profiles), source capabilities and qualification.
 - [AST retention schema](../repository/neo4j-schema.md#target-ast-retention-schema), independent storage scope and full-value requirement.
 - [Atomic result admission](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/internal/AstResultAdmission.java), content identity and source qualification.
 - [Codec controls](../../src/test/java/org/aquilagraph/source/internal/AstCodecContractTest.java) and [retired-format controls](../../src/test/java/org/aquilagraph/repository/internal/neo4j/HistoricalAstCompatibilityTest.java), executable verification entry points.
