@@ -140,7 +140,35 @@ class WrittenInvocationNavigationTest {
 
   private AstResult produce(String source) {
     var file = SourceFile.fromContent(capturedPath(Path.of("Calls.java")), source);
-    var input = InputSnapshot.fromSources(capturedAbsolute(directory), List.of(file));
+    return produce(List.of(file));
+  }
+
+  @Test
+  void givenIdenticalCallOffsetsInTwoFiles_whenSelectingByFileAndRange_thenEachNameResolvesToItsOwnMethod() {
+    // Arrange
+    var template = "class %s { void f() {} void run() { f(); } }";
+    var names = List.of("A", "B");
+    var files = names.stream().map(name -> SourceFile.fromContent(capturedPath(Path.of(name + ".java")), template.formatted(name))).toList();
+    int start = files.getFirst().content().indexOf("f();");
+
+    // Act
+    var fresh = produce(files);
+    var decoded = AstCodec.decode(AstCodec.encode(fresh), fresh.identity());
+
+    // Assert
+    assertEquals(AstCompletion.COMPLETE, fresh.completion());
+    assertEquals(fresh.qualification(), decoded.qualification());
+    for (var result : List.of(fresh, decoded)) {
+      for (var name : names) {
+        var call = select(result, name + ".java", start, "f", "f", start, start + 3);
+        var owner = new JavaTypeDeclarationIdentity(Optional.empty(), name).declarationKey();
+        assertEquals(Optional.of(owner + "#f()"), call.requiredReference().symbolKey());
+      }
+    }
+  }
+
+  private AstResult produce(List<SourceFile> files) {
+    var input = InputSnapshot.fromSources(capturedAbsolute(directory), files);
     try (var library = AquilaGraph.open(ObservabilityConfiguration.disabled())) {
       return library.produceAst(new AstProductionRequest(input, CompilerConfiguration.forRelease(JavaRelease.JAVA_25),
           AstProfile.JAVA_SOURCE_MODULE_SERVICES)).result().orElseThrow();
@@ -148,8 +176,12 @@ class WrittenInvocationNavigationTest {
   }
 
   private static SyntaxNode select(AstResult result, int start, String raw, String spelling, int callStart, int callEnd) {
+    return select(result, "Calls.java", start, raw, spelling, callStart, callEnd);
+  }
+
+  static SyntaxNode select(AstResult result, String path, int start, String raw, String spelling, int callStart, int callEnd) {
     var graph = result.aggregate();
-    var file = result.snapshot().sourceFiles().getFirst();
+    var file = result.snapshot().sourceFiles().stream().filter(source -> source.canonicalRelativePath().equals(path)).findFirst().orElseThrow();
     var range = new SourceSpan(file.sourceFileKey(), start, start + raw.length());
     var candidates = graph.rangeTuples().stream().filter(tuple -> tuple.range().equals(range)).toList();
     var edges = candidates.stream().flatMap(tuple -> graph.structuralEdges().stream().filter(edge -> edge.childKey().equals(tuple.nodeKey())
