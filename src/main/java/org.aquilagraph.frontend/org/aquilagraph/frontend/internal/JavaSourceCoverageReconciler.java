@@ -291,6 +291,10 @@ final class JavaSourceCoverageReconciler {
 
   private List<CoverageFactReference> ownerFacts(SourceContext context) {
     JavaAnalysisStage.checkCancellation();
+    var requiredName = contexts.requiredMethodNameFacts(context, actualFacts);
+    if (requiredName.isPresent()) {
+      return requiredName.orElseThrow();
+    }
     var owned = new ArrayList<>(actualFacts.ownedBy(context));
     var ownerIdentity = contexts.attributedDeclarationOwner(context);
     if (ownerIdentity.isPresent()) {
@@ -326,7 +330,6 @@ final class JavaSourceCoverageReconciler {
       var matching = owned.stream()
           .filter(fact -> actualFacts.sourceValue(fact)
               .map(syntax -> syntax.observedCompilerKind().map(value -> value.name().equals(kind)).orElse(false)
-                  || syntax.sourceAssociation().filter(association -> association.supportsMethodSelector(context)).isPresent()
                   || CoverageActualFacts.supportsNormalizedCompilerOccurrence(context, syntax)
                   || (List.of("ANNOTATION", "TYPE_ANNOTATION").contains(kind) && syntax.value() instanceof SyntaxValue.Annotation))
               .orElseGet(() -> canonicalTreeKind(kind, fact)))

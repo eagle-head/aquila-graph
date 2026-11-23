@@ -40,7 +40,7 @@ class SourceLinkReportTest {
     assertEquals(List.of(Optional.of(suppliedAddress), Optional.empty(), Optional.of(suppliedAddress)),
         reason.links().stream().map(Link::emission).toList());
     assertEquals(List.of(reference, reference, reference), reason.links().stream().map(Link::reference).toList());
-    var expected = new ArrayList<>(List.of("Qualification: SOURCE COMPILER_ERROR", "  Profile: \"java-source-bounded/1\"",
+    var expected = new ArrayList<>(List.of("Qualification: SOURCE COMPILER_ERROR", "  Profile: \"java-source-bounded/2\"",
         "  Role: DIAGNOSTIC", "  Subject: unavailable", "  Subject kind: CAPTURE"));
     var sourceReason = run.representation().ast().qualification().reasons().stream()
         .filter(value -> value.role() == EvidenceRole.DIAGNOSTIC).findFirst().orElseThrow();

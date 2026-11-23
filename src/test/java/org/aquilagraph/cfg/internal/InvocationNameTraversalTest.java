@@ -65,6 +65,7 @@ class InvocationNameTraversalTest {
 
     // Assert
     assertEquals(AstCompletion.COMPLETE, verified.completion());
+    assertEquals(AstCompletion.INCOMPLETE, unlocated.completion());
     assertEquals(AstCompletion.INCOMPLETE, recovered.completion());
     assertEquals(InvocationName.Unknown.INSTANCE, missing.invocationName());
     assertEquals(ResolutionStatus.UNRESOLVED, missing.requiredReference().status());

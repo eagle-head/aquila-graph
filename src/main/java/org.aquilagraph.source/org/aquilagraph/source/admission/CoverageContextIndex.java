@@ -10,12 +10,16 @@ import java.util.stream.Collectors;
 import org.aquilagraph.source.api.AttributedCoverageExpectations;
 import org.aquilagraph.identity.api.SourceSpan;
 import org.aquilagraph.source.api.AttributedCoverageExpectations.Projection;
+import org.aquilagraph.source.api.CoverageFactReference;
 import org.aquilagraph.source.api.JavaAstAggregate;
 import org.aquilagraph.source.api.SourceContext;
 import org.aquilagraph.source.api.SourceContext.Partition;
 import org.aquilagraph.source.api.SourceCoverageInventory;
 import org.aquilagraph.source.api.SourceOwnerPath;
+import org.aquilagraph.source.api.SyntaxKind;
 import org.aquilagraph.source.api.SyntaxNode;
+import org.aquilagraph.source.api.SyntaxRole;
+import org.aquilagraph.source.api.SyntaxValue.MethodName;
 import org.aquilagraph.source.api.WrittenExpressionRegion;
 
 /** Analysis-local lookup of frozen compiler obligations, separate from actual fact indexes. */
@@ -27,6 +31,7 @@ public final class CoverageContextIndex {
   private final Map<String, Map<SourceOwnerPath, String>> attributedOwners;
   private final Map<String, Map<SourceOwnerPath, WrittenExpressionRegion>> regions;
   private final Map<String, Map<SourceOwnerPath, List<SyntaxNode>>> normalizedRootCandidates;
+  private final Map<SourceContext.Address, SyntaxNode> auxiliaryCallsBySelector;
 
   /**
    * Indexes immutable obligations and optional normalized root candidates for one input.
@@ -84,6 +89,42 @@ public final class CoverageContextIndex {
                 .computeIfAbsent(normalized.region().compilerOwner(), ignored -> new ArrayList<>()).add(node))));
     roots.replaceAll((source, values) -> freeze(values));
     normalizedRootCandidates = Map.copyOf(roots);
+    auxiliaryCallsBySelector = aggregate.map(value -> AuxiliaryMethodSelectors.index(value, inventory, this)).orElseGet(Map::of);
+  }
+
+  /**
+   * Resolves the independent name obligation of a retained call at its original selector slot.
+   *
+   * @param selector
+   *          original captured context
+   * @param facts
+   *          actual retained syntax and its attachments
+   * @return empty when inapplicable, otherwise the exact supporting name facts (empty when missing)
+   */
+  public Optional<List<CoverageFactReference>> requiredMethodNameFacts(SourceContext selector, CoverageActualFactView facts) {
+    var address = selector.address();
+    if (address.partition() != Partition.TREE || selector.parsedConstructorForm().isPresent() || address.ownerPath().lastStep()
+        .filter(step -> step.role() == SourceOwnerPath.Role.METHOD_SELECT && step.ordinal() == 0).isEmpty()) {
+      return Optional.empty();
+    }
+    if (auxiliaryCallsBySelector.containsKey(address)) {
+      return Optional.of(List.of());
+    }
+    var callPath = address.ownerPath().parent().orElseThrow();
+    var owner = facts.atOwner(address.sourceFileKey(), callPath).stream()
+        .filter(call -> facts.isSource(call, syntax -> syntax.syntaxKind() == SyntaxKind.INVOCATION)).findFirst();
+    if (owner.isEmpty()) {
+      return Optional.empty();
+    }
+    var leaf = facts.child(owner.orElseThrow(), SyntaxRole.METHOD_NAME, 0)
+        .filter(reference -> facts.isSource(reference,
+            syntax -> syntax.value() instanceof MethodName name && selector.parsedMethodName().filter(name.spelling()::equals).isPresent()
+                && syntax.sourceAssociation().filter(association -> association.supportsMethodSelector(selector)).isPresent()));
+    return Optional.of(leaf.stream().toList());
+  }
+
+  Map<SourceContext.Address, SyntaxNode> auxiliaryInvocations() {
+    return auxiliaryCallsBySelector;
   }
 
   /**

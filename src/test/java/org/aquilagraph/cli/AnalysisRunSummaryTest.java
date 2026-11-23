@@ -277,7 +277,7 @@ class AnalysisRunSummaryTest {
     var failedLink = "  Related diagnostic: \"" + failed.diagnostics().getFirst().diagnosticKey() + "\" occurrence=2";
     var expectedError = new ArrayList<>(methodDiagnosticLines(refused, 1, refusedOrigin));
     expectedError.addAll(methodDiagnosticLines(failed, 2, "  Origins: unavailable"));
-    expectedError.addAll(List.of("Qualification: SOURCE PROFILE_RESTRICTION", "  Profile: \"java-source-bounded/1\"",
+    expectedError.addAll(List.of("Qualification: SOURCE PROFILE_RESTRICTION", "  Profile: \"java-source-bounded/2\"",
         "  Role: PROFILE_FORM", "  Subject: \"" + subject.nodeKey() + "\"", "  Subject kind: NODE",
         "  Subject source file: \"" + subject.sourceFileKey() + "\"", sourceOrigin, "Qualification: CFG UNSUPPORTED"));
     expectedError.addAll(methodHeader(refused));
@@ -286,7 +286,7 @@ class AnalysisRunSummaryTest {
     expectedError.addAll(methodHeader(failed));
     expectedError.addAll(List.of("  Failure type: \"java.lang.IllegalStateException\"",
         "  Failure message: \"Controlled CFG construction failure\"", "  Failure reference: 1", "  Origins: unavailable",
-        failedLink, "Qualification: APPLICATION SOURCE", "  Profile: \"java-source-bounded/1\"",
+        failedLink, "Qualification: APPLICATION SOURCE", "  Profile: \"java-source-bounded/2\"",
         "  Subject: \"" + astKey + "\"", sourceOrigin, "Qualification: APPLICATION METHOD"));
     expectedError.addAll(methodHeader(refused));
     expectedError.addAll(List.of(refusedOrigin, refusedLink, "Qualification: APPLICATION METHOD"));
@@ -317,7 +317,7 @@ class AnalysisRunSummaryTest {
     var identity = run.representation().ast().result().orElseThrow().identity();
     var lines = new ArrayList<>(List.of("Run: \"" + run.identity().key() + "\"",
         "Software version: \"" + identity.softwareSignature() + "\"", "Completion: " + completion,
-        "Java release: 25", "Java source files: 1", "AST: " + sourceState, "AST profile: \"java-source-bounded/1\""));
+        "Java release: 25", "Java source files: 1", "AST: " + sourceState, "AST profile: \"java-source-bounded/2\""));
     lines.addAll(cfgLines);
     lines.addAll(List.of("Java types: " + program.typeCount(), "Java methods: " + program.methodCount(),
         "Analyzed method bodies: " + program.analyzedMethodBodyCount(), "CFG operations: " + program.controlFlowOperationCount(),

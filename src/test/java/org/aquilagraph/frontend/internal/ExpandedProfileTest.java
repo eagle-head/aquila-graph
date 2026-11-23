@@ -47,6 +47,23 @@ class ExpandedProfileTest {
   @TempDir Path directory;
 
   @Test
+  void givenNamedInvocationRequirements_whenSelectingAProfileTier_thenEachSuccessorHasADistinctRecognizedIdentity() {
+    // Arrange
+    var tiers = List.of(AstProfile.JAVA_SOURCE_BOUNDED, AstProfile.JAVA_SOURCE_EXPANDED, AstProfile.JAVA_SOURCE_INITIALIZATION,
+        AstProfile.JAVA_SOURCE_NESTED, AstProfile.JAVA_SOURCE_ENUM_INITIALIZATION, AstProfile.JAVA_SOURCE_DECLARATIONS,
+        AstProfile.JAVA_SOURCE_UNITS, AstProfile.JAVA_SOURCE_FIDELITY, AstProfile.JAVA_SOURCE_MODULE_SERVICES);
+
+    // Act
+    var versions = tiers.stream().map(AstProfile::version).toList();
+
+    // Assert
+    assertEquals(List.of("java-source-bounded/2", "java-source-expanded/9", "java-source-expanded/10", "java-source-expanded/11",
+        "java-source-expanded/12", "java-source-expanded/13", "java-source-expanded/14", "java-source-expanded/15",
+        "java-source-expanded/16"), versions);
+    assertTrue(versions.stream().map(AstProfile::new).allMatch(AstProfile::isSupported));
+  }
+
+  @Test
   void givenSupportedSource_whenRequestingBothProfiles_thenClosedStructureMatchesAndProfileIdentitiesDiffer() {
     // Arrange
     AstProducer producer = new JavaFrontend(new JavaSourceLoader());
@@ -64,8 +81,8 @@ class ExpandedProfileTest {
     var decoded = AstCodec.decode(AstCodec.encode(right), right.identity());
 
     // Assert
-    assertEquals("java-source-bounded/1", bounded.profile().version());
-    assertEquals("java-source-expanded/1", expanded.profile().version());
+    assertEquals("java-source-bounded/2", bounded.profile().version());
+    assertEquals("java-source-expanded/9", expanded.profile().version());
     assertEquals(AstCompletion.COMPLETE, bounded.completion(), bounded.diagnostics().toString());
     assertEquals(AstCompletion.COMPLETE, expanded.completion(), expanded.diagnostics().toString());
     assertEquals(left.aggregate(), right.aggregate());
@@ -163,22 +180,27 @@ class ExpandedProfileTest {
   }
 
   @Test
-  void givenUnknownProfile_whenProducingOrAdmitting_thenUnsupportedVersionIsRejected() throws IOException {
+  void givenSupersededOrUnknownProfile_whenProducingOrAdmitting_thenUnsupportedVersionIsRejected() throws IOException {
     // Arrange
     var frontend = new JavaFrontend(new JavaSourceLoader());
     var input = snapshot("class Stored { int value() { return 1; } }");
     var facts = new JavaAnalysisPipeline(new AnalysisEnvironmentCapture(new CompilerDependencyCapture())).analyze(input, configuration(), JavaTranslationPolicy.legacyAnalysis());
-    var unknown = new AstProfile("java-source-expanded/99");
+    var versions = List.of("java-source-bounded/1", "java-source-expanded/1", "java-source-expanded/2", "java-source-expanded/3",
+        "java-source-expanded/4", "java-source-expanded/5", "java-source-expanded/6", "java-source-expanded/7",
+        "java-source-expanded/8", "java-source-expanded/99");
+    for (var version : versions) {
+      var unsupported = new AstProfile(version);
 
-    // Act
-    var production = assertThrows(IllegalArgumentException.class,
-        () -> frontend.produce(new AstProductionRequest(input, configuration(), unknown)));
-    var admission = assertThrows(AstContractException.class, () -> AstResultAdmission.admit(facts, unknown, "javac-public/1"));
+      // Act
+      var production = assertThrows(IllegalArgumentException.class,
+          () -> frontend.produce(new AstProductionRequest(input, configuration(), unsupported)));
+      var admission = assertThrows(AstContractException.class, () -> AstResultAdmission.admit(facts, unsupported, "javac-public/1"));
 
-    // Assert
-    assertFalse(unknown.isSupported());
-    assertTrue(production.getMessage().contains(unknown.version()));
-    assertTrue(admission.getCause().getMessage().contains(unknown.version()));
+      // Assert
+      assertFalse(unsupported.isSupported());
+      assertTrue(production.getMessage().contains(version));
+      assertTrue(admission.getCause().getMessage().contains(version));
+    }
   }
 
   @Test

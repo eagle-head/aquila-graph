@@ -20,6 +20,7 @@ import org.aquilagraph.identity.api.CompilerConfiguration;
 import org.aquilagraph.identity.api.JavaRelease;
 import org.aquilagraph.identity.api.SourceSpan;
 import org.aquilagraph.source.admission.CoverageAdmission;
+import org.aquilagraph.source.admission.AstProductionAdmission;
 import org.aquilagraph.source.admission.SyntaxAnalysisInput;
 import org.aquilagraph.source.api.AnalysisDiagnostic;
 import org.aquilagraph.source.api.AstProfile;
@@ -116,11 +117,15 @@ public final class JavaCoverageTestSupport {
     return withMissingEndpoint(result, new TreeEndpointGap(Kind.METHOD_INVOCATION, invocation, missingEnd));
   }
 
+  static AstResult withMissingMemberSelectorEnd(AstResult result, SourceSpan selector) {
+    return withMissingEndpoint(result, new TreeEndpointGap(Kind.MEMBER_SELECT, selector, true));
+  }
+
   private static AstResult withMissingEndpoint(AstResult result, TreeEndpointGap gap) {
     var observed = observe(SourceValueCapture.capture(result), result.profile(), Optional.of(gap));
     var translated = observed.translated();
     var input = observed.evidence().withFacts(translated.program(), translated.aggregate());
-    return AstResultAdmission.admit(input, result.profile(), result.identity().semanticProductionRevision());
+    return AstProductionAdmission.outcome(input, result.profile(), result.identity().semanticProductionRevision()).result().orElseThrow();
   }
 
   private record CompilerCapture(Captured evidence, TranslatedProgram translated) {}

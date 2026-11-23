@@ -91,7 +91,7 @@ class SwitchLabelCompatibilityTest {
   @TestFactory
   Stream<DynamicTest> givenOriginalNormalizedLabels_whenTheRetiredPayloadIsDecoded_thenItIsRefused() {
     // Arrange
-    var profiles = List.of(AstProfile.JAVA_SOURCE_BOUNDED, AstProfile.JAVA_SOURCE_FIDELITY);
+    var profiles = List.of(new AstProfile("java-source-bounded/1"), new AstProfile("java-source-expanded/7"));
 
     // Act
     var observations = profiles.stream().map(profile -> DynamicTest.dynamicTest("givenHistorical" + profile.version()

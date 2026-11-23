@@ -276,7 +276,12 @@ public final class SourceRequirements {
         .forEach(node -> reasons.add(nodeReason(Category.STRUCTURAL_COVERAGE_GAP, EvidenceRole.PATTERN_PLACEMENT, node)));
     SourceSwitchRequirements.unsupportedNodes(execution.root(), false)
         .forEach(node -> reasons.add(nodeReason(Category.STRUCTURAL_COVERAGE_GAP, EvidenceRole.SWITCH_STRUCTURE, node)));
+    var auxiliary = execution.source().methodBodyOrigin(execution.scopeKey()).filter(origin -> origin != MethodBodyOrigin.SOURCE_AST)
+        .isPresent();
     for (var node : SourceExecutionTraversal.nodes(execution.root())) {
+      if (auxiliary && node.syntaxKind() == SyntaxKind.INVOCATION && !SourceFormRequirements.hasRequiredMethodName(node)) {
+        reasons.add(nodeReason(Category.STRUCTURAL_COVERAGE_GAP, EvidenceRole.SOURCE_FORM, node));
+      }
       if (isStaticMember(node) && execution.staticAccess(node.nodeId()).flatMap(value -> value.declaringOwner().knownValue())
           .flatMap(owner -> owner.declarationKey()).isEmpty()) {
         var value = execution.staticAccess(node.nodeId()).map(item -> item.declaringOwner());

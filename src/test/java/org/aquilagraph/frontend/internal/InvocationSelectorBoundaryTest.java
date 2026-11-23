@@ -49,6 +49,8 @@ import org.aquilagraph.source.api.InvocationName;
 import org.aquilagraph.source.api.JavaTypeDeclarationIdentity;
 import org.aquilagraph.source.api.ReferenceKind;
 import org.aquilagraph.source.api.ResolutionStatus;
+import org.aquilagraph.source.api.SourceQualificationReason.EvidenceRole;
+import org.aquilagraph.source.api.SourceQualificationReason.Node;
 import org.aquilagraph.source.api.SyntaxKind;
 import org.aquilagraph.source.api.SyntaxRole;
 import org.aquilagraph.source.api.SyntaxStructuralPath;
@@ -169,6 +171,8 @@ class InvocationSelectorBoundaryTest {
         assertEquals(Optional.of(callSpan), call.origin());
         var value = call.value(SyntaxValue.Invocation.class);
         assertEquals(InvocationName.Inapplicable.INSTANCE, call.invocationName());
+        assertFalse(result.qualification().reasons().stream().anyMatch(reason -> reason.role() == EvidenceRole.SOURCE_FORM
+            && reason.subject().equals(new Node(call.nodeId(), call.sourceFileKey()))));
         assertEquals(delegation.form(), value.form());
         assertTrue(value.semantics().isEmpty());
         assertEquals(ReferenceKind.CONSTRUCTOR, call.requiredReference().referenceKind());

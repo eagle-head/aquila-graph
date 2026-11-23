@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.stream.IntStream;
 import org.aquilagraph.frontend.internal.JavaCoverageTestSupport;
 import org.aquilagraph.identity.api.SourceSpan;
+import org.aquilagraph.source.admission.AstProductionAdmission;
 import org.aquilagraph.source.admission.AstValueAdmission;
 import org.aquilagraph.source.admission.CopiedAstValues;
 import org.aquilagraph.source.api.AstResult;
@@ -48,11 +49,16 @@ public final class InvocationNameFixture {
       return new CopiedAstValues.Body(body.methodKey(), bodyRoot, body.origin(), body.uses(), body.invocations(), body.staticAccesses(),
           body.concatenations(), body.constructors(), body.attributedOccurrences());
     }).toList();
+    var scopes = values.scopes().stream().map(scope -> {
+      var scopeRoot = nodes.stream().filter(node -> node.nodeId().equals(scope.root().nodeId())).findFirst().orElseThrow();
+      return new CopiedAstValues.Scope(scope.scope(), scopeRoot, scope.uses(), scope.invocations(), scope.staticAccesses(),
+          scope.concatenations(), scope.attributedOccurrences());
+    }).toList();
     var associations = values.associations().stream().filter(value -> !value.nodeKey().equals(leaf.nodeId())).toList();
     var aggregate = AstValueAdmission.admit(new CopiedAstValues(values.snapshot(), List.of(copied), bodies, values.memberOrders(),
-        associations, values.declarationTypes(), values.scopes()));
+        associations, values.declarationTypes(), scopes));
     var input = JavaCoverageTestSupport.capture(SourceValueCapture.capture(result), result.profile()).withFacts(result.program(), Optional.of(aggregate));
-    return AstResultAdmission.admit(input, result.profile(), result.identity().semanticProductionRevision());
+    return AstProductionAdmission.outcome(input, result.profile(), result.identity().semanticProductionRevision()).result().orElseThrow();
   }
 
   /** Models a separately supplied fixed-arity target for a recovered call with identity argument conversions in a single-call statement body. */

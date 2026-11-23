@@ -66,7 +66,7 @@ class IntrinsicInvocationCodecTest {
 
     // Assert
     assertEquals("java-source/25", decoded.identity().sourceModelVersion());
-    assertEquals("javac-public/18", decoded.identity().semanticProductionRevision());
+    assertEquals("javac-public/19", decoded.identity().semanticProductionRevision());
     assertEquals(AstCompletion.COMPLETE, decoded.completion());
     assertEquals(new InvocationSemantics(InvocationMode.VIRTUAL, new JavaTypeReference(expectedType.identity(), Optional.empty()),
         InvocationForm.INSTANCE_EXPRESSION, InvocationSelection.ARRAY_CLONE), clone.value(SyntaxValue.Invocation.class).semantics().orElseThrow());

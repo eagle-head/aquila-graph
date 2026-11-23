@@ -9,6 +9,7 @@ import static org.aquilagraph.cli.NativeReportAssertions.assertNativeReport;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
@@ -18,14 +19,45 @@ import org.aquilagraph.source.admission.AstValueAdmission;
 import org.aquilagraph.source.admission.CopiedAstValues;
 import org.aquilagraph.source.admission.SyntaxAnalysisInput;
 import org.aquilagraph.source.api.AstCompletion;
+import org.aquilagraph.source.api.AstProfile;
 import org.aquilagraph.source.api.DeclarationMemberOrder;
+import org.aquilagraph.source.api.InvocationName;
 import org.aquilagraph.source.api.SourceQualificationReason;
+import org.aquilagraph.source.api.SyntaxKind;
 import org.aquilagraph.source.internal.SourceValueCapture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class SourceSubjectReportTest {
   @TempDir Path directory;
+
+  @Test
+  void givenMissingMethodIdentifier_whenCommandAnalyzesSource_thenIncompleteExitIdentifiesTheCallInItsFile() throws IOException {
+    // Arrange
+    Files.writeString(directory.resolve("Example.java"), "class Example { void run() { this.(); known(); } void known() {} }");
+    var command = new AnalyzeCommand(CliTestFixtures.service(CliTestFixtures.runner(), CliTestFixtures.repositoriesMustNotOpen()));
+    var streams = new CliStreams();
+
+    // Act
+    var invocation = new CommandRunner(command).run(new String[] {directory.toString()}, CommandDestination.printStream(streams.output()),
+        CommandDestination.printStream(streams.error()));
+    var run = assertInstanceOf(AnalyzeCommandOutcome.Executed.class, invocation.outcome()).execution().run();
+    var ast = run.representation().ast().result().orElseThrow();
+
+    // Assert
+    assertEquals(CommandExitPolicy.EXIT_INCOMPLETE, invocation.exitCode());
+    assertEquals(AstProfile.JAVA_SOURCE_BOUNDED, ast.profile());
+    assertEquals(AstCompletion.INCOMPLETE, ast.completion());
+    var calls = ast.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION
+        && node.invocationName() == InvocationName.Unknown.INSTANCE).toList();
+    assertEquals(1, calls.size());
+    var call = calls.getFirst();
+    var expected = List.of("Qualification: SOURCE STRUCTURAL_COVERAGE_GAP", "  Profile: \"java-source-bounded/2\"",
+        "  Role: SOURCE_FORM", "  Subject: \"" + call.nodeId() + "\"", "  Subject kind: NODE",
+        "  Subject source file: \"" + call.sourceFileKey() + "\"");
+    assertTrue(Collections.indexOfSubList(streams.errorLines(), expected) >= 0, streams::errorText);
+    assertTrue(streams.outputLines().contains("AST: INCOMPLETE"));
+  }
 
   @Test
   void givenAnnotatedSharedDeclarationsAcrossUnits_whenCommandRuns_thenNativeEvidenceAndIncompleteExitRemainFaithful()

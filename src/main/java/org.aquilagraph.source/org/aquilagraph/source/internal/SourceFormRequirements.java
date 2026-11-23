@@ -97,8 +97,10 @@ public final class SourceFormRequirements {
               || (binding.typeForm() == LocalBindingEvidence.TypeForm.INFERRED && binding.context() == LocalBindingEvidence.Context.PATTERN)
               || (binding.typeForm() == LocalBindingEvidence.TypeForm.IMPLICIT && binding.context() == LocalBindingEvidence.Context.LAMBDA))
           .isPresent();
-      case INVOCATION ->
-        !node.value(SyntaxValue.Invocation.class).form().hasWrittenQualifier() || node.optionalChild(SyntaxRole.QUALIFIER).isPresent();
+      case INVOCATION -> {
+        var form = node.value(SyntaxValue.Invocation.class).form();
+        yield hasRequiredMethodName(node) && (!form.hasWrittenQualifier() || node.optionalChild(SyntaxRole.QUALIFIER).isPresent());
+      }
       case FIELD_ACCESS ->
         !hasWrittenQualifier(node.value(SyntaxValue.FieldAccess.class).receiver()) || node.optionalChild(SyntaxRole.QUALIFIER).isPresent();
       case RECEIVER -> switch (node.value(SyntaxValue.Receiver.class).kind()) {
@@ -149,6 +151,10 @@ public final class SourceFormRequirements {
       }
     }
     return supports(node);
+  }
+
+  static boolean hasRequiredMethodName(SyntaxNode call) {
+    return !call.value(SyntaxValue.Invocation.class).form().hasMethodName() || call.optionalChild(SyntaxRole.METHOD_NAME).isPresent();
   }
 
   private static boolean isAssignable(SyntaxNode node) {

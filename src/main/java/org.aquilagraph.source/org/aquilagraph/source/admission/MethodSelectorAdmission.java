@@ -11,12 +11,8 @@ import org.aquilagraph.identity.api.SourceSpan;
 import org.aquilagraph.source.admission.JavaSourceTokens.Token;
 import org.aquilagraph.source.api.JavaAstAggregate;
 import org.aquilagraph.source.api.JavaSourceKind;
-import org.aquilagraph.source.api.MethodBodyOrigin;
-import org.aquilagraph.source.api.ConstructorContext;
 import org.aquilagraph.source.api.InvocationForm;
 import org.aquilagraph.source.api.SourceContext;
-import org.aquilagraph.source.api.SourceCoverageInventory;
-import org.aquilagraph.source.api.SourceExecutionTraversal;
 import org.aquilagraph.source.api.SourceOwnerPath;
 import org.aquilagraph.source.api.SourceOwnerPath.Role;
 import org.aquilagraph.source.api.SyntaxRole;
@@ -30,7 +26,7 @@ final class MethodSelectorAdmission {
   private MethodSelectorAdmission() {
   }
 
-  static void validate(JavaAstAggregate aggregate, CoverageContextIndex contexts, SourceCoverageInventory inventory) {
+  static void validate(JavaAstAggregate aggregate, CoverageContextIndex contexts) {
     var sources = new HashMap<String, SourceFile>();
     aggregate.snapshot().sourceFiles().forEach(source -> sources.put(source.sourceFileKey(), source));
     var tokens = new HashMap<String, JavaSourceTokens>();
@@ -75,43 +71,16 @@ final class MethodSelectorAdmission {
         }
       }
     }
-    var callsByMethod = new HashMap<String, List<SyntaxNode>>();
-    for (var key : aggregate.methodBodyKeys()) {
-      if (aggregate.methodBodyOrigin(key).orElseThrow() == MethodBodyOrigin.SOURCE_AST) {
-        continue;
+    contexts.auxiliaryInvocations().forEach((address, call) -> {
+      var selector = contexts.context(address).orElseThrow();
+      var original = contexts.at(SourceContext.Partition.TREE, call.sourceFileKey(), address.ownerPath().parent().orElseThrow()).getFirst();
+      if (call.origin().isPresent() && !original.origins().isEmpty() && !original.origins().equals(call.origin().stream().toList())) {
+        throw new IllegalArgumentException("An auxiliary call must retain the range of its exact original parsed invocation");
       }
-      var body = aggregate.methodSyntax(key).orElseThrow();
-      var calls = SourceExecutionTraversal.nodes(body.root()).stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION)
-          .filter(node -> body.constructorEvidence(node.nodeId()).flatMap(value -> value.corroboration().knownValue())
-              .flatMap(ConstructorContext::insertedInvocation).isEmpty())
-          .toList();
-      if (!calls.isEmpty()) {
-        callsByMethod.put(key, calls);
-      }
-    }
-    if (callsByMethod.isEmpty()) {
-      return;
-    }
-    var auxiliary = new AuxiliaryMethodSelectors(inventory, contexts, callsByMethod.keySet());
-    for (var entry : callsByMethod.entrySet()) {
-      var body = aggregate.methodSyntax(entry.getKey()).orElseThrow();
-      var calls = entry.getValue();
-      var owners = auxiliary.selectors(body, calls);
-      for (var call : calls) {
-        var selector = owners.get(call.nodeId());
-        if (selector == null) {
-          continue;
-        }
-        var original = contexts
-            .at(SourceContext.Partition.TREE, call.sourceFileKey(), selector.address().ownerPath().parent().orElseThrow()).getFirst();
-        if (call.origin().isPresent() && !original.origins().isEmpty() && !original.origins().equals(call.origin().stream().toList())) {
-          throw new IllegalArgumentException("An auxiliary call must retain the range of its exact original parsed invocation");
-        }
-        var captured = tokens.computeIfAbsent(call.sourceFileKey(),
-            file -> JavaSourceTokens.capture(Objects.requireNonNull(sources.get(file)).content()));
-        validateSelector(call, selector, captured, originalRange(original), contexts);
-      }
-    }
+      var captured = tokens.computeIfAbsent(call.sourceFileKey(),
+          file -> JavaSourceTokens.capture(Objects.requireNonNull(sources.get(file)).content()));
+      validateSelector(call, selector, captured, originalRange(original), contexts);
+    });
   }
 
   private static void validateSelector(SyntaxNode call, SourceContext selector, JavaSourceTokens tokens, Optional<SourceSpan> range,
