@@ -38,12 +38,18 @@ import org.aquilagraph.identity.api.CompilerConfiguration;
 import org.aquilagraph.identity.api.InputSnapshot;
 import org.aquilagraph.identity.api.JavaRelease;
 import org.aquilagraph.identity.api.SourceFile;
+import org.aquilagraph.identity.api.SourceSpan;
 import org.aquilagraph.source.api.AstCompletion;
 import org.aquilagraph.source.api.AstContractException;
+import org.aquilagraph.source.api.AstOutcome;
 import org.aquilagraph.source.api.AstProductionRequest;
 import org.aquilagraph.source.api.AstProfile;
 import org.aquilagraph.source.api.AstResult;
+import org.aquilagraph.source.api.InvocationName;
+import org.aquilagraph.source.api.JavaSourceKind;
 import org.aquilagraph.source.api.SyntaxKind;
+import org.aquilagraph.source.api.SyntaxNode;
+import org.aquilagraph.source.api.SyntaxNodeKey;
 import org.aquilagraph.source.api.SyntaxRole;
 import org.aquilagraph.source.api.SyntaxValue;
 import org.aquilagraph.source.retention.AstCodec;
@@ -57,6 +63,132 @@ import org.neo4j.driver.exceptions.value.Uncoercible;
 
 class Neo4jAstRecordContractTest {
   @TempDir Path directory;
+
+  @Test
+  void givenAnEscapedMethodName_whenReadingMatchingRows_thenTheExactOccurrenceResolvesToItsCallAndTarget() throws IOException {
+    // Arrange
+    var outcome = invocationSource();
+    var original = outcome.result().orElseThrow();
+    var identity = original.identity();
+    var projection = new Neo4jAstResultCodec().map(outcome);
+
+    // Act
+    var lookup = query(identity, supplied(projection));
+
+    // Assert
+    assertEquals(AstLookupStatus.FOUND, lookup.status());
+    var retained = lookup.outcome().orElseThrow().result().orElseThrow();
+    assertEquals(identity, retained.identity());
+    assertEquals(AstCompletion.COMPLETE, retained.completion());
+    assertEquals(original.qualification(), retained.qualification());
+    assertEquals(original.diagnostics(), retained.diagnostics());
+    var call = selectedCall(retained);
+    var originalCall = selectedCall(original);
+    var leaf = call.requiredChild(SyntaxRole.METHOD_NAME);
+    assertEquals(originalCall.nodeId(), call.nodeId());
+    assertEquals(originalCall.requiredChild(SyntaxRole.METHOD_NAME).nodeId(), leaf.nodeId());
+    assertEquals(originalCall.invocationName(), call.invocationName());
+    var file = retained.snapshot().sourceFiles().getFirst();
+    var origin = leaf.origin().orElseThrow();
+    assertEquals("r\\u0065ad", file.content().substring(Math.toIntExact(origin.startOffset()), Math.toIntExact(origin.endOffsetExclusive())));
+    assertEquals(new InvocationName.Verified("read", origin), call.invocationName());
+    var target = retained.program().methods().stream().filter(method -> method.name().equals("read")).findFirst().orElseThrow();
+    assertEquals(target.methodKey(), call.requiredReference().symbolKey().orElseThrow());
+  }
+
+  @Test
+  void givenAValidNameEnvelope_whenItsStoredChildLinkDisagrees_thenEachLookupRejectsTheMaterialization() throws IOException {
+    // Arrange
+    var outcome = invocationSource();
+    var projection = new Neo4jAstResultCodec().map(outcome);
+    var identity = projection.identity();
+    var call = selectedCall(outcome.result().orElseThrow());
+    var link = nameComponentLink(projection, call);
+    var qualifier = storedOccurrence(projection, call.requiredChild(SyntaxRole.QUALIFIER));
+    var missing = supplied(projection);
+    missing.relationshipRows = rows -> rows.stream().filter(row -> !link.key().equals(row.get("key"))).toList();
+    var displaced = supplied(projection);
+    displaced.relationshipRows = rows -> changeRow(rows, link.key(), row -> {
+      var changed = properties(row);
+      assertEquals(2L, changed.put("position", 1L));
+      row.put("properties", Map.copyOf(changed));
+      return row;
+    });
+    var redirected = supplied(projection);
+    redirected.relationshipRows = rows -> changeRow(rows, link.key(), row -> {
+      assertEquals(link.targetKey(), row.put("targetKey", qualifier.key()));
+      return row;
+    });
+
+    for (var driver : List.of(missing, displaced, redirected)) {
+      // Act
+      var failure = assertThrows(Neo4jRepositoryOperationException.class, () -> query(identity, driver));
+
+      // Assert
+      assertEquals(RepositoryOperationContext.queryAst(identity), failure.context());
+      assertEquals(Neo4jRepositoryPhase.DECODE, failure.phase());
+      assertEquals(CommitKnowledge.NOT_STARTED, failure.knowledge().orElseThrow());
+      assertTrue(assertInstanceOf(IllegalArgumentException.class, failure.effectivePrimary())
+          .getMessage().contains("Materialized AST fields"));
+    }
+  }
+
+  private AstOutcome invocationSource() throws IOException {
+    return DeclarationAstRetentionFixture.produce(directory, "Stored.java", """
+        class Stored {
+          int read() { return 17; }
+          int value() { return this.r\\u0065ad(); }
+        }
+        """);
+  }
+
+  private static SyntaxNode selectedCall(AstResult result) {
+    var file = result.snapshot().sourceFiles().getFirst();
+    var start = file.content().indexOf("r\\u0065ad");
+    var range = new SourceSpan(file.sourceFileKey(), start, start + "r\\u0065ad".length());
+    var graph = result.aggregate();
+    var candidates = graph.rangeTuples().stream().filter(tuple -> range.equals(tuple.range())).toList();
+    assertEquals(1, candidates.size());
+    var leafKey = candidates.getFirst().nodeKey();
+    var edges = graph.structuralEdges().stream().filter(edge -> leafKey.equals(edge.childKey())).toList();
+    assertEquals(1, edges.size());
+    var edge = edges.getFirst();
+    assertEquals(SyntaxRole.METHOD_NAME, edge.role());
+    assertEquals(0, edge.position());
+    var call = graph.node(edge.parentKey()).orElseThrow();
+    assertEquals(SyntaxKind.INVOCATION, call.syntaxKind());
+    assertEquals(new SourceSpan(file.sourceFileKey(), start - "this.".length(), range.endOffsetExclusive() + "()".length()),
+        call.origin().orElseThrow());
+    assertEquals(SyntaxNodeKey.from(file.sourceFileKey(), call.structuralPath().child(SyntaxRole.METHOD_NAME, 0),
+        JavaSourceKind.IDENTIFIER).value(), leafKey);
+    assertEquals(List.of(graph.node(leafKey).orElseThrow()), call.children(SyntaxRole.METHOD_NAME));
+    return call;
+  }
+
+  private static Neo4jNode storedOccurrence(Neo4jAstProjection projection, SyntaxNode node) {
+    var matches = projection.nodes().stream().filter(value -> node.nodeId().equals(value.properties().get("sourceNodeKey"))).toList();
+    assertEquals(1, matches.size());
+    return matches.getFirst();
+  }
+
+  private static Neo4jRelationship nameComponentLink(Neo4jAstProjection projection, SyntaxNode call) {
+    var owner = storedOccurrence(projection, call);
+    var leaf = storedOccurrence(projection, call.requiredChild(SyntaxRole.METHOD_NAME));
+    var links = projection.relationships();
+    var children = links.stream().filter(link -> link.sourceKey().equals(owner.key())
+        && "children".equals(link.properties().get("field"))).findFirst().orElseThrow();
+    var childRecords = links.stream().filter(link -> link.sourceKey().equals(children.targetKey())
+        && "item".equals(link.properties().get("field"))).map(Neo4jRelationship::targetKey).toList();
+    var nameLinks = links.stream().filter(link -> childRecords.contains(link.sourceKey()) && leaf.key().equals(link.targetKey())
+        && "node".equals(link.properties().get("field"))).toList();
+    assertEquals(1, nameLinks.size());
+    var nameLink = nameLinks.getFirst();
+    assertTrue(projection.nodes().stream().anyMatch(node -> node.key().equals(nameLink.sourceKey())
+        && "syntax-child".equals(node.properties().get("tag"))));
+    assertEquals("AST_FIELD", nameLink.type());
+    assertEquals(2L, nameLink.properties().get("position"));
+    return nameLink;
+  }
 
   @Test
   void givenSameSpellingCapturedRoots_whenOnlyStoredSyntaxChanges_thenLookupRejectsTheProjectedContradiction() {
