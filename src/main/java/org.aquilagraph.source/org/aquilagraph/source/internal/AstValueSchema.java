@@ -120,6 +120,7 @@ import org.aquilagraph.source.api.ResolutionStatus;
 import org.aquilagraph.source.api.SemanticReference;
 import org.aquilagraph.source.api.JavaTypeDeclarationIdentity;
 import org.aquilagraph.source.api.SourceContext;
+import org.aquilagraph.source.api.DeclarationNameEvidence;
 import org.aquilagraph.source.api.SourceCoverageInventory;
 import org.aquilagraph.source.api.SourceOwnerPath;
 import org.aquilagraph.source.api.StaticMemberEvidence;
@@ -155,6 +156,7 @@ import org.aquilagraph.source.api.WrittenTypeEvidence;
 /** Closed retained-value tags and ordered public components. */
 final class AstValueSchema {
   static final String OCCURRENCE_REFERENCE = "source-node-reference";
+  private static final String SPELLING_FIELD = "spelling";
   private static final String STRUCTURAL_PATH_FIELD = "structuralPath";
   private static final String CHILDREN = "children";
   private static final String MODE_FIELD = "mode";
@@ -204,7 +206,7 @@ final class AstValueSchema {
         "compilerVendor", "compilerVersion", "analysisOptions", "classPath", "modulePath");
     scalars(types);
     special(types, CapturedLocation.class, "captured-location", AstValueSchema::location, "syntax", "rootKind", "rootComponents",
-        "components", "spelling");
+        "components", SPELLING_FIELD);
     enumeration(types, Syntax.class, "captured-location/syntax");
     enumeration(types, RootKind.class, "captured-location/root-kind");
     record(types, DependencySemantics.class, "dependency-semantics", "state", "modules");
@@ -398,7 +400,9 @@ final class AstValueSchema {
         "assignableToTypeNames", "declarationIdentity");
     record(types, JavaTypeDeclarationIdentity.class, "java-type-declaration-identity", "moduleName", "binaryName");
     record(types, SyntaxValue.ModuleTypeReference.class, "syntax-value/module-type-reference", NAME_FIELD);
-    record(types, SourceContext.class, "source-context", ADDRESS_FIELD, "feature", ORIGINS_FIELD, "writtenValue", "requiresAttribution");
+    record(types, SourceContext.class, "source-context", ADDRESS_FIELD, "feature", ORIGINS_FIELD, "writtenValue", "requiresAttribution",
+        "declarationName");
+    record(types, DeclarationNameEvidence.class, "declaration-name-evidence", "role", SPELLING_FIELD, "origin");
     enumeration(types, SourceContext.Partition.class, "source-context/partition");
     record(types, SourceContext.Address.class, "source-context/address", SOURCE_FILE_KEY_FIELD, "partition", OWNER_PATH_FIELD, ROLE_FIELD,
         ORDINAL_FIELD);
@@ -485,7 +489,8 @@ final class AstValueSchema {
         "receiverType", "receiverOwnerKey", "receiverSimpleName", "enclosingTypeKey", THROWN_TYPES_FIELD, "defaultValue");
     record(types, SyntaxValue.FieldAccess.class, "syntax-value/field-access", NAME_FIELD, "receiver");
     record(types, SyntaxValue.Invocation.class, "syntax-value/invocation", "unlocatedName", FORM_FIELD, "semantics");
-    record(types, SyntaxValue.MethodName.class, "syntax-value/method-name", "spelling");
+    record(types, SyntaxValue.DeclarationName.class, "syntax-value/declaration-name", SPELLING_FIELD);
+    record(types, SyntaxValue.MethodName.class, "syntax-value/method-name", SPELLING_FIELD);
     record(types, SyntaxValue.Receiver.class, "syntax-value/receiver", KIND_FIELD);
     record(types, SyntaxValue.Literal.class, "syntax-value/literal", "text", "restrictedDecimal");
     record(types, CompilerExpressionAnchor.Execution.class, "compiler-expression-anchor/execution", "path");
@@ -558,9 +563,9 @@ final class AstValueSchema {
         "counterparts");
     value(types, SyntaxValue.TypeParameterDeclaration.class, "syntax-value/type-parameter-declaration", NAME_FIELD, OWNER_KEY_FIELD,
         ORDINAL_FIELD, ANNOTATIONS_FIELD, BOUNDS_FIELD, "upperBound");
-    value(types, SyntaxValue.ExecutableDeclaration.class, "syntax-value/executable-declaration", NAME_FIELD, OWNER_KEY_FIELD,
+    value(types, SyntaxValue.ExecutableDeclaration.class, "syntax-value/executable-declaration", "unlocatedName", OWNER_KEY_FIELD,
         DECLARATION_KEY_FIELD, KIND_FIELD, WRITTEN_MODIFIERS_FIELD, EFFECTIVE_MODIFIERS_FIELD, "shape", "attributedHeader");
-    value(types, SyntaxValue.ParameterDeclaration.class, "syntax-value/parameter-declaration", DECLARATION_KEY_FIELD, NAME_FIELD,
+    value(types, SyntaxValue.ParameterDeclaration.class, "syntax-value/parameter-declaration", DECLARATION_KEY_FIELD, "unlocatedName",
         WRITTEN_MODIFIERS_FIELD, EFFECTIVE_MODIFIERS_FIELD, ANNOTATIONS_FIELD, TYPE_FIELD, VAR_ARGS_FIELD);
     value(types, SyntaxValue.ReceiverParameter.class, "syntax-value/receiver-parameter", OWNER_KEY_FIELD, WRITTEN_MODIFIERS_FIELD,
         EFFECTIVE_MODIFIERS_FIELD, ANNOTATIONS_FIELD);

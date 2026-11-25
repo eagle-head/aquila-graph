@@ -163,7 +163,7 @@ class JavaTypeUseAstTest {
         () -> result.diagnostics().toString());
     var methods = types.getFirst().children(SyntaxRole.MEMBER).stream()
         .filter(node -> node.syntaxKind() == SyntaxKind.METHOD_DECLARATION).toList();
-    var convert = methods.stream().filter(node -> node.value(SyntaxValue.ExecutableDeclaration.class).name().equals("convert"))
+    var convert = methods.stream().filter(node -> node.declarationSpelling().orElseThrow().equals("convert"))
         .findFirst().orElseThrow();
     var returnUse = convert.requiredChild(SyntaxRole.RETURN_TYPE);
     var parameterUse = convert.requiredChild(SyntaxRole.PARAMETER).requiredChild(SyntaxRole.DECLARED_TYPE);
@@ -179,7 +179,7 @@ class JavaTypeUseAstTest {
             .map(node -> node.requiredReference().symbolKey().orElseThrow()).toList());
     assertEquals(List.of("java.io.IOException", "ReflectiveOperationException"),
         convert.children(SyntaxRole.THROWN_TYPE).stream().map(node -> excerpt(source, node)).toList());
-    var accept = methods.stream().filter(node -> node.value(SyntaxValue.ExecutableDeclaration.class).name().equals("accept"))
+    var accept = methods.stream().filter(node -> node.declarationSpelling().orElseThrow().equals("accept"))
         .findFirst().orElseThrow();
     var varargs = accept.requiredChild(SyntaxRole.PARAMETER).requiredChild(SyntaxRole.DECLARED_TYPE);
     assertEquals(new JavaTypeStructure.Array(new JavaTypeStructure.Declared("type:java.lang.String", Optional.empty(), List.of())),

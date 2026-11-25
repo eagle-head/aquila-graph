@@ -37,6 +37,8 @@ import org.aquilagraph.source.api.LanguageFeatureCoverageResult;
 import org.aquilagraph.source.api.LanguageFeatureObservation;
 import org.aquilagraph.source.api.LanguageFeatureOccurrence;
 import org.aquilagraph.source.api.SourceContext;
+import org.aquilagraph.source.api.CoveragePropertyValue;
+import org.aquilagraph.source.api.CoveragePropertyValue.State;
 import org.aquilagraph.source.api.SourceCoverageInventory;
 import org.aquilagraph.source.api.SourceOwnerPath;
 
@@ -200,15 +202,26 @@ public final class JavaCoverageTestSupport {
       return withFacts(program, aggregate, emissions);
     }
 
+    public Captured withoutWrittenAccessor(SourceContext.Address address) {
+      var unavailable = new CoveragePropertyValue(State.UNAVAILABLE, List.of());
+      var property = inventory.contexts().stream().filter(context -> context.address().equals(address)).findFirst().orElseThrow();
+      var omitted = new SourceContext(address, property.feature(), property.origins(), Optional.of(unavailable), property.requiresAttribution());
+      var updated = new SourceCoverageInventory(inventory.snapshot(), inventory.release(), inventory.contractIdentity(),
+          inventory.contexts().stream().map(context -> context.equals(property) ? omitted : context).toList(), inventory.writtenExpressions());
+      var observations = writtenProperties.encounters().stream().map(encounter -> encounter.address().equals(address)
+          ? new ObservedPropertyEncounters.Encounter(address, encounter.occurrence(), encounter.observation(), unavailable) : encounter).toList();
+      return new Captured(original, updated, new AttributedCoverageExpectations(updated, attributed.projections()), trees, types, new ObservedPropertyEncounters(observations), attributedProperties, emissions);
+    }
+
     public SyntaxAnalysisInput withInventoryFacts(SourceCoverageInventory suppliedInventory, JavaProgram program, Optional<JavaAstAggregate> aggregate) {
       var expectations = new AttributedCoverageExpectations(suppliedInventory, attributed.projections());
       var reconciled = reconcile(suppliedInventory, expectations, program, aggregate, emissions);
-      return new SyntaxAnalysisInput(original.snapshot(), original.environmentSnapshot(), program, aggregate, reconciled.diagnostics(), reconciled.coverageResult());
+      return new SyntaxAnalysisInput(original.snapshot(), original.environmentSnapshot(), program, reconciled.aggregate(), reconciled.diagnostics(), reconciled.coverageResult());
     }
 
     SyntaxAnalysisInput withFacts(JavaProgram program, Optional<JavaAstAggregate> aggregate, DiagnosticEmissions creating) {
       var reconciled = reconcile(program, aggregate, creating);
-      return new SyntaxAnalysisInput(original.snapshot(), original.environmentSnapshot(), program, aggregate, reconciled.diagnostics(), reconciled.coverageResult());
+      return new SyntaxAnalysisInput(original.snapshot(), original.environmentSnapshot(), program, reconciled.aggregate(), reconciled.diagnostics(), reconciled.coverageResult());
     }
   }
 }

@@ -505,7 +505,7 @@ class RecursiveDeclarationCompositionAstTest {
   private static String memberName(SyntaxNode node) {
     return switch (node.value()) {
       case SyntaxValue.VariableDeclaration value -> value.name();
-      case SyntaxValue.ExecutableDeclaration value -> value.name();
+      case SyntaxValue.ExecutableDeclaration _ -> node.declarationSpelling().orElseThrow();
       case SyntaxValue.TypeDeclaration value -> value.name();
       default -> node.syntaxKind().name();
     };

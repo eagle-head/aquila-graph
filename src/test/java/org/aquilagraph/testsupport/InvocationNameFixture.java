@@ -14,8 +14,6 @@ import org.aquilagraph.source.api.ConversionEvidence;
 import org.aquilagraph.source.api.InvocationApplicability;
 import org.aquilagraph.source.api.InvocationApplicabilityMode;
 import org.aquilagraph.source.api.InvocationEvidence;
-import org.aquilagraph.source.api.MethodBodyOrigin;
-import org.aquilagraph.source.api.SyntaxChild;
 import org.aquilagraph.source.api.SyntaxNode;
 import org.aquilagraph.source.api.SyntaxRole;
 import org.aquilagraph.source.api.SyntaxSourceContribution;
@@ -32,31 +30,11 @@ public final class InvocationNameFixture {
     var values = SourceValueCapture.capture(result.aggregate());
     var source = values.sources().getFirst();
     var call = source.nodes().stream().filter(node -> node.origin().equals(Optional.of(callRange))).findFirst().orElseThrow();
-    var leaf = call.requiredChild(SyntaxRole.METHOD_NAME);
     var invocation = call.value(SyntaxValue.Invocation.class);
     var replacement = SyntaxNode.source(call.sourceFileKey(), call.structuralPath(), call.sourceKind(), call.syntaxKind(), call.type(),
         new SyntaxValue.Invocation(call.invocationName().knownSpelling(), invocation.form(), invocation.semantics()),
         call.children().stream().filter(child -> child.role() != SyntaxRole.METHOD_NAME).toList(), call.semanticReference(), callRange);
-    var root = replace(source.root(), call, replacement);
-    var nodes = root.descendantsAndSelf();
-    var copied = new SyntaxSourceContribution(root.sourceFileKey(), root, nodes,
-        nodes.stream().flatMap(node -> node.structuralEdges().stream()).toList(), source.semanticEdges());
-    var bodies = values.bodies().stream().map(body -> {
-      if (body.origin() != MethodBodyOrigin.SOURCE_AST) {
-        return body;
-      }
-      var bodyRoot = nodes.stream().filter(node -> node.nodeId().equals(body.root().nodeId())).findFirst().orElseThrow();
-      return new CopiedAstValues.Body(body.methodKey(), bodyRoot, body.origin(), body.uses(), body.invocations(), body.staticAccesses(),
-          body.concatenations(), body.constructors(), body.attributedOccurrences());
-    }).toList();
-    var scopes = values.scopes().stream().map(scope -> {
-      var scopeRoot = nodes.stream().filter(node -> node.nodeId().equals(scope.root().nodeId())).findFirst().orElseThrow();
-      return new CopiedAstValues.Scope(scope.scope(), scopeRoot, scope.uses(), scope.invocations(), scope.staticAccesses(),
-          scope.concatenations(), scope.attributedOccurrences());
-    }).toList();
-    var associations = values.associations().stream().filter(value -> !value.nodeKey().equals(leaf.nodeId())).toList();
-    var aggregate = AstValueAdmission.admit(new CopiedAstValues(values.snapshot(), List.of(copied), bodies, values.memberOrders(),
-        associations, values.declarationTypes(), scopes));
+    var aggregate = CopiedSourceTree.replacing(result, call, replacement);
     var input = JavaCoverageTestSupport.capture(SourceValueCapture.capture(result), result.profile()).withFacts(result.program(), Optional.of(aggregate));
     return AstProductionAdmission.outcome(input, result.profile(), result.identity().semanticProductionRevision()).result().orElseThrow();
   }
@@ -69,7 +47,7 @@ public final class InvocationNameFixture {
         new SyntaxValue.Invocation(Optional.empty(), selection.form(), selection.semantics()), call.children(), selected.semanticReference(), range);
     var values = SourceValueCapture.capture(recovered.aggregate());
     var source = values.sources().getFirst();
-    var root = replace(source.root(), call, replacement);
+    var root = CopiedSourceTree.replace(source.root(), call, replacement);
     var nodes = root.descendantsAndSelf();
     var previousReference = call.semanticEdges().getFirst();
     var selectedReference = replacement.semanticEdges().getFirst();
@@ -96,15 +74,4 @@ public final class InvocationNameFixture {
     return AstResultAdmission.admit(input, recovered.profile(), recovered.identity().semanticProductionRevision());
   }
 
-  private static SyntaxNode replace(SyntaxNode node, SyntaxNode call, SyntaxNode replacement) {
-    if (node.nodeId().equals(call.nodeId())) {
-      return replacement;
-    }
-    var children = node.children().stream().map(child -> new SyntaxChild(child.role(), child.position(), replace(child.node(), call, replacement))).toList();
-    if (children.equals(node.children())) {
-      return node;
-    }
-    return SyntaxNode.source(node.sourceFileKey(), node.structuralPath(), node.sourceKind(), node.syntaxKind(), node.type(), node.value(),
-        children, node.semanticReference(), node.origin().orElseThrow());
-  }
 }

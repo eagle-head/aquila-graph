@@ -482,8 +482,8 @@ public final class CoverageActualFacts {
                       .map(syntax -> ((SyntaxValue.TypeDeclaration) syntax.value()).name())
                       .orElseGet(() -> value.qualifiedName().substring(value.qualifiedName().lastIndexOf('.') + 1)),
                   role.startsWith(TYPE_ELEMENT_SURFACE)))
-              .orElseGet(() -> sourceSyntax.map(value -> name(value.value()).filter(text -> scalarText(expected, text, false)).isPresent())
-                  .orElse(false)));
+              .orElseGet(() -> sourceOwner
+                  .map(value -> name(value, actualFacts).filter(text -> scalarText(expected, text, false)).isPresent()).orElse(false)));
       case "getQualifiedName" -> type.map(value -> scalarText(expected, value.qualifiedName(), true)).orElse(false);
       case "getBody" ->
         sourceOwner.map(owner -> CoverageWrittenAttachments.matches(expected, owner, List.of(SyntaxRole.BODY), actualFacts, OPTIONAL_VALUE))
@@ -921,7 +921,13 @@ public final class CoverageActualFacts {
     return parents.size() == EXPECTED_EMPTY_DECLARATION_OWNERS && facts.children(parents.getFirst(), roles).contains(fact);
   }
 
-  private static Optional<String> name(SyntaxValue value) {
+  private static Optional<String> name(CoverageFactReference owner, CoverageActualFactView facts) {
+    var value = facts.requiredSyntax(owner).value();
+    if (value instanceof SyntaxValue.NamedDeclaration header) {
+      var role = header instanceof SyntaxValue.ParameterDeclaration ? SyntaxRole.PARAMETER_NAME : SyntaxRole.EXECUTABLE_NAME;
+      return facts.child(owner, role, 0).map(facts::requiredSyntax).map(child -> ((SyntaxValue.DeclarationName) child.value()).spelling())
+          .or(header::unlocatedName);
+    }
     if (value instanceof SyntaxValue.Symbol symbol) {
       return Optional.of(symbol.name());
     }

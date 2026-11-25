@@ -49,8 +49,17 @@ public final class SyntaxNode {
     validateChildPositions(childNodes);
     validateAnnotationChildLocations(childNodes);
     validateShape(syntaxKind, sourceKind, value, childNodes, semanticReference);
+    if (value instanceof SyntaxValue.NamedDeclaration header && header.unlocatedName().isPresent()
+        && childNodes.stream().anyMatch(child -> child.node().syntaxKind() == SyntaxKind.DECLARATION_NAME)) {
+      throw new IllegalArgumentException("A verified declaration name cannot retain a second spelling");
+    }
     if (value instanceof SyntaxValue.Invocation invocation) {
       InvocationSyntaxValidation.validate(this, invocation);
+    }
+    if (syntaxKind == SyntaxKind.DECLARATION_NAME && (sourceOrigin.isEmpty() || sourceOrigin.orElseThrow().length() == 0
+        || !Set.of(SyntaxRole.EXECUTABLE_NAME, SyntaxRole.PARAMETER_NAME).contains(path.steps().getLast().role())
+        || path.steps().getLast().position() != 0 || type != SyntaxType.NotApplicable.INSTANCE || semanticReference.isPresent())) {
+      throw new IllegalArgumentException("A declaration name requires a source-only singleton identifier");
     }
     if (syntaxKind == SyntaxKind.METHOD_NAME && (sourceOrigin.isEmpty() || sourceOrigin.orElseThrow().length() == 0
         || path.steps().getLast().role() != SyntaxRole.METHOD_NAME || path.steps().getLast().position() != 0)) {
@@ -320,6 +329,35 @@ public final class SyntaxNode {
   }
 
   /**
+   * Returns the known spelling of an executable or formal declaration, including an annotation element.
+   *
+   * @return the spelling derived from the written occurrence or available header evidence
+   */
+  public Optional<String> declarationSpelling() {
+    return syntaxValue instanceof SyntaxValue.NamedDeclaration header
+        ? declarationName().flatMap(DeclarationNameEvidence::spelling).or(header::unlocatedName)
+        : Optional.empty();
+  }
+
+  /**
+   * Queries the written name slot of a method, constructor or explicit formal parameter.
+   *
+   * @return empty for other source forms, otherwise the known spelling and verified original range
+   */
+  public Optional<DeclarationNameEvidence> declarationName() {
+    if (!(syntaxValue instanceof SyntaxValue.NamedDeclaration declaration)
+        || (declaration instanceof SyntaxValue.ExecutableDeclaration executable
+            && executable.kind() == SyntaxValue.ExecutableDeclaration.ExecutableKind.ANNOTATION_ELEMENT)) {
+      return Optional.empty();
+    }
+    var role = declaration instanceof SyntaxValue.ParameterDeclaration ? SyntaxRole.PARAMETER_NAME : SyntaxRole.EXECUTABLE_NAME;
+    var leaf = optionalChild(role);
+    return Optional.of(new DeclarationNameEvidence(role,
+        leaf.map(node -> node.value(SyntaxValue.DeclarationName.class).spelling()).or(declaration::unlocatedName),
+        leaf.flatMap(SyntaxNode::origin)));
+  }
+
+  /**
    * Returns structural children. Physical list order is not an evaluation-order contract; callers must select typed roles.
    *
    * @return immutable structural children
@@ -552,6 +590,9 @@ public final class SyntaxNode {
       }
     } else if (kind == SyntaxKind.METHOD_DECLARATION) {
       validateWrittenComponentRanges(parentOrigin, children, SyntaxRole.DEFAULT_VALUE);
+      validateWrittenComponentRanges(parentOrigin, children, SyntaxRole.EXECUTABLE_NAME);
+    } else if (kind == SyntaxKind.PARAMETER_DECLARATION) {
+      validateWrittenComponentRanges(parentOrigin, children, SyntaxRole.PARAMETER_NAME);
     } else if (path.steps().stream()
         .anyMatch(step -> step.role() == SyntaxRole.ANNOTATION_ARGUMENT || step.role() == SyntaxRole.DEFAULT_VALUE)) {
       for (var child : children) {
@@ -805,6 +846,7 @@ public final class SyntaxNode {
       case VARIABLE_ACCESS, ARRAY_LENGTH -> SyntaxValue.SourceSymbol.class;
       case FIELD_ACCESS -> SyntaxValue.FieldAccess.class;
       case INVOCATION, OBJECT_CREATION -> SyntaxValue.Invocation.class;
+      case DECLARATION_NAME -> SyntaxValue.DeclarationName.class;
       case METHOD_NAME -> SyntaxValue.MethodName.class;
       case RECEIVER -> SyntaxValue.Receiver.class;
       case LITERAL -> SyntaxValue.Literal.class;
@@ -1154,7 +1196,7 @@ public final class SyntaxNode {
         requireCount(children, SyntaxRole.QUALIFIER, 0,
             receiver == SyntaxValue.ReceiverKind.QUALIFIED_THIS || receiver == SyntaxValue.ReceiverKind.QUALIFIED_SUPER ? 1 : 0);
       }
-      case BREAK, CONTINUE, METHOD_NAME, ANNOTATION_ELEMENT_NAME, VARIABLE_ACCESS, LITERAL, EMPTY, ANY_PATTERN ->
+      case BREAK, CONTINUE, DECLARATION_NAME, METHOD_NAME, ANNOTATION_ELEMENT_NAME, VARIABLE_ACCESS, LITERAL, EMPTY, ANY_PATTERN ->
         requireShape(children, Set.of());
       case RECEIVER_NAME -> {
         requireShape(children, Set.of());
@@ -1179,6 +1221,12 @@ public final class SyntaxNode {
   private static void validateExecutableChildren(SyntaxKind kind, List<SyntaxChild> children) {
     for (var child : children) {
       var node = child.node();
+      if ((child.role() == SyntaxRole.EXECUTABLE_NAME
+          || child.role() == SyntaxRole.PARAMETER_NAME) != (node.syntaxKind() == SyntaxKind.DECLARATION_NAME)
+          || (child.role() == SyntaxRole.EXECUTABLE_NAME && kind != SyntaxKind.METHOD_DECLARATION)
+          || (child.role() == SyntaxRole.PARAMETER_NAME && kind != SyntaxKind.PARAMETER_DECLARATION)) {
+        throw new IllegalArgumentException("A declaration name requires its grammatical owner and role");
+      }
       if ((child.role() == SyntaxRole.METHOD_NAME) != (node.syntaxKind() == SyntaxKind.METHOD_NAME)
           || (child.role() == SyntaxRole.METHOD_NAME && kind != SyntaxKind.INVOCATION)) {
         throw new IllegalArgumentException("A method-name role requires an invocation and a method-name occurrence");
@@ -1850,8 +1898,7 @@ public final class SyntaxNode {
           case ENUM_CONSTANT_DECLARATION -> sourceKind == JavaSourceKind.ENUM
               && node.value(SyntaxValue.VariableDeclaration.class).kind() == SyntaxValue.VariableDeclaration.Kind.ENUM_CONSTANT
               && node.value(SyntaxValue.VariableDeclaration.class).ownerKey().equals(declaration.declarationKey());
-          case METHOD_DECLARATION -> executableOwnerAllows(sourceKind, declaration.name(), declaration.declarationKey(),
-              node.value(SyntaxValue.ExecutableDeclaration.class));
+          case METHOD_DECLARATION -> executableOwnerAllows(sourceKind, declaration.name(), declaration.declarationKey(), node);
           default -> false;
         };
         default -> throw new IllegalStateException("Unexpected type declaration child role");
@@ -1975,8 +2022,8 @@ public final class SyntaxNode {
     }
   }
 
-  private static boolean executableOwnerAllows(JavaSourceKind sourceKind, String ownerName, String ownerKey,
-      SyntaxValue.ExecutableDeclaration executable) {
+  private static boolean executableOwnerAllows(JavaSourceKind sourceKind, String ownerName, String ownerKey, SyntaxNode node) {
+    var executable = node.value(SyntaxValue.ExecutableDeclaration.class);
     if (!executable.ownerKey().equals(ownerKey)) {
       return false;
     }
@@ -1984,8 +2031,9 @@ public final class SyntaxNode {
       case METHOD -> sourceKind != JavaSourceKind.ANNOTATION_TYPE;
       case ANNOTATION_ELEMENT -> sourceKind == JavaSourceKind.ANNOTATION_TYPE;
       case CONSTRUCTOR -> Set.of(JavaSourceKind.CLASS, JavaSourceKind.ENUM, JavaSourceKind.RECORD).contains(sourceKind)
-          && executable.name().equals(ownerName);
-      case COMPACT_CONSTRUCTOR -> sourceKind == JavaSourceKind.RECORD && executable.name().equals(ownerName);
+          && node.declarationName().flatMap(DeclarationNameEvidence::spelling).map(ownerName::equals).orElse(true);
+      case COMPACT_CONSTRUCTOR -> sourceKind == JavaSourceKind.RECORD
+          && node.declarationName().flatMap(DeclarationNameEvidence::spelling).map(ownerName::equals).orElse(true);
     };
   }
 
@@ -2018,9 +2066,12 @@ public final class SyntaxNode {
   }
 
   private static void validateExecutableDeclaration(SyntaxValue.ExecutableDeclaration declaration, List<SyntaxChild> children) {
-    requireShape(children, Set.of(SyntaxRole.ANNOTATION, SyntaxRole.TYPE_PARAMETER, SyntaxRole.RECEIVER_PARAMETER, SyntaxRole.PARAMETER,
-        SyntaxRole.RETURN_TYPE, SyntaxRole.THROWN_TYPE, SyntaxRole.BODY, SyntaxRole.DEFAULT_VALUE));
+    requireShape(children,
+        Set.of(SyntaxRole.EXECUTABLE_NAME, SyntaxRole.ANNOTATION, SyntaxRole.TYPE_PARAMETER, SyntaxRole.RECEIVER_PARAMETER,
+            SyntaxRole.PARAMETER, SyntaxRole.RETURN_TYPE, SyntaxRole.THROWN_TYPE, SyntaxRole.BODY, SyntaxRole.DEFAULT_VALUE));
     var shape = declaration.shape();
+    requireCount(children, SyntaxRole.EXECUTABLE_NAME, 0,
+        declaration.kind() == SyntaxValue.ExecutableDeclaration.ExecutableKind.ANNOTATION_ELEMENT ? 0 : 1);
     requireCount(children, SyntaxRole.ANNOTATION, shape.annotations(), shape.annotations());
     requireCount(children, SyntaxRole.TYPE_PARAMETER, shape.typeParameters(), shape.typeParameters());
     requireCount(children, SyntaxRole.RECEIVER_PARAMETER, shape.receiver() ? 1 : 0, shape.receiver() ? 1 : 0);
@@ -2033,6 +2084,7 @@ public final class SyntaxNode {
     for (var child : children) {
       var node = child.node();
       var valid = switch (child.role()) {
+        case EXECUTABLE_NAME -> node.syntaxKind() == SyntaxKind.DECLARATION_NAME;
         case ANNOTATION -> node.value() instanceof SyntaxValue.Annotation;
         case TYPE_PARAMETER -> node.syntaxKind() == SyntaxKind.TYPE_PARAMETER_DECLARATION
             && node.value(SyntaxValue.TypeParameterDeclaration.class).ownerKey().equals(declaration.declarationKey())
@@ -2072,12 +2124,14 @@ public final class SyntaxNode {
   }
 
   private static void validateParameterDeclaration(SyntaxValue.ParameterDeclaration declaration, List<SyntaxChild> children) {
-    requireShape(children, Set.of(SyntaxRole.ANNOTATION, SyntaxRole.DECLARED_TYPE));
+    requireShape(children, Set.of(SyntaxRole.PARAMETER_NAME, SyntaxRole.ANNOTATION, SyntaxRole.DECLARED_TYPE));
+    requireCount(children, SyntaxRole.PARAMETER_NAME, 0, 1);
     requireCount(children, SyntaxRole.ANNOTATION, declaration.annotations(), declaration.annotations());
     requireCount(children, SyntaxRole.DECLARED_TYPE, declaration.type() ? 1 : 0, declaration.type() ? 1 : 0);
     for (var child : children) {
       var node = child.node();
       var valid = switch (child.role()) {
+        case PARAMETER_NAME -> node.syntaxKind() == SyntaxKind.DECLARATION_NAME;
         case ANNOTATION -> node.value() instanceof SyntaxValue.Annotation;
         case DECLARED_TYPE -> node.syntaxKind() == SyntaxKind.TYPE_USE && node.sourceKind().identifiesTypeUseSyntax();
         default -> false;

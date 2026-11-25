@@ -16,6 +16,7 @@ import org.aquilagraph.source.api.ResolutionStatus;
 import org.aquilagraph.source.api.SemanticReference;
 import org.aquilagraph.source.api.SyntaxKind;
 import org.aquilagraph.source.api.SyntaxNode;
+import org.aquilagraph.source.api.DeclarationNameEvidence;
 import org.aquilagraph.source.api.SyntaxRole;
 import org.aquilagraph.source.api.SyntaxStructuralPath.Step;
 import org.aquilagraph.source.api.SyntaxValue;
@@ -65,8 +66,8 @@ final class LexicalBindings {
     if (node.value() instanceof SyntaxValue.ExecutableDeclaration method && method.kind() == ExecutableKind.COMPACT_CONSTRUCTOR) {
       indexCompactParameters(node, method.declarationKey(), declarations);
     } else if (node.value() instanceof SyntaxValue.ParameterDeclaration parameter) {
-      indexBinding(declarations, parameter.declarationKey(),
-          new Binding(node, Optional.of(parameter.name()), ReferenceKind.PARAMETER, false, declaredType(node)));
+      indexBinding(declarations, parameter.declarationKey(), new Binding(node,
+          node.declarationName().flatMap(DeclarationNameEvidence::spelling), ReferenceKind.PARAMETER, false, declaredType(node)));
     } else if (node.value() instanceof SyntaxValue.LocalDeclaration local) {
       localKey(node, local).ifPresent(key -> indexLocal(declarations, node, key, Optional.of(local.name())));
     } else if (isUnsupportedLocalDeclaration(node)) {

@@ -83,8 +83,8 @@ class JavaSourceProfileIntegrationTest {
           // Assert
           assertEquals(AstCompletion.COMPLETE, original.completion(), original.diagnostics().toString());
           assertEquals(AstProfile.JAVA_SOURCE_UNITS, retained.profile());
-          assertEquals("java-source/26", retained.identity().sourceModelVersion());
-          assertEquals("javac-public/19", retained.identity().semanticProductionRevision());
+          assertEquals("java-source/27", retained.identity().sourceModelVersion());
+          assertEquals("javac-public/20", retained.identity().semanticProductionRevision());
           assertEquals(original.aggregate(), retained.aggregate());
           assertEquals(original.program(), retained.program());
           assertEquals(original.coverage(), retained.coverage());

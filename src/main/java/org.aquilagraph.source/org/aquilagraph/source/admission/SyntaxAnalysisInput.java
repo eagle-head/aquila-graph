@@ -101,7 +101,10 @@ public record SyntaxAnalysisInput(InputSnapshot snapshot, AnalysisEnvironmentSna
     }
     var facts = CoverageActualFacts.capture(program, aggregate);
     var contexts = new CoverageContextIndex(evidence.writtenInventory(), evidence.attributedExpectations(), aggregate);
-    aggregate.ifPresent(value -> MethodSelectorAdmission.validate(value, contexts));
+    aggregate.ifPresent(value -> {
+      MethodSelectorAdmission.validate(value, contexts);
+      DeclarationNameAdmission.validate(value, contexts);
+    });
     ModuleServiceFacts.validateKnownOperands(evidence, facts);
     aggregate.ifPresent(value -> CoverageActualFacts.validateDeclarationMemberOrders(program, value));
     for (var fact : facts.references()) {

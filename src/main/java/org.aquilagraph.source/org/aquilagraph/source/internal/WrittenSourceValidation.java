@@ -14,6 +14,9 @@ import org.aquilagraph.source.api.WrittenSourceAssociation;
 import java.util.HashSet;
 import java.util.HashMap;
 import org.aquilagraph.source.admission.JavaSourceTokens;
+import org.aquilagraph.source.admission.DeclarationNameTokens;
+import org.aquilagraph.source.api.SyntaxValue.ExecutableDeclaration;
+import org.aquilagraph.source.api.SyntaxValue.ExecutableDeclaration.ExecutableKind;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -28,7 +31,7 @@ final class WrittenSourceValidation {
 
   static OccurrenceIndex<WrittenSourceAssociation> validate(Map<String, SyntaxNode> nodes, OccurrenceIndex<SyntaxNode> parents,
       Map<String, SourceFile> sources, Map<String, WrittenSourceAssociation> associations) {
-    validateMethodNames(nodes.values(), parents, sources, associations);
+    validateWrittenNames(nodes.values(), parents, sources, associations);
     var byOccurrence = validateAssociations(nodes, sources, associations);
     InvocationOwnerPaths.validate(nodes.values(), parents, associations);
     validateRestrictedOperands(nodes.values(), parents, associations);
@@ -37,13 +40,30 @@ final class WrittenSourceValidation {
     return byOccurrence;
   }
 
-  private static void validateMethodNames(Collection<SyntaxNode> nodes, OccurrenceIndex<SyntaxNode> parents,
+  private static void validateWrittenNames(Collection<SyntaxNode> nodes, OccurrenceIndex<SyntaxNode> parents,
       Map<String, SourceFile> sources, Map<String, WrittenSourceAssociation> associations) {
     var tokenViews = new HashMap<String, JavaSourceTokens>();
     var ownedNames = new HashSet<SourceSpan>();
     for (var node : nodes) {
       var association = associations.get(node.nodeId());
-      if (node.value() instanceof SyntaxValue.MethodName name) {
+      if (node.value() instanceof SyntaxValue.DeclarationName name) {
+        var parent = parents.get(node);
+        if (association != null || parent == null) {
+          throw new IllegalArgumentException("A declaration identifier must be a grammatical child of its parsed declaration");
+        }
+        var tokens = tokenViews.computeIfAbsent(node.sourceFileKey(),
+            key -> JavaSourceTokens.capture(Objects.requireNonNull(sources.get(key)).content()));
+        var slot = node.structuralPath().steps().getLast().role();
+        var anchor = slot == SyntaxRole.PARAMETER_NAME
+            ? parent.requiredChild(SyntaxRole.DECLARED_TYPE).origin()
+            : parent.value(ExecutableDeclaration.class).kind() == ExecutableKind.COMPACT_CONSTRUCTOR
+                ? parent.requiredChild(SyntaxRole.BODY).origin()
+                : Optional.<SourceSpan>empty();
+        if (!node.origin().equals(DeclarationNameTokens.locate(tokens, parent.origin().orElseThrow(), slot, anchor, name.spelling()))
+            || !ownedNames.add(node.origin().orElseThrow())) {
+          throw new IllegalArgumentException("Declaration name contradicts its grammatical identifier range");
+        }
+      } else if (node.value() instanceof SyntaxValue.MethodName name) {
         var parent = parents.get(node);
         if (association == null || association.methodSelector().isEmpty() || parent == null) {
           throw new IllegalArgumentException("A method name requires its grammar-derived terminal-selector association");

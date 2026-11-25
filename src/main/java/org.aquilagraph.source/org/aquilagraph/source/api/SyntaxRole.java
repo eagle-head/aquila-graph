@@ -26,6 +26,10 @@ public enum SyntaxRole {
   ANNOTATION_ELEMENT_NAME("annotation-element-name"),
   /** Written terminal identifier of a method invocation. */
   METHOD_NAME("method-name"),
+  /** Written name of a method or constructor declaration. */
+  EXECUTABLE_NAME("executable-name"),
+  /** Written name of an explicit formal parameter. */
+  PARAMETER_NAME("parameter-name"),
   /** Written type operand of a class literal or cast. */
   TYPE_OPERAND("type-operand"),
   /** The single written pattern tested by an instance test. */

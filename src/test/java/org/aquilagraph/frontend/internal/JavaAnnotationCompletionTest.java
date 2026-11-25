@@ -190,7 +190,7 @@ class JavaAnnotationCompletionTest {
         if (!(node.value() instanceof SyntaxValue.ExecutableDeclaration facts) || facts.defaultValue().isEmpty()) {
           return node;
         }
-        var value = new SyntaxValue.ExecutableDeclaration(facts.name(), facts.ownerKey(), facts.declarationKey(), facts.kind(),
+        var value = new SyntaxValue.ExecutableDeclaration(facts.unlocatedName(), facts.ownerKey(), facts.declarationKey(), facts.kind(),
             facts.writtenModifiers(), facts.effectiveModifiers(), facts.shape(),
             SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(facts.thrownTypes(), Optional.empty()));
         return copy(node, value, node.children().stream().filter(child -> child.role() != SyntaxRole.DEFAULT_VALUE).toList(), node.semanticReference());

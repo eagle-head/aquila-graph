@@ -52,9 +52,9 @@ class DeclarationHeaderPreservationTest {
       // Assert
       assertEquals(AstCompletion.COMPLETE, outcome.completion(), outcome.diagnostics().toString());
       var result = outcome.result().orElseThrow();
-      var method = result.aggregate().nodes().stream().filter(node -> node.value() instanceof SyntaxValue.ExecutableDeclaration value
-          && value.name().equals("subject")).findFirst().orElseThrow();
-      assertEquals(List.of(SyntaxRole.ANNOTATION, SyntaxRole.TYPE_PARAMETER, SyntaxRole.RECEIVER_PARAMETER, SyntaxRole.PARAMETER, SyntaxRole.PARAMETER,
+      var method = result.aggregate().nodes().stream().filter(node -> node.value() instanceof SyntaxValue.ExecutableDeclaration
+          && node.declarationSpelling().orElseThrow().equals("subject")).findFirst().orElseThrow();
+      assertEquals(List.of(SyntaxRole.EXECUTABLE_NAME, SyntaxRole.ANNOTATION, SyntaxRole.TYPE_PARAMETER, SyntaxRole.RECEIVER_PARAMETER, SyntaxRole.PARAMETER, SyntaxRole.PARAMETER,
           SyntaxRole.RETURN_TYPE, SyntaxRole.THROWN_TYPE, SyntaxRole.BODY), method.children().stream().map(child -> child.role()).toList());
       var signature = method.value(SyntaxValue.ExecutableDeclaration.class);
       assertEquals("type:Example", signature.ownerKey());
@@ -62,7 +62,7 @@ class DeclarationHeaderPreservationTest {
       assertEquals("this", method.requiredChild(SyntaxRole.RECEIVER_PARAMETER).requiredChild(SyntaxRole.QUALIFIER)
           .value(SyntaxValue.SourceSymbol.class).name());
       assertEquals(List.of("value", "rest"), method.children(SyntaxRole.PARAMETER).stream()
-          .map(node -> node.value(SyntaxValue.ParameterDeclaration.class).name()).toList());
+          .map(node -> node.declarationSpelling().orElseThrow()).toList());
       var semanticMethod = result.program().methods().stream().filter(value -> value.name().equals("subject")).findFirst().orElseThrow();
       assertEquals(method.requiredChild(SyntaxRole.BODY), result.body(semanticMethod.methodKey()).orElseThrow().root());
       var bytes = AstCodec.encode(result);

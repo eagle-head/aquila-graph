@@ -65,7 +65,7 @@ class JavaAnnotationDefaultAstTest {
     assertEquals("7", excerpt(source, defaults.getFirst()));
     assertEquals(new AnnotationScalar.IntValue(7), element(aggregate.nodes(), "value").value(SyntaxValue.ExecutableDeclaration.class).defaultValue().orElseThrow());
     assertEquals(1, elements.stream().filter(node -> !node.children(SyntaxRole.DEFAULT_VALUE).isEmpty()).count());
-    assertEquals(0, elements.stream().filter(node -> node.value(SyntaxValue.ExecutableDeclaration.class).name().equals("required"))
+    assertEquals(0, elements.stream().filter(node -> node.declarationSpelling().orElseThrow().equals("required"))
         .findFirst().orElseThrow().children(SyntaxRole.DEFAULT_VALUE).size());
     assertEquals(List.of("required"), omitted.children(SyntaxRole.ANNOTATION_ARGUMENT).stream()
         .map(node -> node.value(SyntaxValue.AnnotationArgument.class).explicitName().orElseThrow()).toList());
@@ -328,8 +328,8 @@ class JavaAnnotationDefaultAstTest {
   }
 
   private static SyntaxNode element(List<SyntaxNode> nodes, String name) {
-    return nodes.stream().filter(node -> node.value() instanceof SyntaxValue.ExecutableDeclaration executable
-        && executable.name().equals(name)).findFirst().orElseThrow();
+    return nodes.stream().filter(node -> node.value() instanceof SyntaxValue.ExecutableDeclaration
+        && node.declarationSpelling().orElseThrow().equals(name)).findFirst().orElseThrow();
   }
 
   private static SyntaxNode copy(SyntaxNode original, List<SyntaxChild> children, SourceSpan origin) {

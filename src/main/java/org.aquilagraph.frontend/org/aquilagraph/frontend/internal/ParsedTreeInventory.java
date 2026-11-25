@@ -1,6 +1,9 @@
 package org.aquilagraph.frontend.internal;
 
 import org.aquilagraph.source.admission.JavaSourceTokens;
+import org.aquilagraph.source.admission.DeclarationNameTokens;
+import org.aquilagraph.source.api.DeclarationNameEvidence;
+import org.aquilagraph.source.api.SyntaxRole;
 import com.sun.source.tree.NewClassTree;
 
 import com.sun.source.tree.AnnotationTree;
@@ -52,6 +55,7 @@ final class ParsedTreeInventory {
   private static final int SINGLE_ORIGINAL_OWNER_COUNT = 1;
   private final Map<CompilationUnitTree, JavaSourceTokens> sourceTokens;
   private final Map<MethodInvocationTree, List<ParsedInvocationSelector>> invocationSelectors;
+  private final Map<Tree, DeclarationNameEvidence> declarationNames;
   private final Map<Tree, List<Expression>> writtenExpressions;
   private final JavaSourceEvidence expressionEvidence;
   private final Set<Tree> writtenTrees;
@@ -78,7 +82,9 @@ final class ParsedTreeInventory {
       Map<LambdaExpressionTree, SyntaxValue.Lambda> lambdas, Map<VariableTree, LocalBindingEvidence.TypeForm> parameterTypes,
       Map<ClassTree, List<SourceSpan>> emptyDeclarations, Map<CompilationUnitTree, List<SourceSpan>> unitEmptyDeclarations,
       Map<CompilationUnitTree, SourceFile> sources, Map<CompilationUnitTree, JavaSourceTokens> tokens,
-      Map<MethodInvocationTree, List<ParsedInvocationSelector>> selectors, JavaSourceEvidence evidence) {
+      Map<MethodInvocationTree, List<ParsedInvocationSelector>> selectors, Map<Tree, DeclarationNameEvidence> declarationNames,
+      JavaSourceEvidence evidence) {
+    this.declarationNames = declarationNames;
     this.sourceTokens = tokens;
     invocationSelectors = selectors;
     expressionEvidence = evidence;
@@ -125,11 +131,14 @@ final class ParsedTreeInventory {
     for (var unit : units) {
       tokenViews.put(unit, JavaSourceTokens.capture(sources.apply(unit).map(SourceFile::content).orElse("")));
     }
+    var names = new IdentityHashMap<Tree, DeclarationNameEvidence>();
     var topology = JavaCoverageTopology.owners(units, sources, evidence);
     var operandOrder = ParsedOperandOrder.capture(topology, evidence);
     topology.forEach(owner -> {
       owners.computeIfAbsent(owner.tree(), ignored -> new ArrayList<>()).add(new ParsedSourceOwner(owner.treePath(),
           owner.source().sourceFileKey(), owner.path(), JavaSourceKind.valueOf(owner.tree().getKind().name()), owner.origin()));
+      captureDeclarationName(owner, Objects.requireNonNull(tokenViews.get(owner.unit())), evidence, names)
+          .ifPresent(name -> names.put(owner.tree(), name));
       if (owner.tree() instanceof MethodInvocationTree invocation) {
         var tokens = Objects.requireNonNull(tokenViews.get(owner.unit()), "captured unit tokens");
         selectors.computeIfAbsent(invocation, ignored -> new ArrayList<>())
@@ -158,7 +167,44 @@ final class ParsedTreeInventory {
         Collections.unmodifiableMap(modifiers), Collections.unmodifiableMap(owners), Collections.unmodifiableMap(inferredTypes),
         Collections.unmodifiableMap(lambdas), Collections.unmodifiableMap(parameterTypes), Collections.unmodifiableMap(emptyDeclarations),
         Collections.unmodifiableMap(unitEmptyDeclarations), Collections.unmodifiableMap(capturedSources),
-        Collections.unmodifiableMap(tokenViews), Collections.unmodifiableMap(selectors), evidence);
+        Collections.unmodifiableMap(tokenViews), Collections.unmodifiableMap(selectors), Collections.unmodifiableMap(names), evidence);
+  }
+
+  Optional<DeclarationNameEvidence> declarationName(Tree tree) {
+    return Optional.ofNullable(declarationNames.get(tree));
+  }
+
+  private static Optional<DeclarationNameEvidence> captureDeclarationName(JavaCoverageTopology.Owner owner, JavaSourceTokens tokens,
+      JavaSourceEvidence evidence, Map<Tree, DeclarationNameEvidence> names) {
+    var parent = owner.treePath().getParentPath();
+    if (parent == null) {
+      return Optional.empty();
+    }
+    String name;
+    SyntaxRole role;
+    Optional<SourceSpan> anchor;
+    if (owner.tree() instanceof MethodTree method && parent.getLeaf() instanceof ClassTree type && type.getKind() != Kind.ANNOTATION_TYPE) {
+      name = (method.getReturnType() == null ? type.getSimpleName() : method.getName()).toString();
+      role = SyntaxRole.EXECUTABLE_NAME;
+      anchor = method.getReturnType() == null && type.getKind() == Kind.RECORD && method.getBody() != null
+          ? evidence.origin(owner.unit(), owner.source(), method.getBody())
+          : Optional.empty();
+    } else if (owner.tree() instanceof VariableTree variable && parent.getLeaf() instanceof MethodTree
+        && names.containsKey(parent.getLeaf())
+        && owner.path().lastStep().filter(step -> step.role() == SourceOwnerPath.Role.PARAMETER).isPresent()) {
+      name = variable.getName().toString();
+      role = SyntaxRole.PARAMETER_NAME;
+      anchor = variable.getType() == null ? Optional.empty() : evidence.origin(owner.unit(), owner.source(), variable.getType());
+    } else {
+      return Optional.empty();
+    }
+    var spelling = Optional.of(name).filter(SyntaxValue.WrittenIdentifier::isIdentifier);
+    var physical = spelling
+        .flatMap(value -> owner.origin().flatMap(range -> DeclarationNameTokens.locate(tokens, range, role, anchor, value)));
+    if (physical.isEmpty() && owner.tree() instanceof MethodTree method && method.getReturnType() == null) {
+      return Optional.of(new DeclarationNameEvidence(role, Optional.empty(), Optional.empty()));
+    }
+    return Optional.of(new DeclarationNameEvidence(role, spelling, physical));
   }
 
   private static void retainUnambiguousSelectorNames(Map<MethodInvocationTree, List<ParsedInvocationSelector>> selectors) {

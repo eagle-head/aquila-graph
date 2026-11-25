@@ -1,6 +1,7 @@
 package org.aquilagraph.source.internal;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -94,13 +95,14 @@ class CanonicalAstEmissionTest {
     for (var literal : literals) {
       assertSame(literal, decoded.aggregate().node(literal.nodeId()).orElseThrow());
     }
-    assertEquals("java-source/26", result.identity().sourceModelVersion());
-    assertEquals("java-source-expanded/15", result.identity().astProfileVersion());
-    assertEquals("javac-public/19", revision);
-    assertEquals("ast-content:72009ab63e087106337ade54cf2be6cd05b011685c9b2f24e9474cb7fc81dc51", outcome.sourceSubjectDigest());
+    assertEquals("java-source/27", result.identity().sourceModelVersion());
+    assertEquals("java-source-expanded/23", result.identity().astProfileVersion());
+    assertEquals("javac-public/20", revision);
     assertNotEquals(outcome.sourceSubjectDigest(), reorderedOutcome.sourceSubjectDigest());
-    assertEquals("70807530eccffbfe844ab00580edf4f8f5a08e4dff8f8a3582f4b6525049b700",
-        HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(retained)));
+    assertAll(
+        () -> assertEquals("ast-content:3702bbde2e39db52afebb68b855cf14f5bac219339b91c62da5ebe3962fd679e", outcome.sourceSubjectDigest()),
+        () -> assertEquals("28b370999e2af5769073047b63a951c48ae77a19325c04f0a9b63de523524d9b",
+            HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(retained))));
     assertArrayEquals(retained, AstCodec.encode(decoded));
   }
 
@@ -121,7 +123,7 @@ class CanonicalAstEmissionTest {
     assertEquals(Optional.of(CONFIGURATION), outcome.requestedConfiguration());
     assertEquals(List.of(Category.EMPTY_SOURCE), outcome.qualification().reasons().stream().map(reason -> reason.category()).toList());
     assertEquals(snapshot, outcome.coverageQualification().orElseThrow().validationEvidence().writtenInventory().snapshot());
-    assertEquals("source-subject:f53376cb94cb2fff318850aad72dbbc705195de0454a8a098a7703372f7cc968", outcome.sourceSubjectDigest());
+    assertEquals("source-subject:84e6fd0cb66468b17a2bcddd7b1a41d085eaf4019fd019a7b09a520c0062f772", outcome.sourceSubjectDigest());
   }
 
   @Test

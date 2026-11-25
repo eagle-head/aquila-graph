@@ -559,7 +559,7 @@ class SyntaxNodeTest {
     var returnType = SyntaxNode.source("source", path.child(SyntaxRole.RETURN_TYPE, 0), JavaSourceKind.PRIMITIVE_TYPE,
         SyntaxKind.TYPE_USE, SyntaxType.Unresolved.INSTANCE, new SyntaxValue.PrimitiveType(JavaTypeCategory.VOID), List.of(),
         Optional.empty(), ORIGIN);
-    var declaration = new SyntaxValue.ExecutableDeclaration("run", "type:Host", "type:Host#run()",
+    var declaration = new SyntaxValue.ExecutableDeclaration(Optional.of("run"), "type:Host", "type:Host#run()",
         SyntaxValue.ExecutableDeclaration.ExecutableKind.METHOD, Set.of(), Set.of(),
         new SyntaxValue.ExecutableDeclaration.HeaderShape(0, 0, false, 0, true, 2, false, false),
         SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(List.of(
@@ -697,7 +697,7 @@ class SyntaxNodeTest {
     var path = SyntaxStructuralPath.sourceFileRoot().child(SyntaxRole.TYPE_DECLARATION, 0).child(SyntaxRole.MEMBER, 0);
     var returnType = SyntaxNode.source("source", path.child(SyntaxRole.RETURN_TYPE, 0), JavaSourceKind.IDENTIFIER,
         SyntaxKind.TYPE_USE, SyntaxType.Unresolved.INSTANCE, new SyntaxValue.SourceSymbol("Example"), List.of(), Optional.empty(), ORIGIN);
-    var value = new SyntaxValue.ExecutableDeclaration("Example", "owner", "owner#Example()",
+    var value = new SyntaxValue.ExecutableDeclaration(Optional.of("Example"), "owner", "owner#Example()",
         SyntaxValue.ExecutableDeclaration.ExecutableKind.CONSTRUCTOR, Set.of(), Set.of(),
         new SyntaxValue.ExecutableDeclaration.HeaderShape(0, 0, false, 0, false, 0, true, false),
         SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(List.of(), Optional.empty()));
@@ -718,7 +718,7 @@ class SyntaxNodeTest {
 
     // Act
     var exception = assertThrows(IllegalArgumentException.class,
-        () -> new SyntaxValue.ExecutableDeclaration("method", "owner", "owner#method()",
+        () -> new SyntaxValue.ExecutableDeclaration(Optional.of("method"), "owner", "owner#method()",
             SyntaxValue.ExecutableDeclaration.ExecutableKind.METHOD, Set.of(), Set.of(), shape,
             SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(List.of(), Optional.empty())));
 
@@ -733,7 +733,7 @@ class SyntaxNodeTest {
 
     // Act
     var exception = assertThrows(IllegalArgumentException.class,
-        () -> new SyntaxValue.ExecutableDeclaration("Example", "owner", "owner#Example()",
+        () -> new SyntaxValue.ExecutableDeclaration(Optional.of("Example"), "owner", "owner#Example()",
             SyntaxValue.ExecutableDeclaration.ExecutableKind.CONSTRUCTOR, Set.of(), Set.of(), shape,
             SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(List.of(), Optional.empty())));
 
@@ -748,7 +748,7 @@ class SyntaxNodeTest {
 
     // Act
     var exception = assertThrows(IllegalArgumentException.class,
-        () -> new SyntaxValue.ExecutableDeclaration("method", "owner", "owner#method()",
+        () -> new SyntaxValue.ExecutableDeclaration(Optional.of("method"), "owner", "owner#method()",
             SyntaxValue.ExecutableDeclaration.ExecutableKind.METHOD, Set.of(), Set.of(), shape,
             SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(List.of(), Optional.of(new AnnotationScalar.IntValue(7)))));
 
@@ -763,7 +763,7 @@ class SyntaxNodeTest {
 
     // Act
     var exception = assertThrows(IllegalArgumentException.class,
-        () -> new SyntaxValue.ExecutableDeclaration("Record", "owner", "owner#Record()",
+        () -> new SyntaxValue.ExecutableDeclaration(Optional.of("Record"), "owner", "owner#Record()",
             SyntaxValue.ExecutableDeclaration.ExecutableKind.COMPACT_CONSTRUCTOR, Set.of(), Set.of(), shape,
             SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(List.of(
                 new SyntaxType.Resolved(new JavaTypeIdentity(JavaTypeCategory.DECLARED, "Exception", "Exception"))), Optional.empty())));
@@ -781,7 +781,7 @@ class SyntaxNodeTest {
         SyntaxType.NotApplicable.INSTANCE, SyntaxValue.None.INSTANCE, List.of(), Optional.empty(), ORIGIN);
     var executable = SyntaxNode.source("source", memberPath, JavaSourceKind.METHOD, SyntaxKind.METHOD_DECLARATION,
         SyntaxType.NotApplicable.INSTANCE,
-        new SyntaxValue.ExecutableDeclaration("Example", "owner", "owner#Example()",
+        new SyntaxValue.ExecutableDeclaration(Optional.of("Example"), "owner", "owner#Example()",
             SyntaxValue.ExecutableDeclaration.ExecutableKind.COMPACT_CONSTRUCTOR, Set.of(), Set.of(),
             new SyntaxValue.ExecutableDeclaration.HeaderShape(0, 0, false, 0, false, 0, true, false),
             SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(List.of(), Optional.empty())),
@@ -807,7 +807,7 @@ class SyntaxNodeTest {
         SyntaxKind.TYPE_USE, SyntaxType.Unresolved.INSTANCE, new SyntaxValue.SourceSymbol("Example"), List.of(), Optional.empty(), ORIGIN);
     var executable = SyntaxNode.source("source", memberPath, JavaSourceKind.METHOD, SyntaxKind.METHOD_DECLARATION,
         SyntaxType.NotApplicable.INSTANCE,
-        new SyntaxValue.ExecutableDeclaration("value", "owner", "owner#value()",
+        new SyntaxValue.ExecutableDeclaration(Optional.of("value"), "owner", "owner#value()",
             SyntaxValue.ExecutableDeclaration.ExecutableKind.ANNOTATION_ELEMENT, Set.of(), Set.of(),
             new SyntaxValue.ExecutableDeclaration.HeaderShape(0, 0, false, 0, true, 0, false, false),
             SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(List.of(), Optional.empty())),
@@ -831,7 +831,7 @@ class SyntaxNodeTest {
 
     // Act
     var exception = assertThrows(IllegalArgumentException.class,
-        () -> new SyntaxValue.ExecutableDeclaration("run", "type:First", "type:Second#run()",
+        () -> new SyntaxValue.ExecutableDeclaration(Optional.of("run"), "type:First", "type:Second#run()",
             SyntaxValue.ExecutableDeclaration.ExecutableKind.METHOD, Set.of(), Set.of(), shape,
             SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(List.of(), Optional.empty())));
 
@@ -848,7 +848,7 @@ class SyntaxNodeTest {
         SyntaxKind.TYPE_USE, SyntaxType.Unresolved.INSTANCE, new SyntaxValue.PrimitiveType(JavaTypeCategory.INT), List.of(), Optional.empty(), ORIGIN);
     var method = SyntaxNode.source("source", memberPath, JavaSourceKind.METHOD, SyntaxKind.METHOD_DECLARATION,
         SyntaxType.NotApplicable.INSTANCE,
-        new SyntaxValue.ExecutableDeclaration("run", "type:Second", "type:Second#run()",
+        new SyntaxValue.ExecutableDeclaration(Optional.of("run"), "type:Second", "type:Second#run()",
             SyntaxValue.ExecutableDeclaration.ExecutableKind.METHOD, Set.of(), Set.of(),
             new SyntaxValue.ExecutableDeclaration.HeaderShape(0, 0, false, 0, true, 0, false, false),
             SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(List.of(), Optional.empty())),
@@ -907,7 +907,7 @@ class SyntaxNodeTest {
     // Arrange
     var path = SyntaxStructuralPath.sourceFileRoot().child(SyntaxRole.TYPE_DECLARATION, 0).child(SyntaxRole.MEMBER, 0)
         .child(SyntaxRole.PARAMETER, 0);
-    var formal = new SyntaxValue.ParameterDeclaration("owner#method():parameter:0", "value", Set.of(), Set.of(), 0, true, false);
+    var formal = new SyntaxValue.ParameterDeclaration("owner#method():parameter:0", Optional.of("value"), Set.of(), Set.of(), 0, true, false);
     var receiver = new SyntaxValue.ReceiverParameter("owner#method()", Set.of(), Set.of(), 0);
 
     // Act
@@ -947,7 +947,7 @@ class SyntaxNodeTest {
 
     // Act
     var exception = assertThrows(IllegalArgumentException.class,
-        () -> new SyntaxValue.ExecutableDeclaration("method", "owner", "owner#method()",
+        () -> new SyntaxValue.ExecutableDeclaration(Optional.of("method"), "owner", "owner#method()",
             SyntaxValue.ExecutableDeclaration.ExecutableKind.METHOD, Set.of(), Set.of(), shape,
             SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(List.of(), Optional.empty())));
 
@@ -962,7 +962,7 @@ class SyntaxNodeTest {
 
     // Act
     var exception = assertThrows(IllegalArgumentException.class,
-        () -> new SyntaxValue.ExecutableDeclaration("method", "owner", "owner#method()",
+        () -> new SyntaxValue.ExecutableDeclaration(Optional.of("method"), "owner", "owner#method()",
             SyntaxValue.ExecutableDeclaration.ExecutableKind.METHOD, Set.of(), Set.of(), shape,
             SyntaxValue.ExecutableDeclaration.AttributedHeader.withReceiver(new SyntaxType.Resolved(INT_TYPE), "owner", "Owner",
                 Optional.empty(), List.of())));
@@ -979,7 +979,7 @@ class SyntaxNodeTest {
 
     // Act
     var exception = assertThrows(IllegalArgumentException.class,
-        () -> new SyntaxValue.ExecutableDeclaration("method", "owner", "owner#method()",
+        () -> new SyntaxValue.ExecutableDeclaration(Optional.of("method"), "owner", "owner#method()",
             SyntaxValue.ExecutableDeclaration.ExecutableKind.METHOD, Set.of(), Set.of(JavaDeclarationModifier.STATIC), shape,
             SyntaxValue.ExecutableDeclaration.AttributedHeader.withReceiver(receiverType, "owner", "Owner", Optional.empty(), List.of())));
 
@@ -995,7 +995,7 @@ class SyntaxNodeTest {
 
     // Act
     var exception = assertThrows(IllegalArgumentException.class,
-        () -> new SyntaxValue.ExecutableDeclaration("method", "owner", "owner#method()",
+        () -> new SyntaxValue.ExecutableDeclaration(Optional.of("method"), "owner", "owner#method()",
             SyntaxValue.ExecutableDeclaration.ExecutableKind.METHOD, Set.of(JavaDeclarationModifier.STATIC), Set.of(), shape,
             SyntaxValue.ExecutableDeclaration.AttributedHeader.withReceiver(receiverType, "owner", "Owner", Optional.empty(), List.of())));
 
@@ -1012,7 +1012,7 @@ class SyntaxNodeTest {
 
     // Act
     var exception = assertThrows(IllegalArgumentException.class,
-        () -> new SyntaxValue.ExecutableDeclaration("run", "type:Host", "type:Host#run()",
+        () -> new SyntaxValue.ExecutableDeclaration(Optional.of("run"), "type:Host", "type:Host#run()",
             SyntaxValue.ExecutableDeclaration.ExecutableKind.METHOD, Set.of(), Set.of(), shape, receiver));
 
     // Assert
@@ -1042,7 +1042,7 @@ class SyntaxNodeTest {
 
     // Act
     var exception = assertThrows(IllegalArgumentException.class,
-        () -> new SyntaxValue.ExecutableDeclaration("Host", "type:Host", "type:Host#Host()",
+        () -> new SyntaxValue.ExecutableDeclaration(Optional.of("Host"), "type:Host", "type:Host#Host()",
             SyntaxValue.ExecutableDeclaration.ExecutableKind.CONSTRUCTOR, Set.of(), Set.of(), shape, receiver));
 
     // Assert
@@ -1058,7 +1058,7 @@ class SyntaxNodeTest {
         receiverType("type:Outer", "Outer"), "type:Outer", "Outer", Optional.of("type:Outer"), List.of());
 
     // Act
-    var value = new SyntaxValue.ExecutableDeclaration("Local", localKey, localKey + "#Local()",
+    var value = new SyntaxValue.ExecutableDeclaration(Optional.of("Local"), localKey, localKey + "#Local()",
         SyntaxValue.ExecutableDeclaration.ExecutableKind.CONSTRUCTOR, Set.of(), Set.of(), shape, receiver);
 
     // Assert
@@ -1072,7 +1072,7 @@ class SyntaxNodeTest {
 
     // Act
     var exception = assertThrows(IllegalArgumentException.class,
-        () -> new SyntaxValue.ExecutableDeclaration("run", "type:Host", "type:Host#run()",
+        () -> new SyntaxValue.ExecutableDeclaration(Optional.of("run"), "type:Host", "type:Host#run()",
             SyntaxValue.ExecutableDeclaration.ExecutableKind.METHOD, Set.of(), Set.of(), shape,
             SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(List.of(), Optional.empty())));
 
@@ -1097,7 +1097,7 @@ class SyntaxNodeTest {
             new SyntaxChild(SyntaxRole.QUALIFIER, 0, receiverName)), Optional.empty(), ORIGIN);
     var returnType = SyntaxNode.source("source", path.child(SyntaxRole.RETURN_TYPE, 0), JavaSourceKind.PRIMITIVE_TYPE,
         SyntaxKind.TYPE_USE, SyntaxType.Unresolved.INSTANCE, new SyntaxValue.PrimitiveType(JavaTypeCategory.INT), List.of(), Optional.empty(), ORIGIN);
-    var value = new SyntaxValue.ExecutableDeclaration("method", "owner", "owner#method()",
+    var value = new SyntaxValue.ExecutableDeclaration(Optional.of("method"), "owner", "owner#method()",
         SyntaxValue.ExecutableDeclaration.ExecutableKind.METHOD, Set.of(), Set.of(),
         new SyntaxValue.ExecutableDeclaration.HeaderShape(0, 0, true, 0, true, 0, false, false),
         SyntaxValue.ExecutableDeclaration.AttributedHeader.withReceiver(
@@ -1131,7 +1131,7 @@ class SyntaxNodeTest {
         Optional.empty(), ORIGIN);
     var body = SyntaxNode.source("source", path.child(SyntaxRole.BODY, 0), JavaSourceKind.BLOCK, SyntaxKind.BLOCK,
         SyntaxType.NotApplicable.INSTANCE, SyntaxValue.None.INSTANCE, List.of(), Optional.empty(), ORIGIN);
-    var value = new SyntaxValue.ExecutableDeclaration("Inner", "type:Outer.Inner", "type:Outer.Inner#Inner()",
+    var value = new SyntaxValue.ExecutableDeclaration(Optional.of("Inner"), "type:Outer.Inner", "type:Outer.Inner#Inner()",
         SyntaxValue.ExecutableDeclaration.ExecutableKind.CONSTRUCTOR, Set.of(), Set.of(),
         new SyntaxValue.ExecutableDeclaration.HeaderShape(0, 0, true, 0, false, 0, true, false),
         SyntaxValue.ExecutableDeclaration.AttributedHeader.withReceiver(
@@ -1201,7 +1201,7 @@ class SyntaxNodeTest {
                     SyntaxKind.RECEIVER_NAME, SyntaxType.NotApplicable.INSTANCE, new SyntaxValue.SourceSymbol("this"), List.of(),
                     Optional.empty(), ORIGIN))),
         Optional.empty(), ORIGIN);
-    var value = new SyntaxValue.ExecutableDeclaration("method", "owner", "owner#method()",
+    var value = new SyntaxValue.ExecutableDeclaration(Optional.of("method"), "owner", "owner#method()",
         SyntaxValue.ExecutableDeclaration.ExecutableKind.METHOD, Set.of(), Set.of(),
         new SyntaxValue.ExecutableDeclaration.HeaderShape(0, 0, false, 1, true, 0, false, false),
         SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(List.of(), Optional.empty()));

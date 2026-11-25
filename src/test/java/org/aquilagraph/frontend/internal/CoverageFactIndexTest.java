@@ -26,6 +26,8 @@ import org.aquilagraph.source.api.CoverageFactValue;
 import org.aquilagraph.source.api.NormalizedExpressionCorrespondence;
 import org.aquilagraph.source.api.SourceContext;
 import org.aquilagraph.source.api.SyntaxValue;
+import org.aquilagraph.source.api.SyntaxKind;
+import org.aquilagraph.source.api.DeclarationNameEvidence;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -170,7 +172,9 @@ class CoverageFactIndexTest {
             association.ownerPath().equals(context.address().ownerPath())
                 || association.normalizedExpression().filter(value -> normalizedOwner(context, value)).isPresent()).isPresent())).toList();
     var keys = sourceFacts.stream().map(facts::requiredSyntax).flatMap(syntax -> canonicalKeys(syntax.value()).stream()).toList();
+    var name = context.declarationName().flatMap(DeclarationNameEvidence::origin);
     return facts.stream().filter(fact -> sourceFacts.contains(fact)
+        || name.isPresent() && fact.origin().equals(name) && facts.isSource(fact, syntax -> syntax.syntaxKind() == SyntaxKind.DECLARATION_NAME)
         || fact.sourceFileKey().equals(context.address().sourceFileKey()) && (keys.contains(fact.identity())
             || fact.value() instanceof CoverageFactValue.MemberOrder order && keys.contains(order.value().ownerTypeKey())
             || fact.value() instanceof CoverageFactValue.DeclarationType type && keys.contains(type.value().ownerTypeKey()))).toList();

@@ -115,13 +115,14 @@ public final class CoverageSourceProjection {
           field(ORDINAL_FIELD, integral(parameter.ordinal())), field(ANNOTATIONS_FIELD, integral(parameter.annotations())),
           field("bounds", integral(parameter.bounds())), field("upperBound", typeStructure(parameter.upperBound())));
       case SyntaxValue.ExecutableDeclaration declaration ->
-        structure(Tag.EXECUTABLE_DECLARATION, field(NAME_FIELD, text(declaration.name())),
+        structure(Tag.EXECUTABLE_DECLARATION, field("unlocatedName", optional(declaration.unlocatedName(), CoverageSourceProjection::text)),
             field(OWNER_KEY_FIELD, text(declaration.ownerKey())), field(DECLARATION_KEY_FIELD, text(declaration.declarationKey())),
             field(KIND_FIELD, named(declaration.kind())), field(WRITTEN_MODIFIERS_FIELD, enumSet(declaration.writtenModifiers())),
             field(EFFECTIVE_MODIFIERS_FIELD, enumSet(declaration.effectiveModifiers())),
             field("shape", executableShape(declaration.shape())), field("attributed", attributedHeader(declaration.attributedHeader())));
       case SyntaxValue.ParameterDeclaration parameter ->
-        structure(Tag.PARAMETER, field(NAME_FIELD, text(parameter.name())), field(DECLARATION_KEY_FIELD, text(parameter.declarationKey())),
+        structure(Tag.PARAMETER, field("unlocatedName", optional(parameter.unlocatedName(), CoverageSourceProjection::text)),
+            field(DECLARATION_KEY_FIELD, text(parameter.declarationKey())),
             field(WRITTEN_MODIFIERS_FIELD, enumSet(parameter.writtenModifiers())),
             field(EFFECTIVE_MODIFIERS_FIELD, enumSet(parameter.effectiveModifiers())),
             field(ANNOTATIONS_FIELD, integral(parameter.annotations())), field(TYPE_FIELD, flag(parameter.type())),
@@ -145,6 +146,7 @@ public final class CoverageSourceProjection {
         structure(Tag.INVOCATION, field("unlocatedName", optional(invocation.unlocatedName(), CoverageSourceProjection::text)),
             field(FORM_FIELD, named(invocation.form())),
             field("semantics", optional(invocation.semantics(), CoverageEvidenceValue.Invocation::new)));
+      case SyntaxValue.DeclarationName name -> structure(Tag.DECLARATION_NAME, field("spelling", text(name.spelling())));
       case SyntaxValue.MethodName name -> structure(Tag.METHOD_NAME, field("spelling", text(name.spelling())));
       case SyntaxValue.Receiver receiver -> structure(Tag.RECEIVER, field(KIND_FIELD, named(receiver.kind())));
       case SyntaxValue.Literal literal -> literal.restrictedDecimal().isEmpty()

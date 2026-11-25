@@ -16,11 +16,32 @@ import org.aquilagraph.identity.api.SourceSpan;
  *          copied source spans belonging to the captured source
  * @param writtenValue
  *          independently copied accessor state, method identifier, or constructor delegation, when present
+ * @param declarationName
+ *          original parsed declaration slot, if applicable
  * @param requiresAttribution
  *          whether the obligation requires a later semantic projection
  */
 public record SourceContext(Address address, Optional<LanguageFeature> feature, List<SourceSpan> origins,
-    Optional<CoveragePropertyValue> writtenValue, boolean requiresAttribution) {
+    Optional<CoveragePropertyValue> writtenValue, boolean requiresAttribution, Optional<DeclarationNameEvidence> declarationName) {
+  /**
+   * Creates a context without a written declaration slot.
+   *
+   * @param address
+   *          parsed address
+   * @param feature
+   *          observed feature
+   * @param origins
+   *          original source spans
+   * @param writtenValue
+   *          captured property
+   * @param requiresAttribution
+   *          whether attribution is required
+   */
+  public SourceContext(Address address, Optional<LanguageFeature> feature, List<SourceSpan> origins,
+      Optional<CoveragePropertyValue> writtenValue, boolean requiresAttribution) {
+    this(address, feature, origins, writtenValue, requiresAttribution, Optional.empty());
+  }
+
   private static final String METHOD_IDENTIFIER = "method-identifier";
   private static final String CONSTRUCTOR_SELECTOR = "constructor-selector";
   /** Validates immutable source-owned context evidence. */
@@ -31,6 +52,24 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
     Objects.requireNonNull(writtenValue, "writtenValue");
     if (origins.stream().anyMatch(origin -> !origin.sourceFileKey().equals(address.sourceFileKey()))) {
       throw new IllegalArgumentException("Context origins must belong to the captured source");
+    }
+    Objects.requireNonNull(declarationName, "declarationName");
+    if (declarationName.isPresent()) {
+      var name = declarationName.orElseThrow();
+      var kind = name.role() == SyntaxRole.PARAMETER_NAME ? JavaSourceKind.VARIABLE : JavaSourceKind.METHOD;
+      if (address.partition() != Partition.TREE || !"tree".equals(address.role()) || address.ordinal() != 0 || requiresAttribution
+          || writtenValue.isPresent()
+          || feature
+              .filter(value -> value.category() == LanguageFeatureCategory.COMPILER_TREE_KIND && value.identifier().equals(kind.name()))
+              .isEmpty()
+          || (kind == JavaSourceKind.VARIABLE
+              && address.ownerPath().lastStep().filter(step -> step.role() == SourceOwnerPath.Role.PARAMETER).isEmpty())
+          || (name.origin().isPresent()
+              && (origins.size() != 1 || !name.origin().orElseThrow().sourceFileKey().equals(address.sourceFileKey())
+                  || name.origin().orElseThrow().startOffset() < origins.getFirst().startOffset()
+                  || name.origin().orElseThrow().endOffsetExclusive() > origins.getFirst().endOffsetExclusive()))) {
+        throw new IllegalArgumentException("A declaration name must belong to its original parsed declaration");
+      }
     }
     if (address.partition() == Partition.TREE && writtenValue.isPresent()) {
       var value = writtenValue.orElseThrow();

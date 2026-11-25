@@ -104,7 +104,7 @@ final class SourceSemanticValidation {
         validateConstructedTypeSelection(node.requiredChild(SyntaxRole.QUALIFIER), executable.ownerKey());
         continue;
       }
-      if (!reference.name().equals(executable.name())) {
+      if (declaration.declarationSpelling().filter(name -> !reference.name().equals(name)).isPresent()) {
         throw new IllegalArgumentException("A member reference must agree with its owned executable name: " + node.nodeId());
       }
       if (reference.staticMember() != executable.effectiveModifiers().contains(JavaDeclarationModifier.STATIC)) {

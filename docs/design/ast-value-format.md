@@ -15,9 +15,9 @@ The application admits only `COMPLETE` ASTs for independent retention.
 
 | Identity component | Current value | Owner |
 | --- | --- | --- |
-| Source-model format | `java-source/26` | [`AstResult.SOURCE_MODEL_VERSION`](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/api/AstResult.java#L15) defines the envelope tag and the sole supported format. |
-| Source profile | `java-source-bounded/2` and `java-source-expanded/9` through `java-source-expanded/16` | [`AstProfile`](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/api/AstProfile.java#L14) declares the nine supported profiles and their capabilities. |
-| Semantic-production revision | `javac-public/19` for the built-in frontend | [`JavaTranslationPolicy.semanticRevision()`](../../src/main/java/org.aquilagraph.frontend/org/aquilagraph/frontend/internal/JavaTranslationPolicy.java#L29) supplies the revision. [Production admission](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/admission/AstProductionAdmission.java#L41) retains the producer's nonblank revision as a separate identity input. |
+| Source-model format | `java-source/27` | [`AstResult.SOURCE_MODEL_VERSION`](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/api/AstResult.java#L15) defines the envelope tag and the sole supported format. |
+| Source profile | `java-source-bounded/3` and `java-source-expanded/17` through `java-source-expanded/24` | [`AstProfile`](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/api/AstProfile.java#L14) declares the nine supported profiles and their capabilities. |
+| Semantic-production revision | `javac-public/20` for the built-in frontend | [`JavaTranslationPolicy.semanticRevision()`](../../src/main/java/org.aquilagraph.source/org/aquilagraph/frontend/internal/JavaTranslationPolicy.java#L29) supplies the revision. [Production admission](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/admission/AstProductionAdmission.java#L41) retains the producer's nonblank revision as a separate identity input. |
 
 All nine profiles require the exact written identifier of each named method call
 they retain. The verified identifier is a source-only child in role `METHOD_NAME`
@@ -30,6 +30,15 @@ determines which source forms, scopes and compilation-unit ranges it requires. [
 [Source-form qualification](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/internal/SourceFormRequirements.java#L157) ·
 [Call and file in the qualification reason](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/internal/SourceRequirements.java#L236) ·
 [Written name outcomes](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/api/SyntaxNode.java#L309).
+
+Written method, ordinary constructor, compact constructor, and explicit formal parameter names
+use a source-only `DECLARATION_NAME` child at position zero in role `EXECUTABLE_NAME` or
+`PARAMETER_NAME`. The leaf has source kind `IDENTIFIER` and preserves interpreted spelling and
+the original half-open UTF-16 range. `SyntaxNode.declarationName()` can also report independently
+known spelling without a range or an applicable slot without known spelling. Independent evidence
+in the owner context lets readmission detect inconsistent spelling, ranges, and ownership after
+compiler closure. [Declaration name query](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/api/SyntaxNode.java#L347) ·
+[Declaration evidence admission](../../src/main/java/org.aquilagraph.source/org/aquilagraph/source/admission/DeclarationNameAdmission.java).
 
 ## Envelope and primitive fields
 
@@ -172,6 +181,8 @@ factory-based reconstruction. The schema registry defines their exact names.
 | `source-location-reference` | A zero-based slot for a previously completed location value in this binary stream. The referenced value must be assignable to the receiving field. |
 | `syntax-value/invocation` | Optional `unlocatedName`, invocation `form`, and `semantics`. A verified name comes from the call's `METHOD_NAME` child. |
 | `syntax-value/method-name` | The interpreted `spelling` of the written identifier. Its occurrence supplies the physical source span. |
+| `syntax-value/declaration-name` | The interpreted `spelling` of a written executable or formal parameter identifier. Its occurrence supplies the physical source span. |
+| `declaration-name-evidence` | `role`, optional `spelling`, and optional `origin`. The owner context retains this evidence independently of the public child. |
 | `source-aggregate` | One `copiedValues` component containing the captured input, per-source contributions, body registrations and facts, member orders, written associations, declaration types, and declaration execution scopes. |
 | `source-coverage-contract` | Release and complete ordered classifications. |
 | `source-coverage-result` | Coverage contract and complete independent validation evidence. |

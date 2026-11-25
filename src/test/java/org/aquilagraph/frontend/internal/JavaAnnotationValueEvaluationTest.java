@@ -116,7 +116,7 @@ class JavaAnnotationValueEvaluationTest {
       var defaults = result.aggregate().orElseThrow().nodes().stream().map(node -> node.value())
           .filter(SyntaxValue.ExecutableDeclaration.class::isInstance).map(SyntaxValue.ExecutableDeclaration.class::cast)
           .filter(value -> value.defaultValue().isPresent()).collect(Collectors.toMap(
-              SyntaxValue.ExecutableDeclaration::name, value -> primitiveArray(value.defaultValue().orElseThrow())));
+              value -> value.unlocatedName().orElseThrow(), value -> primitiveArray(value.defaultValue().orElseThrow())));
       var compilerDefaults = actualMirror.getAnnotationType().asElement().getEnclosedElements().stream()
           .filter(ExecutableElement.class::isInstance).map(ExecutableElement.class::cast)
           .collect(Collectors.toMap(member -> member.getSimpleName().toString(), member -> rawArray(member.getDefaultValue())));

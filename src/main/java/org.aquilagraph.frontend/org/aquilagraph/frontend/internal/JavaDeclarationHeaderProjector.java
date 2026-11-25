@@ -48,6 +48,7 @@ import org.aquilagraph.source.api.SyntaxChild;
 import org.aquilagraph.source.api.SyntaxKind;
 import org.aquilagraph.source.api.SyntaxNode;
 import org.aquilagraph.source.api.SyntaxRole;
+import org.aquilagraph.source.api.DeclarationNameEvidence;
 import org.aquilagraph.source.api.SyntaxStructuralPath;
 import org.aquilagraph.source.api.SyntaxType;
 import org.aquilagraph.source.api.SyntaxValue;
@@ -108,7 +109,8 @@ final class JavaDeclarationHeaderProjector {
     }
   }
   record ExecutableHeader(ExecutableIdentity identity, Contributions contributions, SyntaxValue.ExecutableDeclaration.HeaderShape shape,
-      AttributedSignature attributed, Set<JavaDeclarationModifier> writtenModifiers, Set<JavaDeclarationModifier> effectiveModifiers) {
+      AttributedSignature attributed, Optional<String> unlocatedName, Set<JavaDeclarationModifier> writtenModifiers,
+      Set<JavaDeclarationModifier> effectiveModifiers) {
     ExecutableHeader {
       writtenModifiers = Set.copyOf(writtenModifiers);
       effectiveModifiers = Set.copyOf(effectiveModifiers);
@@ -543,6 +545,7 @@ final class JavaDeclarationHeaderProjector {
     var range = Optional.of(identity.range());
     var stagedEdges = new ArrayList<JavaDeclarationReference>();
     var children = new ArrayList<SyntaxChild>();
+    appendDeclarationName(declaration, path, children);
     var site = constructor
         ? DeclarationSite.CONSTRUCTOR
         : declaration.getReturnType() instanceof PrimitiveTypeTree primitive && primitive.getPrimitiveTypeKind() == TypeKind.VOID
@@ -659,7 +662,8 @@ final class JavaDeclarationHeaderProjector {
         declaration.getThrows().size(), declaration.getBody() != null, executable.isVarArgs());
     return Optional.of(new ExecutableHeader(identity, new Contributions(children, stagedEdges, complete), shape,
         new AttributedSignature(receiverType, receiverOwnerKey, receiverSimpleName, enclosingTypeKey, thrownTypes),
-        declarationModifiers(treeInventory.writtenModifiers(declaration.getModifiers())), declarationModifiers(executable.getModifiers())));
+        unlocatedName(declaration, children), declarationModifiers(treeInventory.writtenModifiers(declaration.getModifiers())),
+        declarationModifiers(executable.getModifiers())));
   }
 
   Optional<SyntaxValue.ExecutableDeclaration> completeExecutable(SourceFile sourceFile, ExecutableHeader header,
@@ -667,8 +671,11 @@ final class JavaDeclarationHeaderProjector {
     var identity = header.identity();
     var attributed = header.attributed();
     try {
-      return Optional.of(new SyntaxValue.ExecutableDeclaration(identity.name(), identity.ownerKey(), identity.key(), identity.kind(),
-          header.writtenModifiers(), header.effectiveModifiers(), header.shape(),
+      return Optional.of(new SyntaxValue.ExecutableDeclaration(
+          identity.kind() == SyntaxValue.ExecutableDeclaration.ExecutableKind.ANNOTATION_ELEMENT
+              ? Optional.of(identity.name())
+              : header.unlocatedName(),
+          identity.ownerKey(), identity.key(), identity.kind(), header.writtenModifiers(), header.effectiveModifiers(), header.shape(),
           new SyntaxValue.ExecutableDeclaration.AttributedHeader(attributed.receiverType(), attributed.receiverOwnerKey(),
               attributed.receiverSimpleName(), attributed.enclosingTypeKey(), attributed.thrownTypes(), defaultValue)));
     } catch (IllegalArgumentException exception) {
@@ -692,6 +699,20 @@ final class JavaDeclarationHeaderProjector {
     return annotationProjector.defaultValue(unit, sourceFile, declaration, executable, path.child(SyntaxRole.DEFAULT_VALUE, 0), diagnostics)
         .value().map(result -> new DefaultValue(result.node(), result.value()));
   }
+  private Optional<String> unlocatedName(Tree declaration, List<SyntaxChild> children) {
+    return treeInventory.declarationName(declaration).filter(slot -> children.stream().noneMatch(child -> child.role() == slot.role()))
+        .flatMap(DeclarationNameEvidence::spelling);
+  }
+
+  private void appendDeclarationName(Tree declaration, SyntaxStructuralPath path, List<SyntaxChild> children) {
+    treeInventory.declarationName(declaration).ifPresent(name -> name.origin().ifPresent(range -> {
+      var leaf = SyntaxNode.source(range.sourceFileKey(), path.child(name.role(), 0), JavaSourceKind.IDENTIFIER,
+          SyntaxKind.DECLARATION_NAME, SyntaxType.NotApplicable.INSTANCE, new SyntaxValue.DeclarationName(name.spelling().orElseThrow()),
+          List.of(), Optional.empty(), range);
+      children.add(new SyntaxChild(name.role(), 0, leaf));
+    }));
+  }
+
   private Optional<SyntaxNode> parameter(CompilationUnitTree unit, SourceFile sourceFile, TreePath methodPath, VariableTree declaration,
       SyntaxStructuralPath path, SyntaxStructuralPath occurrencePath, String identityKey, TypeMirror attributedType, boolean receiver,
       boolean varArgs, List<JavaDeclarationReference> semanticEdges, DiagnosticEmissionCollector diagnostics) {
@@ -727,6 +748,9 @@ final class JavaDeclarationHeaderProjector {
       return Optional.empty();
     }
     var children = new ArrayList<SyntaxChild>();
+    if (!receiver) {
+      appendDeclarationName(declaration, path, children);
+    }
     var complete = appendAnnotations(unit, sourceFile, declaration.getModifiers().getAnnotations(), path, occurrencePath,
         receiver ? DeclarationSite.RECEIVER : DeclarationSite.PARAMETER, children, diagnostics);
     complete &= appendTypeHeaderAttachment(unit, sourceFile, declaration.getType(), path, occurrencePath, SyntaxRole.DECLARED_TYPE, 0,
@@ -751,10 +775,10 @@ final class JavaDeclarationHeaderProjector {
       return Optional.empty();
     }
     var effective = element instanceof VariableElement variable ? variable.getModifiers() : declaration.getModifiers().getFlags();
-    SyntaxValue.ParameterHeader value = receiver
+    SyntaxValue value = receiver
         ? new SyntaxValue.ReceiverParameter(identityKey, declarationModifiers(treeInventory.writtenModifiers(declaration.getModifiers())),
             declarationModifiers(effective), declaration.getModifiers().getAnnotations().size())
-        : new SyntaxValue.ParameterDeclaration(identityKey, name,
+        : new SyntaxValue.ParameterDeclaration(identityKey, unlocatedName(declaration, children),
             declarationModifiers(treeInventory.writtenModifiers(declaration.getModifiers())), declarationModifiers(effective),
             declaration.getModifiers().getAnnotations().size(), true, varArgs);
     var syntaxKind = receiver ? SyntaxKind.RECEIVER_PARAMETER : SyntaxKind.PARAMETER_DECLARATION;

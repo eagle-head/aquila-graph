@@ -85,6 +85,7 @@ final class CoverageFactIndex {
     private final Map<SourceOwnerPath, Map<List<SourceSpan>, List<Entry>>> observations;
     private final Map<SyntaxStructuralPath, List<Entry>> structures;
     private final Map<Integer, List<String>> canonicalDeclarations;
+    private final Map<Integer, SyntaxStructuralPath> declarationHeaders;
 
     private SourceIndex(List<Entry> entries, Map<String, CoverageSyntaxFactValue> syntaxValues) {
       ordered = List.copyOf(entries);
@@ -95,6 +96,7 @@ final class CoverageFactIndex {
       var observationEntries = new HashMap<SourceOwnerPath, Map<List<SourceSpan>, List<Entry>>>();
       var structureEntries = new HashMap<SyntaxStructuralPath, List<Entry>>();
       var canonicalEntries = new HashMap<Integer, List<String>>();
+      var headers = new HashMap<Integer, SyntaxStructuralPath>();
       for (var entry : entries) {
         var reference = entry.reference();
         add(identityEntries, reference.identity(), entry);
@@ -110,6 +112,9 @@ final class CoverageFactIndex {
         var syntax = reference.kind() == CoverageFactReference.Kind.SYNTAX ? syntaxValues.get(reference.identity()) : null;
         if (syntax != null) {
           canonicalEntries.put(entry.ordinal(), canonicalOwners(syntax.value()));
+          if (syntax.value() instanceof SyntaxValue.NamedDeclaration) {
+            headers.put(entry.ordinal(), syntax.structuralPath());
+          }
           add(structureEntries, syntax.structuralPath(), entry);
           syntax.sourceAssociation().ifPresent(association -> {
             add(ownerEntries, association.ownerPath(), entry);
@@ -128,12 +133,20 @@ final class CoverageFactIndex {
       observations = Map.copyOf(observationEntries);
       structures = freeze(structureEntries);
       canonicalDeclarations = Map.copyOf(canonicalEntries);
+      declarationHeaders = Map.copyOf(headers);
     }
 
     private List<CoverageFactReference> ownedBy(SourceContext context) {
       var path = context.address().ownerPath();
       var selected = new TreeMap<Integer, Entry>();
-      include(selected, owners.getOrDefault(path, List.of()));
+      var original = owners.getOrDefault(path, List.of());
+      include(selected, original);
+      context.declarationName().ifPresent(name -> original.forEach(entry -> {
+        var header = declarationHeaders.get(entry.ordinal());
+        if (header != null) {
+          include(selected, structures.getOrDefault(header.child(name.role(), 0), List.of()));
+        }
+      }));
       if (context.address().partition() == SourceContext.Partition.WRITTEN_EXPRESSION) {
         include(selected, expressions.getOrDefault(path, List.of()));
       } else {

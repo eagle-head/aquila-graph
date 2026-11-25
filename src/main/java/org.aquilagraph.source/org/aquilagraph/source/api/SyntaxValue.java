@@ -649,13 +649,12 @@ public sealed interface SyntaxValue {
   /** Shared source-name value boundary for typed syntax facts. */
   abstract sealed class Symbol implements SyntaxValue
       permits SourceSymbol, CompilationUnit, PackageDeclaration, ImportDeclaration, ModuleDeclaration, ModuleDirective, TypeDeclaration,
-      TypeParameterDeclaration, ExecutableDeclaration, ParameterHeader, VariableDeclaration, RecordComponentDeclaration, PrimitiveType,
-      PackageQualifier, InferredRecordType, Annotation, AnnotationArgument, SharedTypeAnnotations {
+      TypeParameterDeclaration, ReceiverParameter, VariableDeclaration, RecordComponentDeclaration, PrimitiveType, PackageQualifier,
+      InferredRecordType, Annotation, AnnotationArgument, SharedTypeAnnotations {
     enum Form {
       SYMBOL, COMPILATION_UNIT, PACKAGE_DECLARATION, IMPORT_DECLARATION, MODULE_DECLARATION, REQUIRES, EXPORTS, OPENS, USES, PROVIDES,
-      TYPE_DECLARATION, TYPE_PARAMETER_DECLARATION, EXECUTABLE_DECLARATION, PARAMETER_DECLARATION, RECEIVER_PARAMETER, VARIABLE_DECLARATION,
-      RECORD_COMPONENT_DECLARATION, PRIMITIVE_TYPE, PACKAGE_QUALIFIER, INFERRED_RECORD_TYPE, ANNOTATION, ANNOTATION_ARGUMENT,
-      SHARED_TYPE_ANNOTATIONS
+      TYPE_DECLARATION, TYPE_PARAMETER_DECLARATION, RECEIVER_PARAMETER, VARIABLE_DECLARATION, RECORD_COMPONENT_DECLARATION, PRIMITIVE_TYPE,
+      PACKAGE_QUALIFIER, INFERRED_RECORD_TYPE, ANNOTATION, ANNOTATION_ARGUMENT, SHARED_TYPE_ANNOTATIONS
     }
 
     private final String sourceName;
@@ -1533,7 +1532,7 @@ public sealed interface SyntaxValue {
   }
 
   /** Written method, constructor, or annotation-interface element and its direct header shape. */
-  final class ExecutableDeclaration extends Symbol {
+  final class ExecutableDeclaration extends NamedDeclaration {
     /** Source executable form. */
     public enum ExecutableKind {
       /** Ordinary method. */
@@ -1755,15 +1754,17 @@ public sealed interface SyntaxValue {
      * @param attributed
      *          compiler-attributed receiver, thrown-type, and annotation default outcomes
      */
-    public ExecutableDeclaration(String name, String ownerKey, String declarationKey, ExecutableKind kind,
+    public ExecutableDeclaration(Optional<String> name, String ownerKey, String declarationKey, ExecutableKind kind,
         Set<JavaDeclarationModifier> writtenModifiers, Set<JavaDeclarationModifier> effectiveModifiers, HeaderShape shape,
         AttributedHeader attributed) {
       this(name, new ExecutableDetails(ownerKey, declarationKey, kind, writtenModifiers, effectiveModifiers, shape, attributed));
     }
 
-    private ExecutableDeclaration(String name, ExecutableDetails details) {
-      super(name, Form.EXECUTABLE_DECLARATION, details);
-      SyntaxValueSupport.requireName(name);
+    private ExecutableDeclaration(Optional<String> name, ExecutableDetails details) {
+      super(NamedDeclaration.checkedSpelling(name, details.kind() == ExecutableKind.ANNOTATION_ELEMENT), details);
+      if (details.kind() == ExecutableKind.ANNOTATION_ELEMENT && name.isEmpty()) {
+        throw new IllegalArgumentException("An annotation element requires its declared name");
+      }
       this.details = details;
     }
 
@@ -1876,15 +1877,69 @@ public sealed interface SyntaxValue {
     }
   }
 
-  /** Closed boundary for formal declarations and explicit receiver syntax. */
-  abstract sealed class ParameterHeader extends Symbol permits ParameterDeclaration, ReceiverParameter {
-    ParameterHeader(String name, Form form, Object details) {
-      super(name, form, details);
+  /** Declaration details with a spelling only when no verified child supplies it. */
+  abstract sealed class NamedDeclaration implements SyntaxValue permits ExecutableDeclaration, ParameterDeclaration {
+    private final Optional<String> fallbackSpelling;
+    private final Object header;
+
+    NamedDeclaration(Optional<String> name, Object header) {
+      this.fallbackSpelling = name;
+      this.header = header;
+    }
+
+    private static Optional<String> checkedSpelling(Optional<String> name, boolean annotationElement) {
+      Objects.requireNonNull(name, "unlocatedName").ifPresent(spelling -> {
+        if (annotationElement) {
+          SyntaxValueSupport.requireName(spelling);
+        } else if (!WrittenIdentifier.isIdentifier(spelling)) {
+          throw new IllegalArgumentException("A declaration name requires an interpreted identifier");
+        }
+      });
+      return name;
+    }
+
+    /**
+     * Returns the available spelling outside a verified leaf.
+     *
+     * @return independently known fallback spelling
+     */
+    public final Optional<String> unlocatedName() {
+      return fallbackSpelling;
+    }
+
+    /**
+     * Copies this declaration with a spelling justified by its original parsed slot.
+     *
+     * @param spelling
+     *          independently observed identifier
+     * @return header with the unlocated spelling
+     */
+    public final NamedDeclaration withUnlocatedSpelling(String spelling) {
+      var name = Optional.of(spelling);
+      return switch (this) {
+        case ExecutableDeclaration executable -> new ExecutableDeclaration(name, executable.details);
+        case ParameterDeclaration parameter -> new ParameterDeclaration(name, parameter.details);
+      };
+    }
+
+    @Override
+    public final boolean equals(Object other) {
+      return other instanceof NamedDeclaration that && fallbackSpelling.equals(that.fallbackSpelling) && header.equals(that.header);
+    }
+
+    @Override
+    public final int hashCode() {
+      return Objects.hash(fallbackSpelling, header);
+    }
+
+    @Override
+    public final String toString() {
+      return getClass().getSimpleName() + "[unlocatedName=" + fallbackSpelling + "]";
     }
   }
 
   /** Source formal parameter declaration with a compiler-correlated identity. */
-  final class ParameterDeclaration extends ParameterHeader {
+  final class ParameterDeclaration extends NamedDeclaration {
     private record ParameterDetails(String declarationKey, Set<JavaDeclarationModifier> writtenModifiers,
         Set<JavaDeclarationModifier> effectiveModifiers, int annotations, boolean type, boolean varArgs) {
       private ParameterDetails {
@@ -1917,14 +1972,13 @@ public sealed interface SyntaxValue {
      * @param varArgs
      *          attributed variable-arity state
      */
-    public ParameterDeclaration(String declarationKey, String name, Set<JavaDeclarationModifier> writtenModifiers,
+    public ParameterDeclaration(String declarationKey, Optional<String> name, Set<JavaDeclarationModifier> writtenModifiers,
         Set<JavaDeclarationModifier> effectiveModifiers, int annotations, boolean type, boolean varArgs) {
       this(name, new ParameterDetails(declarationKey, writtenModifiers, effectiveModifiers, annotations, type, varArgs));
     }
 
-    private ParameterDeclaration(String name, ParameterDetails details) {
-      super(name, Form.PARAMETER_DECLARATION, details);
-      SyntaxValueSupport.requireName(name);
+    private ParameterDeclaration(Optional<String> name, ParameterDetails details) {
+      super(NamedDeclaration.checkedSpelling(name, false), details);
       this.details = details;
     }
 
@@ -1984,7 +2038,7 @@ public sealed interface SyntaxValue {
   }
 
   /** Explicit receiver syntax owned by an executable; it does not declare a variable. */
-  final class ReceiverParameter extends ParameterHeader {
+  final class ReceiverParameter extends Symbol {
     private record ReceiverDetails(String ownerKey, Set<JavaDeclarationModifier> writtenModifiers,
         Set<JavaDeclarationModifier> effectiveModifiers, int annotations) {
       private ReceiverDetails {
@@ -2260,13 +2314,47 @@ public sealed interface SyntaxValue {
     }
   }
 
+  /** A source-only occurrence of a written Java identifier. */
+  sealed interface WrittenIdentifier extends SyntaxValue permits DeclarationName, MethodName {
+    /**
+     * Returns the interpreted token spelling.
+     *
+     * @return identifier after lexical translation
+     */
+    String spelling();
+
+    /**
+     * Checks an interpreted Java identifier.
+     *
+     * @param spelling
+     *          the translated token text
+     * @return whether the spelling is an admissible identifier
+     */
+    static boolean isIdentifier(String spelling) {
+      return SyntaxValueSupport.isMethodName(spelling);
+    }
+  }
+
+  /**
+   * Written identifier of a declaration.
+   *
+   * @param spelling
+   *          interpreted spelling of the name token
+   */
+  record DeclarationName(String spelling) implements WrittenIdentifier {
+    /** Requires a legal Java identifier. */
+    public DeclarationName {
+      SyntaxValueSupport.requireMethodName(spelling);
+    }
+  }
+
   /**
    * Interpreted Java identifier held by a written method-name leaf.
    *
    * @param spelling
    *          interpreted spelling of the original selector token
    */
-  record MethodName(String spelling) implements SyntaxValue {
+  record MethodName(String spelling) implements WrittenIdentifier {
     /** Validates the written identifier. */
     public MethodName {
       SyntaxValueSupport.requireMethodName(spelling);
@@ -2280,7 +2368,7 @@ public sealed interface SyntaxValue {
      * @return whether the token can name a method
      */
     public static boolean isIdentifier(String spelling) {
-      return SyntaxValueSupport.isMethodName(spelling);
+      return WrittenIdentifier.isIdentifier(spelling);
     }
   }
 
