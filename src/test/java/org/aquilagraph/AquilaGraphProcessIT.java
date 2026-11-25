@@ -358,14 +358,13 @@ class AquilaGraphProcessIT {
   }
 
   @Test
-  void givenPackagedJarCalculator_whenProcessRuns_thenUnsupportedInitializersAreReported()
+  void givenUnsupportedInitializers_whenPackagedAnalyzerRuns_thenPartialAnalysisReportsBothDiagnostics()
       throws IOException, InterruptedException {
     // Arrange
-    var calculator =
-        Path.of("analysis-targets/calculator/src/main/java").toAbsolutePath().normalize();
+    var sourceRoot = Path.of("src/test/resources/method-flow").toAbsolutePath().normalize();
 
     // Act
-    var result = new PackagedAnalyzerProcess(temporaryDirectory).run(calculator);
+    var result = new PackagedAnalyzerProcess(temporaryDirectory).run(sourceRoot);
 
     // Assert
     assertTrue(result.completed(), "The packaged analyzer process did not finish within 30 seconds: " + result.output());

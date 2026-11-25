@@ -4,7 +4,7 @@
 
 The project treats production code under `src/main/java` and `src/main/observability` as a build contract.
 Checkstyle also rejects unused, redundant and wildcard imports and unnecessary fully qualified type
-references in `src/test/java`, `config/consumer` and the maintained calculator analysis target.
+references in `src/test/java`, `config/consumer` and the Java fixtures in `src/test/resources/method-flow`.
 Production, test, build-tool and prepared-consumer compilation treats all javac warnings as errors.
 The remaining static-analysis and formatting gates retain their production/build-tool scope. The default `verify`
 lifecycle checks deterministic properties that can be evaluated from the repository and resolved
@@ -390,7 +390,7 @@ repository does not configure remote CI.
 | Error Prone | Detect compiler-integrated Java correctness defects. |
 | NullAway with JSpecify | Enforce explicit package nullness and reject unsafe null flows in production code. |
 | Spotless with Eclipse JDT | Own Java formatting and the 140-character line limit. |
-| Checkstyle | Enforce production import hygiene, naming, structural rules, final newlines, and package dependency boundaries, plus import hygiene and unnecessary fully qualified type references in tests and maintained analysis inputs. |
+| Checkstyle | Enforce production import hygiene, naming, structural rules, final newlines, and package dependency boundaries. Check imports and unnecessary fully qualified type references in tests, consumer code and method-flow fixtures. |
 | PMD | Detect source-level correctness, maintainability, performance, and security patterns. |
 | CPD | Reject substantial duplicated production Java blocks. |
 | SpotBugs | Inspect compiled production bytecode at maximum effort and low confidence threshold. |

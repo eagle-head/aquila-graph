@@ -636,7 +636,7 @@
               <sourceDirectories>
                 <sourceDirectory>${project.build.testSourceDirectory}</sourceDirectory>
                 <sourceDirectory>${project.basedir}/config/consumer</sourceDirectory>
-                <sourceDirectory>${project.basedir}/analysis-targets/calculator/src</sourceDirectory>
+                <sourceDirectory>${project.basedir}/src/test/resources/method-flow</sourceDirectory>
               </sourceDirectories>
               <includeTestSourceDirectory>false</includeTestSourceDirectory>
               <includeResources>false</includeResources>
