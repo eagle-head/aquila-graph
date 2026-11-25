@@ -100,5 +100,5 @@ tmp/
 Thumbs.db
 [Dd]esktop.ini
 
-# Persistent local observability service data and generated credentials
-.local/observability/
+# All contents of .local directories are local to this machine
+.local/
