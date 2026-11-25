@@ -110,9 +110,8 @@ final class JavaAnalysisPipeline {
           () -> new JavaSourceCoverageReconciler(coverageCapture.inventory(), attributedExpectations, translation.value().program(),
               translation.value().aggregate(), emissions)
               .reconcile(languageFeatureCoverage, kindEvidence, typeEvidence, writtenProperties, attributedProperties));
-      result = JavaAnalysisStage.measure(observer, "syntax-admission", snapshot, policy.profile(),
-          () -> new SyntaxAnalysisInput(snapshot, environment, translation.value().program(), translation.value().aggregate(),
-              reconciled.diagnostics(), reconciled.coverageResult()));
+      result = JavaAnalysisStage.measure(observer, "syntax-admission", snapshot, policy.profile(), () -> new SyntaxAnalysisInput(snapshot,
+          environment, translation.value().program(), reconciled.aggregate(), reconciled.diagnostics(), reconciled.coverageResult()));
     }
 
     environmentCapture.verifyUnchanged(compiler, configuration, invocation.analysisOptions(), environment);

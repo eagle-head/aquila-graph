@@ -95,7 +95,9 @@ class JavaCoverageAdmissionTest {
         """);
     var evidence = original.languageFeatureCoverageResult().validationEvidence();
     var actual = CoverageActualFacts.capture(original.program(), original.aggregate()).stream()
-        .filter(fact -> fact.value() instanceof CoverageFactValue.Source source && source.value().value().tag() == contrast.tag())
+        .filter(fact -> fact.value() instanceof CoverageFactValue.Source source && source.value().value().tag() == contrast.tag()
+            && (contrast.tag() != CoverageEvidenceValue.Tag.DECLARATION_NAME || source.value().value().fields()
+                .contains(new CoverageEvidenceValue.Field(contrast.field(), contrast.expected()))))
         .findFirst().orElseThrow();
     var source = ((CoverageFactValue.Source) actual.value()).value();
     var fields = source.value().fields();
@@ -139,11 +141,11 @@ class JavaCoverageAdmissionTest {
         flagContrast(CoverageEvidenceValue.Tag.VARIABLE_DECLARATION, "type", true),
         flagContrast(CoverageEvidenceValue.Tag.VARIABLE_DECLARATION, "initializer", false),
         namedContrast(CoverageEvidenceValue.Tag.VARIABLE_DECLARATION, "kind", "FIELD", "ENUM_CONSTANT"),
-        textContrast(CoverageEvidenceValue.Tag.EXECUTABLE_DECLARATION, "name", "value", "other"),
+        textContrast(CoverageEvidenceValue.Tag.DECLARATION_NAME, "spelling", "value", "other"),
         namedContrast(CoverageEvidenceValue.Tag.EXECUTABLE_DECLARATION, "kind", "METHOD", "CONSTRUCTOR"),
         new SourceFieldContrast(CoverageEvidenceValue.Tag.EXECUTABLE_DECLARATION, "writtenModifiers", publicFlags, emptyFlags),
         new SourceFieldContrast(CoverageEvidenceValue.Tag.EXECUTABLE_DECLARATION, "effectiveModifiers", publicFlags, emptyFlags),
-        textContrast(CoverageEvidenceValue.Tag.PARAMETER, "name", "parameter", "other"),
+        textContrast(CoverageEvidenceValue.Tag.DECLARATION_NAME, "spelling", "parameter", "other"),
         countContrast(CoverageEvidenceValue.Tag.PARAMETER, "annotations"),
         flagContrast(CoverageEvidenceValue.Tag.PARAMETER, "type", true),
         flagContrast(CoverageEvidenceValue.Tag.PARAMETER, "varArgs", false),
@@ -1102,8 +1104,8 @@ class JavaCoverageAdmissionTest {
     assertEquals(List.of("U"), projection.parameters().stream().map(type -> type.displayName()).toList());
     assertEquals("U", projection.returnType().displayName());
     assertEquals(List.of("V"), projection.thrownTypes().stream().map(type -> type.displayName()).toList());
-    var header = input.aggregate().orElseThrow().nodes().stream().filter(node -> node.value() instanceof SyntaxValue.ExecutableDeclaration declaration
-        && declaration.name().equals("value")).findFirst().orElseThrow();
+    var header = input.aggregate().orElseThrow().nodes().stream().filter(node -> node.value() instanceof SyntaxValue.ExecutableDeclaration
+        && node.declarationSpelling().orElseThrow().equals("value")).findFirst().orElseThrow();
     assertEquals(List.of("U", "V"), header.children(SyntaxRole.TYPE_PARAMETER).stream()
         .map(node -> ((SyntaxValue.TypeParameterDeclaration) node.value()).name()).toList());
   }

@@ -306,7 +306,7 @@ class LexicalSourceAstTest {
       assertEquals(JavaSourceKind.CLASS, type.sourceKind());
       assertEquals("Example", type.value(SyntaxValue.TypeDeclaration.class).name());
       var method = occurrence(ast, SyntaxKind.METHOD_DECLARATION, "int value() {\r\n    return 7;\r\n  }");
-      assertEquals("value", method.value(SyntaxValue.ExecutableDeclaration.class).name());
+      assertEquals("value", method.declarationSpelling().orElseThrow());
       var statement = occurrence(ast, SyntaxKind.RETURN, "return 7;");
       assertEquals(occurrence(ast, SyntaxKind.LITERAL, "7"), statement.requiredChild(SyntaxRole.EXPRESSION));
       assertEquals(List.of(method), type.children(SyntaxRole.MEMBER));
@@ -402,7 +402,7 @@ class LexicalSourceAstTest {
           for (var ast : List.of(original, decoded)) {
             assertCompleteCapture(ast, source);
             var declaration = occurrence(ast, SyntaxKind.METHOD_DECLARATION, method);
-            assertEquals("value", declaration.value(SyntaxValue.ExecutableDeclaration.class).name());
+            assertEquals("value", declaration.declarationSpelling().orElseThrow());
             var returned = occurrence(ast, SyntaxKind.RETURN, "return " + literal + ";");
             var text = occurrence(ast, SyntaxKind.LITERAL, literal);
             assertEquals(JavaSourceKind.STRING_LITERAL, text.sourceKind());
@@ -506,7 +506,7 @@ class LexicalSourceAstTest {
             assertEquals(typeKey() + "#field:" + name, field.value(SyntaxValue.VariableDeclaration.class).declarationKey());
             var method = occurrence(ast, SyntaxKind.METHOD_DECLARATION, methodText);
             assertEquals(JavaSourceKind.METHOD, method.sourceKind());
-            assertEquals(name, method.value(SyntaxValue.ExecutableDeclaration.class).name());
+            assertEquals(name, method.declarationSpelling().orElseThrow());
             assertEquals(typeKey() + "#" + name + "()", method.value(SyntaxValue.ExecutableDeclaration.class).declarationKey());
             var access = occurrence(ast, SyntaxKind.FIELD_ACCESS, "this." + name);
             assertReference(access, ReferenceKind.FIELD, typeKey() + "#field:" + name, "this." + name, source);

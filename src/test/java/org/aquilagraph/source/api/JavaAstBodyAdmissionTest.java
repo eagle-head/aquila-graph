@@ -251,7 +251,7 @@ class JavaAstBodyAdmissionTest {
     var typePath = SyntaxStructuralPath.sourceFileRoot().child(SyntaxRole.TYPE_DECLARATION, 0);
     var methods = new ArrayList<SyntaxChild>();
     for (var index = 0; index < bodies.size(); index++) {
-      var value = new SyntaxValue.ExecutableDeclaration("Type", "type:Type", METHOD_KEY,
+      var value = new SyntaxValue.ExecutableDeclaration(Optional.of("Type"), "type:Type", METHOD_KEY,
           SyntaxValue.ExecutableDeclaration.ExecutableKind.CONSTRUCTOR, Set.of(), Set.of(),
           new SyntaxValue.ExecutableDeclaration.HeaderShape(0, 0, false, 0, false, 0, true, false),
           SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(List.of(), Optional.empty()));

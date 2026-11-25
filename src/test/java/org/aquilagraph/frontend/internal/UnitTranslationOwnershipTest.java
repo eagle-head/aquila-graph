@@ -114,8 +114,8 @@ class UnitTranslationOwnershipTest {
       assertEquals(firstAnnotation.origin(), association.origin());
       var origin = association.origin().orElseThrow();
       assertEquals("@Mark", source.substring(Math.toIntExact(origin.startOffset()), Math.toIntExact(origin.endOffsetExclusive())));
-      var subject = members.stream().filter(node -> node.value() instanceof SyntaxValue.ExecutableDeclaration method
-          && method.name().equals("subject")).findFirst().orElseThrow();
+      var subject = members.stream().filter(node -> node.value() instanceof SyntaxValue.ExecutableDeclaration
+          && node.declarationSpelling().orElseThrow().equals("subject")).findFirst().orElseThrow();
       var methodKey = subject.value(SyntaxValue.ExecutableDeclaration.class).declarationKey();
       assertEquals("type:sample." + name + "#subject()", methodKey);
       var body = result.body(methodKey).orElseThrow();
@@ -138,7 +138,7 @@ class UnitTranslationOwnershipTest {
         assertEquals(source.indexOf("class " + nested + " {"), local.origin().orElseThrow().startOffset());
         var nestedMembers = local.children(SyntaxRole.MEMBER);
         assertEquals(List.of("value"), nestedMembers.stream()
-            .map(node -> node.value(SyntaxValue.ExecutableDeclaration.class).name()).toList());
+            .map(node -> node.declarationSpelling().orElseThrow()).toList());
         var nestedMethod = nestedMembers.getFirst();
         var nestedHeader = nestedMethod.value(SyntaxValue.ExecutableDeclaration.class);
         assertEquals(declaration.typeKey(), nestedHeader.ownerKey());

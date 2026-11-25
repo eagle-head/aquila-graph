@@ -1,6 +1,7 @@
 package org.aquilagraph.frontend.internal;
 
 import org.aquilagraph.source.admission.CoverageAdmission;
+import org.aquilagraph.source.admission.DeclarationNameAdmission;
 import org.aquilagraph.source.admission.CoverageContextIndex;
 
 import java.util.ArrayList;
@@ -58,11 +59,16 @@ final class JavaSourceCoverageReconciler {
 
   JavaSourceCoverageReconciler(SourceCoverageInventory inventory, AttributedCoverageExpectations attributed, JavaProgram program,
       Optional<JavaAstAggregate> aggregate, DiagnosticEmissions emissions) {
-    this.inventory = inventory;
-    this.attributed = attributed;
-    sourceAggregate = aggregate;
-    actualFacts = CoverageActualFacts.capture(program, aggregate);
-    contexts = new CoverageContextIndex(inventory, attributed, aggregate);
+    var original = new CoverageContextIndex(inventory, attributed, aggregate);
+    var recovered = DeclarationNameAdmission.recoverSpellings(inventory, original);
+    if (recovered.isPresent() && !attributed.writtenInventory().equals(inventory)) {
+      throw new IllegalArgumentException("Attributed expectations must bind the original written inventory");
+    }
+    this.inventory = recovered.orElse(inventory);
+    this.attributed = recovered.map(updated -> new AttributedCoverageExpectations(updated, attributed.projections())).orElse(attributed);
+    contexts = recovered.map(updated -> new CoverageContextIndex(updated, this.attributed, aggregate)).orElse(original);
+    sourceAggregate = aggregate.map(value -> DeclarationNameAdmission.reconcile(value, contexts));
+    actualFacts = CoverageActualFacts.capture(program, sourceAggregate);
     diagnostics = new DiagnosticAssociations(emissions);
   }
 
@@ -217,7 +223,7 @@ final class JavaSourceCoverageReconciler {
     reconcileLeftovers();
     var finalized = diagnostics.finish();
     var result = CoverageAdmission.fromEvidence(coverage, inventory, attributed, outcomes, unmatched, finalized.events());
-    return new ReconciledCoverage(result, finalized.diagnostics());
+    return new ReconciledCoverage(result, finalized.diagnostics(), sourceAggregate);
   }
 
   private void properties(Partition partition, ObservedPropertyEncounters evidence) {
@@ -350,21 +356,23 @@ final class JavaSourceCoverageReconciler {
       if (!List.of("MODIFIERS", "IDENTIFIER", "MEMBER_SELECT", "PRIMITIVE_TYPE", "ARRAY_TYPE").contains(kind)) {
         return List.of();
       }
-    } else if (!owned.isEmpty()) {
-      var expected = context.requiresAttribution() ? projection(context) : context.writtenValue().orElseThrow();
-      actualFacts.withIdentities(context.address().sourceFileKey(), expected.items().stream().map(Item::identity).toList()).stream()
-          .filter(fact -> !owned.contains(fact)).forEach(owned::add);
-      if (TYPE_MEMBERS_PROPERTY.equals(context.address().role())) {
-        var parameterKeys = owned.stream().map(CoverageFactReference::value).filter(CoverageFactValue.Method.class::isInstance)
-            .map(CoverageFactValue.Method.class::cast).flatMap(method -> method.value().parameters().stream())
-            .map(parameter -> parameter.parameterKey()).toList();
-        actualFacts.withIdentities(context.address().sourceFileKey(), parameterKeys).stream().filter(fact -> !owned.contains(fact))
-            .forEach(owned::add);
-      }
-      return List.copyOf(owned);
+      return contexts.ancestors(context).stream().map(candidate -> actualFacts.ownedBy(candidate)).filter(facts -> !facts.isEmpty())
+          .findFirst().orElseGet(List::of);
     }
-    return contexts.ancestors(context).stream().map(candidate -> actualFacts.ownedBy(candidate)).filter(facts -> !facts.isEmpty())
-        .findFirst().orElseGet(List::of);
+    if (owned.isEmpty()) {
+      return List.of();
+    }
+    var expected = context.requiresAttribution() ? projection(context) : context.writtenValue().orElseThrow();
+    actualFacts.withIdentities(context.address().sourceFileKey(), expected.items().stream().map(Item::identity).toList()).stream()
+        .filter(fact -> !owned.contains(fact)).forEach(owned::add);
+    if (TYPE_MEMBERS_PROPERTY.equals(context.address().role())) {
+      var parameterKeys = owned.stream().map(CoverageFactReference::value).filter(CoverageFactValue.Method.class::isInstance)
+          .map(CoverageFactValue.Method.class::cast).flatMap(method -> method.value().parameters().stream())
+          .map(parameter -> parameter.parameterKey()).toList();
+      actualFacts.withIdentities(context.address().sourceFileKey(), parameterKeys).stream().filter(fact -> !owned.contains(fact))
+          .forEach(owned::add);
+    }
+    return List.copyOf(owned);
   }
 
   private static boolean canonicalTreeKind(String kind, CoverageFactReference fact) {
@@ -466,7 +474,8 @@ final class JavaSourceCoverageReconciler {
         : "A written declaration-header type has no compiler attribution";
   }
 
-  record ReconciledCoverage(LanguageFeatureCoverageResult coverageResult, List<AnalysisDiagnostic> diagnostics) {
+  record ReconciledCoverage(LanguageFeatureCoverageResult coverageResult, List<AnalysisDiagnostic> diagnostics,
+      Optional<JavaAstAggregate> aggregate) {
     ReconciledCoverage {
       diagnostics = List.copyOf(diagnostics);
     }

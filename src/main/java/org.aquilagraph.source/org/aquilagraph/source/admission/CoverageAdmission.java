@@ -130,6 +130,7 @@ public final class CoverageAdmission {
     for (var index = 0; index < contexts.size(); index++) {
       validateContext(coverage, contexts.get(index), evidence.outcomes().get(index), evidence, emissions, lookup);
     }
+    DeclarationNameAdmission.validatePopulation(inventory, lookup);
     var unmatched = new HashSet<String>();
     for (var fact : evidence.unmatchedFacts()) {
       if (!contexts.stream().map(SourceContext::address).toList().contains(fact.owner())

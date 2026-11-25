@@ -107,7 +107,7 @@ public final class CanonicalMethodCorrespondence {
 
   private static void validate(JavaType owner, JavaMethod method, SyntaxNode node, ExecutableDeclaration declaration) {
     var constructor = declaration.kind() == ExecutableKind.CONSTRUCTOR || declaration.kind() == ExecutableKind.COMPACT_CONSTRUCTOR;
-    var name = constructor ? "<init>" : declaration.name();
+    var name = constructor ? "<init>" : node.declarationSpelling().orElse(method.name());
     var modifiers = declaration.effectiveModifiers().stream().map(value -> value.name().toLowerCase(Locale.ROOT))
         .collect(Collectors.toUnmodifiableSet());
     var returnType = constructor
@@ -142,7 +142,8 @@ public final class CanonicalMethodCorrespondence {
     }
     return Optional.of(nodes.stream().map(value -> {
       var parameter = (ParameterDeclaration) value.value();
-      return new JavaParameter(parameter.declarationKey(), parameter.name(),
+      return new JavaParameter(parameter.declarationKey(),
+          value.declarationSpelling().orElseGet(() -> method.parameters().get(nodes.indexOf(value)).name()),
           type(value.requiredChild(SyntaxRole.DECLARED_TYPE)).orElse(method.parameters().get(nodes.indexOf(value)).staticType()), true,
           value.origin().stream().toList());
     }).toList());

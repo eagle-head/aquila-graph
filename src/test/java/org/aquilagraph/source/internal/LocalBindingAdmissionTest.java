@@ -719,7 +719,7 @@ class LocalBindingAdmissionTest {
     // Arrange
     var original = produce("class Example { int first(int value) { return value; } int other(int value) { return value; } }");
     var formals = original.aggregate().nodes().stream()
-        .filter(node -> node.value() instanceof SyntaxValue.ParameterDeclaration parameter && parameter.name().equals("value")).toList();
+        .filter(node -> node.value() instanceof SyntaxValue.ParameterDeclaration && node.declarationSpelling().orElseThrow().equals("value")).toList();
     var access = named(original, "value", SyntaxKind.VARIABLE_ACCESS).getFirst();
     var foreignKey = formals.getLast().value(SyntaxValue.ParameterDeclaration.class).declarationKey();
     var supplied = copy(original, node -> node.nodeId().equals(access.nodeId()) ? select(node, foreignKey) : node,
@@ -751,7 +751,7 @@ class LocalBindingAdmissionTest {
     var local = named(original, "value", SyntaxKind.LOCAL_DECLARATION).getFirst();
     var lambda = named(original, "amount", SyntaxKind.LOCAL_DECLARATION).getFirst();
     var formal = original.aggregate().nodes().stream()
-        .filter(node -> node.value() instanceof SyntaxValue.ParameterDeclaration parameter && parameter.name().equals("input"))
+        .filter(node -> node.value() instanceof SyntaxValue.ParameterDeclaration && node.declarationSpelling().orElseThrow().equals("input"))
         .findFirst().orElseThrow().value(SyntaxValue.ParameterDeclaration.class);
 
     // Act
@@ -1011,7 +1011,7 @@ class LocalBindingAdmissionTest {
         }
         """)), AstProfile.JAVA_SOURCE_NESTED);
     var formals = original.aggregate().nodes().stream()
-        .filter(node -> node.value() instanceof SyntaxValue.ParameterDeclaration parameter && parameter.name().equals("value")).toList();
+        .filter(node -> node.value() instanceof SyntaxValue.ParameterDeclaration && node.declarationSpelling().orElseThrow().equals("value")).toList();
     var outerMethod = original.program().methods().stream().filter(method -> method.name().equals("subject")).findFirst().orElseThrow();
     var innerMethod = original.program().methods().stream().filter(method -> method.name().equals("formal")).findFirst().orElseThrow();
     var key = outerMethod.parameters().getFirst().parameterKey();
@@ -1600,7 +1600,7 @@ class LocalBindingAdmissionTest {
 
   private static SyntaxNode writtenMember(AstResult result, String name, SyntaxKind kind) {
     return result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == kind)
-        .filter(node -> node.value(SyntaxValue.Symbol.class).name().equals(name)).findFirst().orElseThrow();
+        .filter(node -> node.declarationSpelling().orElseGet(() -> node.value(SyntaxValue.Symbol.class).name()).equals(name)).findFirst().orElseThrow();
   }
 
   private static SyntaxNode memberAccess(AstResult result, String key) {

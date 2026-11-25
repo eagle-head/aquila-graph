@@ -308,7 +308,7 @@ class DeclarationOwnershipContractTest {
     // Assert
     for (var ast : results) {
       assertEquals(names, typeNode(ast, "Example").children(SyntaxRole.MEMBER).stream()
-          .map(node -> node.value(SyntaxValue.ExecutableDeclaration.class).name()).toList());
+          .map(node -> node.declarationSpelling().orElseThrow()).toList());
       for (var index = 0; index < names.size(); index++) {
         var node = member(ast, "Example", names.get(index));
         var value = node.value(SyntaxValue.ExecutableDeclaration.class);
@@ -350,7 +350,7 @@ class DeclarationOwnershipContractTest {
       for (var index = 0; index < 2; index++) {
         var parameter = parameters.get(index);
         assertEquals(methodKey + ":parameter:" + index, parameter.value(SyntaxValue.ParameterDeclaration.class).declarationKey());
-        assertEquals(names.get(index), parameter.value(SyntaxValue.ParameterDeclaration.class).name());
+        assertEquals(names.get(index), parameter.declarationSpelling().orElseThrow());
         assertEquals(method.structuralPath().child(SyntaxRole.PARAMETER, index), parameter.structuralPath());
         assertSpan(source, parameter, declarations.get(index), source.indexOf(declarations.get(index)));
         var type = parameter.requiredChild(SyntaxRole.DECLARED_TYPE);
@@ -390,7 +390,7 @@ class DeclarationOwnershipContractTest {
         assertEquals(index == 1 ? 1 : 0, node.children(SyntaxRole.RECEIVER_PARAMETER).size());
         assertTrue(value.shape().body());
         assertEquals(key + ":parameter:0", node.requiredChild(SyntaxRole.PARAMETER).value(SyntaxValue.ParameterDeclaration.class).declarationKey());
-        assertEquals("value", node.requiredChild(SyntaxRole.PARAMETER).value(SyntaxValue.ParameterDeclaration.class).name());
+        assertEquals("value", node.requiredChild(SyntaxRole.PARAMETER).declarationSpelling().orElseThrow());
         if (index == 1) {
           var receiver = node.requiredChild(SyntaxRole.RECEIVER_PARAMETER);
           assertEquals(key, receiver.value(SyntaxValue.ReceiverParameter.class).ownerKey());
@@ -519,7 +519,7 @@ class DeclarationOwnershipContractTest {
       assertEquals(List.of(canonicalKey, overloadKey), constructors.stream().map(node -> node.value(SyntaxValue.ExecutableDeclaration.class).declarationKey()).toList());
       assertNotEquals(constructors.getFirst().requiredChild(SyntaxRole.BODY).nodeId(), constructors.getLast().requiredChild(SyntaxRole.BODY).nodeId());
       assertEquals(List.of("count", "label"), constructors.getFirst().children(SyntaxRole.PARAMETER).stream()
-          .map(node -> node.value(SyntaxValue.ParameterDeclaration.class).name()).toList());
+          .map(node -> node.declarationSpelling().orElseThrow()).toList());
       assertEquals(List.of(canonicalKey + ":parameter:0", canonicalKey + ":parameter:1"), constructors.getFirst().children(SyntaxRole.PARAMETER).stream()
           .map(node -> node.value(SyntaxValue.ParameterDeclaration.class).declarationKey()).toList());
       var overload = constructors.getLast();
@@ -566,7 +566,7 @@ class DeclarationOwnershipContractTest {
 
     // Assert
     for (var ast : results) {
-      assertEquals(names, typeNode(ast, "Example").children(SyntaxRole.MEMBER).stream().map(node -> node.value(SyntaxValue.ExecutableDeclaration.class).name()).toList());
+      assertEquals(names, typeNode(ast, "Example").children(SyntaxRole.MEMBER).stream().map(node -> node.declarationSpelling().orElseThrow()).toList());
       for (var index = 0; index < names.size(); index++) {
         var node = member(ast, "Example", names.get(index));
         var value = node.value(SyntaxValue.ExecutableDeclaration.class);
@@ -617,7 +617,7 @@ class DeclarationOwnershipContractTest {
 
   private static SyntaxNode member(AstResult ast, String owner, String name) {
     return typeNode(ast, owner).children(SyntaxRole.MEMBER).stream()
-        .filter(node -> node.value() instanceof SyntaxValue.Symbol value && value.name().equals(name)).findFirst().orElseThrow();
+        .filter(node -> node.declarationSpelling().filter(name::equals).isPresent() || node.value() instanceof SyntaxValue.Symbol value && value.name().equals(name)).findFirst().orElseThrow();
   }
 
   private static void assertTypeModifiers(AstResult ast, String binaryName, Set<JavaTypeModifier> written, Set<JavaTypeModifier> effective) {

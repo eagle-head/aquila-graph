@@ -250,6 +250,8 @@ public sealed interface CoverageEvidenceValue {
     INVOCATION,
     /** Interpreted identifier of a method-name occurrence. */
     METHOD_NAME,
+    /** Written identifier of a declaration. */
+    DECLARATION_NAME,
     /** Receiver keyword. */
     RECEIVER,
     /** Literal text. */

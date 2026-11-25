@@ -161,7 +161,7 @@ class JavaAstAggregateTest {
         Optional.empty(), Optional.empty(), Optional.empty(), List.of(), Optional.of(new AnnotationScalar.IntValue(7)));
 
     // Act
-    var error = assertThrows(IllegalArgumentException.class, () -> new SyntaxValue.ExecutableDeclaration("value",
+    var error = assertThrows(IllegalArgumentException.class, () -> new SyntaxValue.ExecutableDeclaration(Optional.of("value"),
         "type:Owned", "type:Owned#value()", SyntaxValue.ExecutableDeclaration.ExecutableKind.METHOD,
         Set.of(), Set.of(), shape, attributed));
 
@@ -1589,7 +1589,7 @@ class JavaAstAggregateTest {
   private static SyntaxNode annotationElement(SyntaxNode returnType, Optional<AnnotationElementValue> defaultValue,
       List<SyntaxNode> expressions) {
     var path = SyntaxStructuralPath.sourceFileRoot().child(SyntaxRole.TYPE_DECLARATION, 0).child(SyntaxRole.MEMBER, 0);
-    var value = new SyntaxValue.ExecutableDeclaration("value", "type:Owned", "type:Owned#value()",
+    var value = new SyntaxValue.ExecutableDeclaration(Optional.of("value"), "type:Owned", "type:Owned#value()",
         SyntaxValue.ExecutableDeclaration.ExecutableKind.ANNOTATION_ELEMENT, Set.of(), Set.of(),
         new SyntaxValue.ExecutableDeclaration.HeaderShape(0, 0, false, 0, true, 0, false, false),
         SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(List.of(), defaultValue));
@@ -1614,7 +1614,7 @@ class JavaAstAggregateTest {
   }
 
   private static SyntaxValue.ExecutableDeclaration constructorValue() {
-    return new SyntaxValue.ExecutableDeclaration("Type", "type:Type", "type:Type#Type()",
+    return new SyntaxValue.ExecutableDeclaration(Optional.of("Type"), "type:Type", "type:Type#Type()",
         SyntaxValue.ExecutableDeclaration.ExecutableKind.CONSTRUCTOR,
         Set.of(), Set.of(), new SyntaxValue.ExecutableDeclaration.HeaderShape(0, 0, false, 0, false, 0, true, false),
         SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(List.of(), Optional.empty()));

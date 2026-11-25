@@ -627,7 +627,7 @@ class Neo4jAstResultRepositoryTest {
 
   @Test
   void givenAbsentSubjectOrUnsupportedVersion_whenFinding_thenReadClosesBeforeNormalReturnWithoutLoadingMaterialization() throws IOException {
-    for (var version : List.of("absent", "java-source/22", "unsupported-java-source")) {
+    for (var version : List.of("absent", "java-source/22", "java-source/26", "unsupported-java-source")) {
       // Arrange
       var ast = produce();
       var backend = new AstRepositoryDriverStub();

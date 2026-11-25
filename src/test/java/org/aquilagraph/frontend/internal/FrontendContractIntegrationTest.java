@@ -191,12 +191,12 @@ class FrontendContractIntegrationTest {
     // Assert
     assertEquals(AstCompletion.COMPLETE, outcome.completion(), outcome.diagnostics().toString());
     assertTrue(outcome.diagnostics().isEmpty());
-    assertEquals("java-source/26", result.identity().sourceModelVersion());
+    assertEquals("java-source/27", result.identity().sourceModelVersion());
     assertEquals(List.of("field", "STATIC_INITIALIZER_BLOCK", "INSTANCE_INITIALIZER_BLOCK", "subject", "plain", "Choice", "Pair"),
         type(result, "Matrix").children(SyntaxRole.MEMBER).stream().map(FrontendContractIntegrationTest::memberName).toList());
     var declaration = result.aggregate().nodes().stream().filter(node -> node.value() instanceof ExecutableDeclaration value
         && value.declarationKey().equals(method.methodKey())).findFirst().orElseThrow();
-    assertEquals(List.of(SyntaxRole.ANNOTATION, SyntaxRole.TYPE_PARAMETER, SyntaxRole.RECEIVER_PARAMETER, SyntaxRole.PARAMETER,
+    assertEquals(List.of(SyntaxRole.EXECUTABLE_NAME, SyntaxRole.ANNOTATION, SyntaxRole.TYPE_PARAMETER, SyntaxRole.RECEIVER_PARAMETER, SyntaxRole.PARAMETER,
         SyntaxRole.PARAMETER, SyntaxRole.RETURN_TYPE, SyntaxRole.THROWN_TYPE, SyntaxRole.BODY),
         declaration.children().stream().map(SyntaxChild::role).toList());
     assertEquals("type:Matrix", declaration.value(ExecutableDeclaration.class).ownerKey());
@@ -242,7 +242,7 @@ class FrontendContractIntegrationTest {
   private static String memberName(SyntaxNode node) {
     return switch (node.value()) {
       case VariableDeclaration value -> value.name();
-      case ExecutableDeclaration value -> value.name();
+      case ExecutableDeclaration _ -> node.declarationSpelling().orElseThrow();
       case TypeDeclaration value -> value.name();
       default -> node.syntaxKind().name();
     };

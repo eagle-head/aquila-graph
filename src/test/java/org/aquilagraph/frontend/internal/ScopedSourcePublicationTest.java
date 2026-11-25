@@ -311,7 +311,7 @@ class ScopedSourcePublicationTest {
       assertEquals(List.of("Following"), following.contribution().orElseThrow().root().children(SyntaxRole.TYPE_DECLARATION).stream()
           .map(node -> node.value(SyntaxValue.TypeDeclaration.class).name()).toList());
       var followingMethod = following.contribution().orElseThrow().nodes().stream()
-          .filter(node -> node.value() instanceof SyntaxValue.ExecutableDeclaration value && value.name().equals("value"))
+          .filter(node -> node.value() instanceof SyntaxValue.ExecutableDeclaration && node.declarationSpelling().orElseThrow().equals("value"))
           .findFirst().orElseThrow();
       var followingKey = followingMethod.value(SyntaxValue.ExecutableDeclaration.class).declarationKey();
       var followingBody = following.bodies().stream().filter(value -> value.methodKey().equals(followingKey)).findFirst().orElseThrow();
@@ -403,8 +403,8 @@ class ScopedSourcePublicationTest {
       assertTrue(locals.getLast().children(SyntaxRole.ANNOTATION).isEmpty());
       assertEquals(List.of(annotation.nodeId()), locals.getLast().value(SyntaxValue.LocalDeclaration.class)
           .bindingEvidence().orElseThrow().sharedAnnotationKeys());
-      var method = contribution.nodes().stream().filter(node -> node.value() instanceof SyntaxValue.ExecutableDeclaration value
-          && value.name().equals("subject")).findFirst().orElseThrow();
+      var method = contribution.nodes().stream().filter(node -> node.value() instanceof SyntaxValue.ExecutableDeclaration
+          && node.declarationSpelling().orElseThrow().equals("subject")).findFirst().orElseThrow();
       var body = result.bodies().stream().filter(value -> value.methodKey().equals(method.value(SyntaxValue.ExecutableDeclaration.class)
           .declarationKey())).findFirst().orElseThrow();
       assertSame(method.requiredChild(SyntaxRole.BODY), body.root());

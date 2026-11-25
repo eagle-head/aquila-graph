@@ -33,6 +33,7 @@ import org.aquilagraph.source.api.AstOutcome;
 import org.aquilagraph.source.api.AstProfile;
 import org.aquilagraph.source.api.InvocationName;
 import org.aquilagraph.source.api.SyntaxRole;
+import org.aquilagraph.source.api.SyntaxKind;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -159,6 +160,32 @@ class Neo4jAstResultCodecTest {
       expectedLinks.add(StableId.sha256("ast-field", scope, scope, chunk, "HAS_AST_PAYLOAD", "payload", Integer.toString(position)));
     }
     assertEquals(expectedLinks, projection.relationships().stream().map(Neo4jRelationship::key).collect(Collectors.toSet()));
+  }
+
+  @Test
+  void givenStoredDeclarationName_whenItsMaterializedOccurrenceIsChanged_thenTheIntactEnvelopeCannotAuthenticateTheProjection() throws IOException {
+    // Arrange
+    var outcome = produce("class Stored { void run(Stored Stored) {} }");
+    var codec = new Neo4jAstResultCodec();
+    var projection = codec.map(outcome);
+    var result = outcome.result().orElseThrow();
+    var owner = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.PARAMETER_DECLARATION).findFirst().orElseThrow();
+    var key = owner.requiredChild(SyntaxRole.PARAMETER_NAME).nodeId();
+    var nodes = new ArrayList<>(projection.nodes());
+    var occurrence = nodes.stream().filter(node -> key.equals(node.properties().get("sourceNodeKey"))).findFirst().orElseThrow();
+    var properties = new HashMap<>(occurrence.properties());
+    properties.put("sourceNodeKey", owner.nodeId());
+    nodes.set(nodes.indexOf(occurrence), new Neo4jNode(occurrence.key(), occurrence.label(), properties));
+    var contradictory = new Neo4jAstProjection(projection.identity(), nodes, projection.relationships());
+
+    // Act
+    var decoded = codec.decode(projection, projection.identity()).result().orElseThrow();
+    var failure = assertThrows(IllegalArgumentException.class, () -> codec.decode(contradictory, projection.identity()));
+
+    // Assert
+    assertEquals(AstCompletion.COMPLETE, decoded.completion());
+    assertEquals(owner.declarationName(), decoded.aggregate().node(owner.nodeId()).orElseThrow().declarationName());
+    assertEquals("Materialized AST fields, order, labels, or correlations differ from the admitted envelope", failure.getMessage());
   }
 
   @Test

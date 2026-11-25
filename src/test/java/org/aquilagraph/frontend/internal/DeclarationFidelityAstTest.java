@@ -103,7 +103,7 @@ class DeclarationFidelityAstTest {
     var ordinary = ast.aggregate().nodes().stream().filter(node -> node.value() instanceof SyntaxValue.TypeDeclaration value
         && value.name().equals("Ordinary")).findFirst().orElseThrow().children(SyntaxRole.MEMBER).stream()
         .filter(node -> node.syntaxKind() == SyntaxKind.METHOD_DECLARATION).findFirst().orElseThrow();
-    assertEquals("value", ordinary.requiredChild(SyntaxRole.PARAMETER).value(SyntaxValue.ParameterDeclaration.class).name());
+    assertEquals("value", ordinary.requiredChild(SyntaxRole.PARAMETER).declarationSpelling().orElseThrow());
     assertTrue(declarations.stream().allMatch(node -> node.origin().isPresent()));
   }
 

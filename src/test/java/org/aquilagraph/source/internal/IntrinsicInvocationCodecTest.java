@@ -65,8 +65,8 @@ class IntrinsicInvocationCodecTest {
     var applicability = execution.invocationArity(clone.nodeId()).orElseThrow();
 
     // Assert
-    assertEquals("java-source/26", decoded.identity().sourceModelVersion());
-    assertEquals("javac-public/19", decoded.identity().semanticProductionRevision());
+    assertEquals("java-source/27", decoded.identity().sourceModelVersion());
+    assertEquals("javac-public/20", decoded.identity().semanticProductionRevision());
     assertEquals(AstCompletion.COMPLETE, decoded.completion());
     assertEquals(new InvocationSemantics(InvocationMode.VIRTUAL, new JavaTypeReference(expectedType.identity(), Optional.empty()),
         InvocationForm.INSTANCE_EXPRESSION, InvocationSelection.ARRAY_CLONE), clone.value(SyntaxValue.Invocation.class).semantics().orElseThrow());
@@ -105,15 +105,17 @@ class IntrinsicInvocationCodecTest {
     // Arrange
     var current = produce("class Example { int[] copy(int[] values) { return values.clone(); } }");
     var identity = current.identity();
-    var retired = AstIdentity.fromContent(identity.softwareSignature(), "java-source/23", identity.astProfileVersion(),
-        identity.semanticProductionRevision(), identity.canonicalContentDigest());
+    for (var retiredVersion : List.of("java-source/23", "java-source/26")) {
+      var retired = AstIdentity.fromContent(identity.softwareSignature(), retiredVersion, identity.astProfileVersion(),
+          identity.semanticProductionRevision(), identity.canonicalContentDigest());
 
-    // Act
-    var failure = assertThrows(AstContractException.class, () -> AstCodec.decode(new byte[0], retired));
+      // Act
+      var failure = assertThrows(AstContractException.class, () -> AstCodec.decode(AstCodec.encode(current), retired));
 
-    // Assert
-    assertFalse(AstResult.supportsSourceModelVersion("java-source/23"));
-    assertTrue(failure.getMessage().contains("Unsupported retained AST format: java-source/23"));
+      // Assert
+      assertFalse(AstResult.supportsSourceModelVersion(retiredVersion));
+      assertTrue(failure.getMessage().contains("Unsupported retained AST format: " + retiredVersion));
+    }
   }
 
   @Test

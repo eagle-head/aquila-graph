@@ -67,7 +67,7 @@ class JavaExecutableDeclarationAstTest {
     assertEquals(SyntaxValue.ExecutableDeclaration.ExecutableKind.CONSTRUCTOR,
         constructor.value(SyntaxValue.ExecutableDeclaration.class).kind());
     assertEquals(typeKey, constructor.value(SyntaxValue.ExecutableDeclaration.class).ownerKey());
-    assertEquals("Host", constructor.value(SyntaxValue.ExecutableDeclaration.class).name());
+    assertEquals("Host", constructor.declarationSpelling().orElseThrow());
     assertFalse(constructor.value(SyntaxValue.ExecutableDeclaration.class).shape().returnType());
     assertEquals(List.of(), constructor.children(SyntaxRole.RETURN_TYPE));
     assertEquals(Set.of(JavaDeclarationModifier.PUBLIC),
@@ -205,8 +205,8 @@ class JavaExecutableDeclarationAstTest {
     // Act
     var result = new JavaAnalysisPipeline(new AnalysisEnvironmentCapture(new CompilerDependencyCapture())).analyze(new JavaSourceLoader().discover(sourceRoot), JAVA_25, JavaTranslationPolicy.legacyAnalysis());
     var declaration = result.aggregate().orElseThrow().roots().getFirst().requiredChild(SyntaxRole.TYPE_DECLARATION)
-        .children(SyntaxRole.MEMBER).stream().filter(node -> node.value() instanceof SyntaxValue.ExecutableDeclaration executable
-            && executable.name().equals("run")).findFirst().orElseThrow();
+        .children(SyntaxRole.MEMBER).stream().filter(node -> node.value() instanceof SyntaxValue.ExecutableDeclaration
+            && node.declarationSpelling().orElseThrow().equals("run")).findFirst().orElseThrow();
 
     // Assert
     assertEquals(SyntaxType.NotApplicable.INSTANCE,
@@ -258,7 +258,7 @@ class JavaExecutableDeclarationAstTest {
 
     // Assert
     assertEquals(List.of("required", "count"), elements.stream()
-        .map(element -> element.value(SyntaxValue.ExecutableDeclaration.class).name()).toList());
+        .map(element -> element.declarationSpelling().orElseThrow()).toList());
     assertTrue(elements.stream().allMatch(element -> element.value(SyntaxValue.ExecutableDeclaration.class).kind()
         == SyntaxValue.ExecutableDeclaration.ExecutableKind.ANNOTATION_ELEMENT));
     assertEquals(List.of(false, true), elements.stream()
@@ -303,7 +303,7 @@ class JavaExecutableDeclarationAstTest {
     assertEquals(List.of(), methodParameter.children(SyntaxRole.TYPE_BOUND));
     assertEquals(List.of("@Mark"), excerpts(source, formal.children(SyntaxRole.ANNOTATION)));
     assertEquals(List.of("convert", "absent", "nativeCall"), members.stream()
-        .map(member -> member.value(SyntaxValue.ExecutableDeclaration.class).name()).toList());
+        .map(member -> member.declarationSpelling().orElseThrow()).toList());
     assertEquals(List.of(true, false, false), members.stream()
         .map(member -> member.value(SyntaxValue.ExecutableDeclaration.class).shape().body()).toList());
     assertEquals(List.of(Set.of(), Set.of(JavaDeclarationModifier.ABSTRACT), Set.of(JavaDeclarationModifier.NATIVE)), members.stream()
