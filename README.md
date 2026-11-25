@@ -14,16 +14,18 @@ From the repository root:
 
 | Purpose | Windows PowerShell | Linux |
 | --- | --- | --- |
+| Build the CLI distribution | `.\Invoke-Build.ps1 prepare-consumers` | `make prepare-consumers` |
 | Run unit tests | `.\Invoke-Build.ps1 test` | `make test` |
 | Package and run process integration tests | `.\Invoke-Build.ps1 integration-test` | `make integration-test` |
 | Run all integration tests with a disposable Neo4j | `.\Invoke-Build.ps1 integration-test-neo4j` | `make integration-test-neo4j` |
 | Run static quality gates | `.\Invoke-Build.ps1 quality` | `make quality` |
 
-Analyze the included calculator without executing its application:
+After building the CLI distribution, analyze the [port parser](src/test/resources/method-flow/parsing/PortParser.java) from the repository root. The example analyzes one Java source file and reports `Completion: COMPLETE`.
 
-```text
-java -jar target/aquila-graph-0.1.0-SNAPSHOT.jar analysis-targets/calculator/src/main/java --release 25
-```
+| Platform | Command |
+| --- | --- |
+| Windows PowerShell | `.\target\aquila-graph\aquila-graph.cmd src/test/resources/method-flow/parsing --release 25` |
+| Linux | `./target/aquila-graph/aquila-graph src/test/resources/method-flow/parsing --release 25` |
 
 The command accepts one source root, optional `--release 25`, and optional `--persist`. Java 25 is the default. Persistence requires the credentials and database setup in the [Neo4j runbook](deployment/neo4j/README.md).
 
@@ -48,7 +50,7 @@ Unsupported constructs block completion. The analyzer does not execute the analy
 | Repository responsibilities and lifecycle | [Repository design](docs/design/analysis-repository.md) |
 | Neo4j labels, relationships, keys, and constraints | [Stored schema](docs/repository/neo4j-schema.md) |
 | Build, tests, and quality requirements | [Build quality](docs/build-quality.md) |
-| Examples and local database operations | [Analysis targets](analysis-targets/README.md) · [Neo4j runbook](deployment/neo4j/README.md) |
+| Local database setup and publication example | [Neo4j runbook](deployment/neo4j/README.md#operations) |
 | Open prerequisites and scope boundaries | [Roadmap](docs/roadmap.md) |
 | Java 25 specifications and compiler APIs | [Official source map](docs/reference/java-25/README.md) |
 

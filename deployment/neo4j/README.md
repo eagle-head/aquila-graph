@@ -65,13 +65,13 @@ docker compose -f deployment\neo4j\compose.yaml logs neo4j
 The Compose health check calls `cypher-shell` over Bolt and executes `RETURN 1`;
 container startup alone is not treated as database readiness.
 
-Analyze and persist the calculator after exporting the same password to the
-local process:
+Once Neo4j is healthy, use the [packaged CLI](../../README.md#build-and-run)
+to analyze the port parser and persist its completed run. Set the password in
+the same PowerShell session.
 
 ```powershell
 $env:NEO4J_PASSWORD = '<the value from deployment\neo4j\.env>'
-java -jar target\aquila-graph-0.1.0-SNAPSHOT.jar `
-  analysis-targets\calculator\src\main\java --release 25 --persist
+.\target\aquila-graph\aquila-graph.cmd src/test/resources/method-flow/parsing --release 25 --persist
 ```
 
 Stop Neo4j without removing its data:
