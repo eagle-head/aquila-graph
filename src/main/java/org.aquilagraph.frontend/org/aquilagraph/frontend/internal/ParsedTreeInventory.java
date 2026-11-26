@@ -1,5 +1,13 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.api.SelectedKeyword;
+import com.sun.source.tree.MemberReferenceTree;
+import org.aquilagraph.source.admission.MemberSelectorTokens;
+import org.aquilagraph.source.api.SyntaxStructuralPath;
+import org.aquilagraph.source.api.SyntaxKind;
+import org.aquilagraph.source.api.SyntaxChild;
+import org.aquilagraph.source.api.MemberNameEvidence;
+import com.sun.source.tree.MemberSelectTree;
 import org.aquilagraph.source.admission.JavaSourceTokens;
 import org.aquilagraph.source.admission.DeclarationNameTokens;
 import org.aquilagraph.source.api.DeclarationNameEvidence;
@@ -55,6 +63,7 @@ final class ParsedTreeInventory {
   private static final int SINGLE_ORIGINAL_OWNER_COUNT = 1;
   private final Map<CompilationUnitTree, JavaSourceTokens> sourceTokens;
   private final Map<MethodInvocationTree, List<ParsedInvocationSelector>> invocationSelectors;
+  private final Map<Tree, MemberNameEvidence> memberNames;
   private final Map<Tree, DeclarationNameEvidence> declarationNames;
   private final Map<Tree, List<Expression>> writtenExpressions;
   private final JavaSourceEvidence expressionEvidence;
@@ -83,8 +92,9 @@ final class ParsedTreeInventory {
       Map<ClassTree, List<SourceSpan>> emptyDeclarations, Map<CompilationUnitTree, List<SourceSpan>> unitEmptyDeclarations,
       Map<CompilationUnitTree, SourceFile> sources, Map<CompilationUnitTree, JavaSourceTokens> tokens,
       Map<MethodInvocationTree, List<ParsedInvocationSelector>> selectors, Map<Tree, DeclarationNameEvidence> declarationNames,
-      JavaSourceEvidence evidence) {
+      Map<Tree, MemberNameEvidence> memberNames, JavaSourceEvidence evidence) {
     this.declarationNames = declarationNames;
+    this.memberNames = memberNames;
     this.sourceTokens = tokens;
     invocationSelectors = selectors;
     expressionEvidence = evidence;
@@ -132,11 +142,27 @@ final class ParsedTreeInventory {
       tokenViews.put(unit, JavaSourceTokens.capture(sources.apply(unit).map(SourceFile::content).orElse("")));
     }
     var names = new IdentityHashMap<Tree, DeclarationNameEvidence>();
+    var selectedNames = new IdentityHashMap<Tree, MemberNameEvidence>();
     var topology = JavaCoverageTopology.owners(units, sources, evidence);
     var operandOrder = ParsedOperandOrder.capture(topology, evidence);
     topology.forEach(owner -> {
       owners.computeIfAbsent(owner.tree(), ignored -> new ArrayList<>()).add(new ParsedSourceOwner(owner.treePath(),
           owner.source().sourceFileKey(), owner.path(), JavaSourceKind.valueOf(owner.tree().getKind().name()), owner.origin()));
+      if (owner.tree() instanceof MemberSelectTree select && MemberSelectorTokens.expressionSelection(owner.path())
+          && !withinTypeOnlyQualifier(owner.treePath())) {
+        var spelling = select.getIdentifier().toString();
+        if (SelectedKeyword.fromSpelling(spelling).isEmpty() && !"*".equals(spelling)) {
+          var interpreted = Optional.of(spelling).filter(SyntaxValue.WrittenIdentifier::isIdentifier);
+          var qualifier = evidence.origin(owner.unit(), owner.source(), select.getExpression());
+          var resource = owner.path().lastStep().filter(step -> step.role() == SourceOwnerPath.Role.RESOURCE).isPresent();
+          var physical = owner.origin()
+              .flatMap(range -> qualifier.flatMap(prefix -> MemberSelectorTokens
+                  .terminalIdentifier(Objects.requireNonNull(tokenViews.get(owner.unit())), range, prefix, resource)))
+              .filter(token -> interpreted.filter(token.meaning()::equals).isPresent())
+              .map(token -> new SourceSpan(owner.source().sourceFileKey(), token.start(), token.end()));
+          selectedNames.put(select, new MemberNameEvidence(interpreted, physical));
+        }
+      }
       captureDeclarationName(owner, Objects.requireNonNull(tokenViews.get(owner.unit())), evidence, names)
           .ifPresent(name -> names.put(owner.tree(), name));
       if (owner.tree() instanceof MethodInvocationTree invocation) {
@@ -167,7 +193,40 @@ final class ParsedTreeInventory {
         Collections.unmodifiableMap(modifiers), Collections.unmodifiableMap(owners), Collections.unmodifiableMap(inferredTypes),
         Collections.unmodifiableMap(lambdas), Collections.unmodifiableMap(parameterTypes), Collections.unmodifiableMap(emptyDeclarations),
         Collections.unmodifiableMap(unitEmptyDeclarations), Collections.unmodifiableMap(capturedSources),
-        Collections.unmodifiableMap(tokenViews), Collections.unmodifiableMap(selectors), Collections.unmodifiableMap(names), evidence);
+        Collections.unmodifiableMap(tokenViews), Collections.unmodifiableMap(selectors), Collections.unmodifiableMap(names),
+        Collections.unmodifiableMap(selectedNames), evidence);
+  }
+
+  private static boolean withinTypeOnlyQualifier(TreePath path) {
+    for (var parent = path.getParentPath(); parent != null
+        && parent.getLeaf() instanceof MemberSelectTree select; parent = parent.getParentPath()) {
+      var enclosing = parent.getParentPath();
+      var referenceQualifier = enclosing != null && enclosing.getLeaf() instanceof MemberReferenceTree;
+      if (SelectedKeyword.fromSpelling(select.getIdentifier().toString())
+          .filter(keyword -> keyword.hasTypeOnlyQualifier(referenceQualifier)).isPresent()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Optional<MemberNameEvidence> memberName(Tree tree) {
+    return Optional.ofNullable(memberNames.get(tree));
+  }
+
+  void appendMemberName(Tree tree, SyntaxStructuralPath path, List<SyntaxChild> children) {
+    memberName(tree).ifPresent(slot -> slot.origin().ifPresent(range -> {
+      var name = SyntaxNode.source(range.sourceFileKey(), path.child(SyntaxRole.MEMBER_NAME, 0), JavaSourceKind.IDENTIFIER,
+          SyntaxKind.MEMBER_NAME, SyntaxType.NotApplicable.INSTANCE, new SyntaxValue.MemberName(slot.spelling().orElseThrow()), List.of(),
+          Optional.empty(), range);
+      children.add(new SyntaxChild(SyntaxRole.MEMBER_NAME, 0, name));
+    }));
+  }
+
+  SyntaxValue.SelectedMember selectedMember(Tree tree, SyntaxStructuralPath path, List<SyntaxChild> children, boolean packageQualifier) {
+    appendMemberName(tree, path, children);
+    return new SyntaxValue.SelectedMember(memberName(tree).filter(name -> name.origin().isEmpty()).flatMap(MemberNameEvidence::spelling),
+        packageQualifier);
   }
 
   Optional<DeclarationNameEvidence> declarationName(Tree tree) {

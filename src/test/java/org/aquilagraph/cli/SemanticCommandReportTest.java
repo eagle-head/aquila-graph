@@ -54,7 +54,7 @@ class SemanticCommandReportTest {
       var reason = originalReasons.get(position);
       var node = assertInstanceOf(SourceQualificationReason.Node.class, reason.subject());
       var role = position == 0 ? "LOCAL_MODIFIERS" : "LOCAL_TYPE_FORM";
-      expected.addAll(List.of("Qualification: SOURCE PROFILE_RESTRICTION", "  Profile: \"java-source-bounded/3\"", "  Role: " + role,
+      expected.addAll(List.of("Qualification: SOURCE PROFILE_RESTRICTION", "  Profile: \"java-source-bounded/4\"", "  Role: " + role,
           "  Subject: \"" + node.nodeKey() + "\"", "  Subject kind: NODE", "  Subject source file: \"" + node.sourceFileKey() + "\""));
       reason.origins().forEach(origin -> expected.add(expectedOrigin(origin)));
     }

@@ -41,7 +41,7 @@ class SubjectProjectionContractTest {
       assertEquals(fact.identity(), subject.identity());
       assertEquals(fact.sourceFileKey(), subject.sourceFileKey());
       assertEquals(fact.origin(), subject.origin());
-      var expected = new ArrayList<>(List.of("Qualification: SOURCE STRUCTURAL_COVERAGE_GAP", "  Profile: \"java-source-bounded/3\"",
+      var expected = new ArrayList<>(List.of("Qualification: SOURCE STRUCTURAL_COVERAGE_GAP", "  Profile: \"java-source-bounded/4\"",
           "  Role: UNMATCHED_FACT", "  Subject: \"" + fact.identity() + "\"", "  Subject kind: FACT", "  Subject fact kind: " + fact.kind(),
           "  Subject source file: \"" + fact.sourceFileKey() + "\""));
       expected.add("  Subject fact origin: " + fact.origin().map(span -> "\"" + span.sourceFileKey() + "\" range=[" + span.startOffset()
@@ -66,7 +66,7 @@ class SubjectProjectionContractTest {
 
     // Assert
     assertEquals(address, assertInstanceOf(ReportQualification.Subject.Context.class, subject).address());
-    assertEquals("Qualification: SOURCE STRUCTURAL_COVERAGE_GAP\n  Profile: \"java-source-bounded/3\"\n  Role: COVERAGE_SUPPORT\n"
+    assertEquals("Qualification: SOURCE STRUCTURAL_COVERAGE_GAP\n  Profile: \"java-source-bounded/4\"\n  Role: COVERAGE_SUPPORT\n"
         + "  Subject: \"unavailable/TREE//role\\n\\\"/3\"\n  Subject kind: CONTEXT\n  Subject source file: \"unavailable\"\n"
         + "  Subject partition: TREE\n  Subject owner path: ROOT\n  Subject role: \"role\\n\\\"\"\n  Subject ordinal: 3\n  Origins: unavailable\n",
         prepared.error());

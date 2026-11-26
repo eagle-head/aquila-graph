@@ -439,7 +439,7 @@ final class JavaAnnotationValueProjector {
       }
       case MemberSelectTree selection -> {
         kind = SyntaxKind.ANNOTATION_NAME_REFERENCE;
-        value = new SyntaxValue.SourceSymbol(selection.getIdentifier().toString());
+        value = inventory.selectedMember(selection, path, children, false);
         reference = constantReference(treePath);
         if (reference.isPresent()) {
           failure = appendType(unit, source, selection.getExpression(), treePath, path, SyntaxRole.QUALIFIER, children, diagnostics);

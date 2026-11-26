@@ -695,7 +695,7 @@ class LocalBindingAdmissionTest {
     var access = original.aggregate().nodes().stream()
         .filter(node -> switch (node.value()) {
           case SyntaxValue.SourceSymbol symbol -> node.syntaxKind() == SyntaxKind.VARIABLE_ACCESS && symbol.name().equals(scope.accessName());
-          case SyntaxValue.FieldAccess field -> field.name().equals(scope.accessName());
+          case SyntaxValue.FieldAccess _ -> node.memberName().orElseThrow().spelling().equals(Optional.of(scope.accessName()));
           default -> false;
         })
         .filter(node -> node.semanticReference().flatMap(SemanticReference::symbolKey).filter(key(binding)::equals).isEmpty())
@@ -1555,8 +1555,12 @@ class LocalBindingAdmissionTest {
 
   private static List<SyntaxNode> named(AstResult result, String name, SyntaxKind kind) {
     return result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == kind)
-        .filter(node -> node.value() instanceof SyntaxValue.LocalDeclaration local ? local.name().equals(name)
-            : node.value(SyntaxValue.SourceSymbol.class).name().equals(name)).toList();
+        .filter(node -> switch (node.value()) {
+          case SyntaxValue.LocalDeclaration local -> local.name().equals(name);
+          case SyntaxValue.SourceSymbol symbol -> symbol.name().equals(name);
+          case SyntaxValue.MemberSelection _ -> node.memberName().orElseThrow().spelling().equals(Optional.of(name));
+          default -> throw new AssertionError("Unexpected binding access " + node.syntaxKind());
+        }).toList();
   }
 
   private static String key(SyntaxNode declaration) {

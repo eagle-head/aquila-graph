@@ -1,5 +1,6 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.admission.WrittenNameReconciliation;
 import org.aquilagraph.source.admission.CoverageAdmission;
 import org.aquilagraph.source.admission.DeclarationNameAdmission;
 import org.aquilagraph.source.admission.CoverageContextIndex;
@@ -67,7 +68,7 @@ final class JavaSourceCoverageReconciler {
     this.inventory = recovered.orElse(inventory);
     this.attributed = recovered.map(updated -> new AttributedCoverageExpectations(updated, attributed.projections())).orElse(attributed);
     contexts = recovered.map(updated -> new CoverageContextIndex(updated, this.attributed, aggregate)).orElse(original);
-    sourceAggregate = aggregate.map(value -> DeclarationNameAdmission.reconcile(value, contexts));
+    sourceAggregate = aggregate.map(value -> WrittenNameReconciliation.reconcile(value, contexts));
     actualFacts = CoverageActualFacts.capture(program, sourceAggregate);
     diagnostics = new DiagnosticAssociations(emissions);
   }
@@ -336,6 +337,10 @@ final class JavaSourceCoverageReconciler {
       var matching = owned.stream()
           .filter(fact -> actualFacts.sourceValue(fact)
               .map(syntax -> syntax.observedCompilerKind().map(value -> value.name().equals(kind)).orElse(false)
+                  || (syntax.value() instanceof SyntaxValue.MemberName name && context.memberName()
+                      .filter(evidence -> evidence.spelling().filter(name.spelling()::equals).isPresent()
+                          && evidence.origin().equals(fact.origin()))
+                      .isPresent())
                   || CoverageActualFacts.supportsNormalizedCompilerOccurrence(context, syntax)
                   || (List.of("ANNOTATION", "TYPE_ANNOTATION").contains(kind) && syntax.value() instanceof SyntaxValue.Annotation))
               .orElseGet(() -> canonicalTreeKind(kind, fact)))

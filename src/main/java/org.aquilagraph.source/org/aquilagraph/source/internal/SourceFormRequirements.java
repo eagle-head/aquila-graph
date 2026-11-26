@@ -114,9 +114,9 @@ public final class SourceFormRequirements {
       case METHOD_DECLARATION ->
         node.value(SyntaxValue.ExecutableDeclaration.class).kind() == SyntaxValue.ExecutableDeclaration.ExecutableKind.ANNOTATION_ELEMENT
             || node.optionalChild(SyntaxRole.EXECUTABLE_NAME).isPresent();
-      case COMPILATION_UNIT, MODULE_TYPE_REFERENCE, DECLARATION_NAME, METHOD_NAME, ANNOTATION, ANNOTATION_ARRAY, ANNOTATION_ARGUMENT,
-          ANNOTATION_ELEMENT_NAME, ANNOTATION_NAME_REFERENCE, ANNOTATION_CLASS_LITERAL, ANNOTATION_CAST, TYPE_DECLARATION,
-          TYPE_PARAMETER_DECLARATION, RECEIVER_PARAMETER, RECEIVER_NAME, TYPE_USE, RECORD_COMPONENT_DECLARATION, BLOCK,
+      case COMPILATION_UNIT, MODULE_TYPE_REFERENCE, MEMBER_NAME, DECLARATION_NAME, METHOD_NAME, ANNOTATION, ANNOTATION_ARRAY,
+          ANNOTATION_ARGUMENT, ANNOTATION_ELEMENT_NAME, ANNOTATION_NAME_REFERENCE, ANNOTATION_CLASS_LITERAL, ANNOTATION_CAST,
+          TYPE_DECLARATION, TYPE_PARAMETER_DECLARATION, RECEIVER_PARAMETER, RECEIVER_NAME, TYPE_USE, RECORD_COMPONENT_DECLARATION, BLOCK,
           EXPRESSION_STATEMENT, RETURN, THROW, IF, ASSERT, SYNCHRONIZED, WHILE_LOOP, DO_WHILE_LOOP, FOR_LOOP, LABELED_STATEMENT, BREAK,
           CONTINUE, CATCH, SWITCH_EXPRESSION, SWITCH_STATEMENT, YIELD, VARIABLE_ACCESS, LITERAL, UNARY, BINARY, CONDITIONAL_AND,
           CONDITIONAL_OR, ASSIGNMENT, ARRAY_ACCESS, ARRAY_LENGTH, PARENTHESIZED, CONDITIONAL_EXPRESSION, EMPTY, ANY_PATTERN ->
@@ -134,6 +134,9 @@ public final class SourceFormRequirements {
    * @return whether the facts satisfy the required relation
    */
   public static boolean supports(SyntaxNode node, AstProfile profile) {
+    if (node.memberName().filter(slot -> slot.origin().isEmpty()).isPresent()) {
+      return false;
+    }
     if (node.syntaxKind() == SyntaxKind.EMPTY && (node.structuralPath().steps().getLast().role() == SyntaxRole.TYPE_DECLARATION
         || node.structuralPath().steps().getLast().role() == SyntaxRole.COMPACT_MEMBER)) {
       return profile.supportsSourceEnvelope();

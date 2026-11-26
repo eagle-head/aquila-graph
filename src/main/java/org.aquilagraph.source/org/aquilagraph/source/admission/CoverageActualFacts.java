@@ -928,6 +928,10 @@ public final class CoverageActualFacts {
       return facts.child(owner, role, 0).map(facts::requiredSyntax).map(child -> ((SyntaxValue.DeclarationName) child.value()).spelling())
           .or(header::unlocatedName);
     }
+    if (value instanceof SyntaxValue.MemberSelection member) {
+      return facts.child(owner, SyntaxRole.MEMBER_NAME, 0).map(facts::requiredSyntax)
+          .map(child -> ((SyntaxValue.MemberName) child.value()).spelling()).or(member::name);
+    }
     if (value instanceof SyntaxValue.Symbol symbol) {
       return Optional.of(symbol.name());
     }

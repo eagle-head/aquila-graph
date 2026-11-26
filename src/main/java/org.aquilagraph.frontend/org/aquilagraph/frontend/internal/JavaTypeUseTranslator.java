@@ -128,9 +128,11 @@ final class JavaTypeUseTranslator {
       case PrimitiveTypeTree primitive -> value = new SyntaxValue.PrimitiveType(primitiveKind(primitive.getPrimitiveTypeKind()));
       case IdentifierTree identifier -> value = new SyntaxValue.SourceSymbol(identifier.getName().toString());
       case MemberSelectTree selection -> {
-        value = new SyntaxValue.SourceSymbol(selection.getIdentifier().toString());
         failure = appendQualifier(unit, sourceFile, selection.getExpression(), new TreePath(treePath, selection.getExpression()), path,
             occurrencePath, children, diagnostics);
+        value = inventory.memberName(selection).isPresent()
+            ? inventory.selectedMember(selection, path, children, false)
+            : new SyntaxValue.SourceSymbol(selection.getIdentifier().toString());
       }
       case ParameterizedTypeTree parameterized -> {
         if (parameterized.getTypeArguments().isEmpty()) {
@@ -220,8 +222,7 @@ final class JavaTypeUseTranslator {
       return SourceProjectionResult.failure(failure.orElseThrow());
     }
     if (tree instanceof MemberSelectTree selection && type instanceof SyntaxType.Resolved resolved
-        && resolved.identity().category() == JavaTypeCategory.DECLARED
-        && !(children.getFirst().node().value() instanceof SyntaxValue.PackageQualifier)
+        && resolved.identity().category() == JavaTypeCategory.DECLARED && !children.getFirst().node().value().isPackageQualifier()
         && !semantics.selectsTypeMember(treePath, new TreePath(treePath, selection.getExpression()))) {
       return SourceProjectionResult.failure(diagnostics.emit(DIAGNOSTIC_PRODUCER,
           FrontendDiagnosticFactory.otherError(sourceFile.sourceFileKey(), "frontend.inconsistent-type-member-selection",
@@ -346,10 +347,12 @@ final class JavaTypeUseTranslator {
           .failure(diagnostics.emit(DIAGNOSTIC_PRODUCER, FrontendDiagnosticFactory.otherError(sourceFile.sourceFileKey(),
               "frontend.invalid-type-name-qualifier", "A package qualifier has no supported written name", range)));
     }
-    return SourceProjectionResult.success(sourceAssociations.created(
-        SyntaxNode.source(sourceFile.sourceFileKey(), path, JavaSourceKind.valueOf(tree.getKind().name()), SyntaxKind.TYPE_USE,
-            SyntaxType.NotApplicable.INSTANCE, new SyntaxValue.PackageQualifier(name), children, Optional.empty(), range.orElseThrow()),
-        treePath));
+    return SourceProjectionResult.success(sourceAssociations.created(SyntaxNode.source(sourceFile.sourceFileKey(), path,
+        JavaSourceKind.valueOf(tree.getKind().name()), SyntaxKind.TYPE_USE, SyntaxType.NotApplicable.INSTANCE,
+        inventory.memberName(tree).isPresent()
+            ? inventory.selectedMember(tree, path, children, true)
+            : new SyntaxValue.PackageQualifier(name),
+        children, Optional.empty(), range.orElseThrow()), treePath));
   }
 
   private Optional<DiagnosticEmission> appendAnnotation(CompilationUnitTree unit, SourceFile sourceFile, AnnotationTree annotation,

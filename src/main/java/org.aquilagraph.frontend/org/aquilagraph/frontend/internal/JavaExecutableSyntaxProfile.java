@@ -1,5 +1,6 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.api.MemberNameEvidence;
 import com.sun.source.tree.ArrayAccessTree;
 import com.sun.source.tree.AssignmentTree;
 import com.sun.source.tree.AssertTree;
@@ -503,7 +504,8 @@ final class JavaExecutableSyntaxProfile extends SimpleTreeVisitor<SyntaxNodeMapp
     if (semantics.isArrayLength(selection, context.treePath())) {
       var children = new ChildMappings(context);
       children.add(SyntaxRole.QUALIFIER, selection.getExpression());
-      return accepted(SyntaxKind.ARRAY_LENGTH, new SyntaxValue.SourceSymbol(selection.getIdentifier().toString()), children);
+      return accepted(SyntaxKind.ARRAY_LENGTH,
+          new SyntaxValue.SelectedMember(inventory.memberName(selection).flatMap(MemberNameEvidence::spelling), false), children);
     }
     if (selection.getIdentifier().contentEquals(THIS_NAME) || selection.getIdentifier().contentEquals(SUPER_NAME)) {
       var receiver = selection.getIdentifier().contentEquals(THIS_NAME)
@@ -547,8 +549,8 @@ final class JavaExecutableSyntaxProfile extends SimpleTreeVisitor<SyntaxNodeMapp
     var referenceKind = element != null && element.getKind() == ElementKind.ENUM_CONSTANT
         ? ReferenceKind.ENUM_CONSTANT
         : ReferenceKind.FIELD;
-    return accepted(kind, new SyntaxValue.FieldAccess(selection.getIdentifier().toString(), receiver), children,
-        semantics.reference(context.treePath(), referenceKind));
+    return accepted(kind, new SyntaxValue.FieldAccess(inventory.memberName(selection).flatMap(MemberNameEvidence::spelling), receiver),
+        children, semantics.reference(context.treePath(), referenceKind));
   }
 
   @Override
@@ -659,7 +661,7 @@ final class JavaExecutableSyntaxProfile extends SimpleTreeVisitor<SyntaxNodeMapp
           : SyntaxValue.FieldReceiver.INSTANCE_IMPLICIT;
       var kind = SyntaxKind.FIELD_ACCESS;
       var referenceKind = element.getKind() == ElementKind.ENUM_CONSTANT ? ReferenceKind.ENUM_CONSTANT : ReferenceKind.FIELD;
-      return accepted(kind, new SyntaxValue.FieldAccess(identifier.getName().toString(), receiver), List.of(),
+      return accepted(kind, new SyntaxValue.FieldAccess(Optional.of(identifier.getName().toString()), receiver), List.of(),
           semantics.reference(context.treePath(), referenceKind));
     }
     var kind = SyntaxKind.VARIABLE_ACCESS;

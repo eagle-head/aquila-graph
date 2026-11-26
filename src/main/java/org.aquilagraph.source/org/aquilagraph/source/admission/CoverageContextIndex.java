@@ -1,5 +1,12 @@
 package org.aquilagraph.source.admission;
 
+import org.aquilagraph.source.api.SourceOwnerPath.Role;
+import org.aquilagraph.source.api.SyntaxValue.ArrayCreation;
+import java.util.Objects;
+import org.aquilagraph.source.api.JavaSourceKind;
+import org.aquilagraph.source.api.SyntaxStructuralPath;
+import org.aquilagraph.source.internal.InvocationOwnerPaths;
+import java.util.stream.Stream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -31,7 +38,8 @@ public final class CoverageContextIndex {
   private final Map<String, Map<SourceOwnerPath, String>> attributedOwners;
   private final Map<String, Map<SourceOwnerPath, WrittenExpressionRegion>> regions;
   private final Map<String, Map<SourceOwnerPath, List<SyntaxNode>>> normalizedRootCandidates;
-  private final Map<SourceContext.Address, SyntaxNode> auxiliaryCallsBySelector;
+  private final WrittenOperandPaths writtenOperands;
+  private final AuxiliaryWrittenSelectors.Index auxiliaryOccurrences;
 
   /**
    * Indexes immutable obligations and optional normalized root candidates for one input.
@@ -81,6 +89,7 @@ public final class CoverageContextIndex {
     inventory.writtenExpressions().stream().flatMap(List::stream)
         .forEach(region -> addFirst(regionEntries, region.origin().sourceFileKey(), region.compilerOwner(), region));
     regions = freezeSources(regionEntries);
+    writtenOperands = new WrittenOperandPaths(inventory);
     var roots = new HashMap<String, Map<SourceOwnerPath, List<SyntaxNode>>>();
     aggregate.ifPresent(value -> value.nodes()
         .forEach(node -> value.writtenSourceAssociation(node.nodeId()).flatMap(association -> association.normalizedExpression())
@@ -89,7 +98,8 @@ public final class CoverageContextIndex {
                 .computeIfAbsent(normalized.region().compilerOwner(), ignored -> new ArrayList<>()).add(node))));
     roots.replaceAll((source, values) -> freeze(values));
     normalizedRootCandidates = Map.copyOf(roots);
-    auxiliaryCallsBySelector = aggregate.map(value -> AuxiliaryMethodSelectors.index(value, inventory, this)).orElseGet(Map::of);
+    auxiliaryOccurrences = aggregate.map(value -> AuxiliaryWrittenSelectors.index(value, inventory, this))
+        .orElse(AuxiliaryWrittenSelectors.Index.EMPTY);
   }
 
   /**
@@ -107,7 +117,7 @@ public final class CoverageContextIndex {
         .filter(step -> step.role() == SourceOwnerPath.Role.METHOD_SELECT && step.ordinal() == 0).isEmpty()) {
       return Optional.empty();
     }
-    if (auxiliaryCallsBySelector.containsKey(address)) {
+    if (auxiliaryOccurrences.calls().containsKey(address)) {
       return Optional.of(List.of());
     }
     var callPath = address.ownerPath().parent().orElseThrow();
@@ -123,8 +133,8 @@ public final class CoverageContextIndex {
     return Optional.of(leaf.stream().toList());
   }
 
-  Map<SourceContext.Address, SyntaxNode> auxiliaryInvocations() {
-    return auxiliaryCallsBySelector;
+  AuxiliaryWrittenSelectors.Index auxiliaryWrittenSelectors() {
+    return auxiliaryOccurrences;
   }
 
   /**
@@ -151,6 +161,48 @@ public final class CoverageContextIndex {
    */
   public List<SourceContext> at(Partition partition, String source, SourceOwnerPath path) {
     return positions.getOrDefault(partition, Map.of()).getOrDefault(source, Map.of()).getOrDefault(path, List.of());
+  }
+
+  Optional<WrittenOperandPaths.Parent> originalParent(SyntaxNode node, SourceOwnerPath child, Map<String, SyntaxNode> parents) {
+    return writtenOperands.enclosing(node, child, parents).or(() -> {
+      var parent = Objects.requireNonNull(parents.get(node.nodeId()));
+      return parsedParent(parent, node.structuralPath().steps().getLast(), child)
+          .map(original -> new WrittenOperandPaths.Parent(parent, original));
+    });
+  }
+
+  private Optional<SourceOwnerPath> parsedParent(SyntaxNode parent, SyntaxStructuralPath.Step slot, SourceOwnerPath child) {
+    var direct = child.parent();
+    return Stream.of(Optional.of(child), direct, direct.flatMap(SourceOwnerPath::parent)).flatMap(Optional::stream)
+        .filter(
+            path -> at(Partition.TREE, parent.sourceFileKey(), path).stream()
+                .anyMatch(context -> context.feature().filter(feature -> feature.identifier().equals(parent.sourceKind().name())
+                    || (parent.syntaxKind() == SyntaxKind.ANNOTATION && feature.identifier().equals(JavaSourceKind.TYPE_ANNOTATION.name())))
+                    .isPresent()))
+        .filter(path -> matchesWrittenSlot(parent, path, slot, child)).findFirst();
+  }
+
+  private boolean matchesWrittenSlot(SyntaxNode parent, SourceOwnerPath owner, SyntaxStructuralPath.Step slot, SourceOwnerPath child) {
+    if (slot.role() != SyntaxRole.ANNOTATION || !(parent.value() instanceof ArrayCreation array) || array.initializer()) {
+      return InvocationOwnerPaths.matches(parent, owner, slot, child);
+    }
+    var position = slot.position();
+    var groups = array.dimensionAnnotationCounts();
+    for (var dimension = 0; dimension < groups.size(); dimension++) {
+      var group = owner.child(Role.DIMENSION_ANNOTATION_GROUP, dimension);
+      var count = 0;
+      while (!at(Partition.TREE, parent.sourceFileKey(), group.child(Role.ANNOTATION, count)).isEmpty()) {
+        count++;
+      }
+      if (count != groups.get(dimension)) {
+        return false;
+      }
+      if (position < count) {
+        return child.equals(group.child(Role.ANNOTATION, position));
+      }
+      position -= count;
+    }
+    return false;
   }
 
   OptionalLong firstTreeStart(String source, SourceOwnerPath subtree) {

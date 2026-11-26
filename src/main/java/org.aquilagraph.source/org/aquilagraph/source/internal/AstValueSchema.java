@@ -1,5 +1,6 @@
 package org.aquilagraph.source.internal;
 
+import org.aquilagraph.source.api.MemberNameEvidence;
 import org.aquilagraph.source.admission.CopiedAstValues;
 
 import java.lang.annotation.ElementType;
@@ -401,8 +402,9 @@ final class AstValueSchema {
     record(types, JavaTypeDeclarationIdentity.class, "java-type-declaration-identity", "moduleName", "binaryName");
     record(types, SyntaxValue.ModuleTypeReference.class, "syntax-value/module-type-reference", NAME_FIELD);
     record(types, SourceContext.class, "source-context", ADDRESS_FIELD, "feature", ORIGINS_FIELD, "writtenValue", "requiresAttribution",
-        "declarationName");
-    record(types, DeclarationNameEvidence.class, "declaration-name-evidence", "role", SPELLING_FIELD, "origin");
+        "declarationName", "memberName");
+    record(types, MemberNameEvidence.class, "member-name-evidence", SPELLING_FIELD, ORIGIN_FIELD);
+    record(types, DeclarationNameEvidence.class, "declaration-name-evidence", "role", SPELLING_FIELD, ORIGIN_FIELD);
     enumeration(types, SourceContext.Partition.class, "source-context/partition");
     record(types, SourceContext.Address.class, "source-context/address", SOURCE_FILE_KEY_FIELD, "partition", OWNER_PATH_FIELD, ROLE_FIELD,
         ORDINAL_FIELD);
@@ -489,6 +491,8 @@ final class AstValueSchema {
         "receiverType", "receiverOwnerKey", "receiverSimpleName", "enclosingTypeKey", THROWN_TYPES_FIELD, "defaultValue");
     record(types, SyntaxValue.FieldAccess.class, "syntax-value/field-access", NAME_FIELD, "receiver");
     record(types, SyntaxValue.Invocation.class, "syntax-value/invocation", "unlocatedName", FORM_FIELD, "semantics");
+    record(types, SyntaxValue.SelectedMember.class, "syntax-value/selected-member", NAME_FIELD, "packageQualifier");
+    record(types, SyntaxValue.MemberName.class, "syntax-value/member-name", SPELLING_FIELD);
     record(types, SyntaxValue.DeclarationName.class, "syntax-value/declaration-name", SPELLING_FIELD);
     record(types, SyntaxValue.MethodName.class, "syntax-value/method-name", SPELLING_FIELD);
     record(types, SyntaxValue.Receiver.class, "syntax-value/receiver", KIND_FIELD);
@@ -577,7 +581,7 @@ final class AstValueSchema {
         "moduleImport", "onDemand");
     enumeration(types, ElementType.class, "annotation-target");
     special(types, SyntaxNode.class, "source-node", AstValueSchema::node, SOURCE_FILE_KEY_FIELD, STRUCTURAL_PATH_FIELD, SOURCE_KIND_FIELD,
-        "syntaxKind", TYPE_FIELD, "value", CHILDREN, "semanticReference", "origin");
+        "syntaxKind", TYPE_FIELD, "value", CHILDREN, "semanticReference", ORIGIN_FIELD);
     register(types, JavaAstAggregate.class,
         new Fields(
             JavaAstAggregate.class, "source-aggregate", List.of(new Field("copiedValues", CopiedAstValues.class,

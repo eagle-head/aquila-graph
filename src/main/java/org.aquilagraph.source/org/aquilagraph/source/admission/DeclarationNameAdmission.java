@@ -20,10 +20,6 @@ import org.aquilagraph.source.api.SourceContext;
 import org.aquilagraph.source.api.JavaSourceKind;
 import org.aquilagraph.source.api.SourceCoverageInventory;
 import org.aquilagraph.source.api.LanguageFeature;
-import org.aquilagraph.source.api.SyntaxChild;
-import org.aquilagraph.source.api.SyntaxSourceContribution;
-import org.aquilagraph.source.api.SyntaxValue.NamedDeclaration;
-import org.aquilagraph.source.internal.SourceValueCapture;
 import org.aquilagraph.source.api.SourceOwnerPath;
 
 /** Corroborates a declaration's projected identifier with the independent parse and captured text. */
@@ -200,66 +196,6 @@ public final class DeclarationNameAdmission {
       return Optional.of(new SourceContext(owner.address(), owner.feature(), owner.origins(), owner.writtenValue(),
           owner.requiresAttribution(), Optional.of(identified)));
     });
-  }
-
-  /**
-   * Retains independently known spelling when a producer omitted only the projected name.
-   *
-   * @param aggregate
-   *          actual source projection
-   * @param contexts
-   *          independently captured parsed contexts
-   * @return the projection with any missing fallback spelling reconciled before facts are computed
-   */
-  public static JavaAstAggregate reconcile(JavaAstAggregate aggregate, CoverageContextIndex contexts) {
-    var spellings = new HashMap<String, String>();
-    for (var node : aggregate.nodes()) {
-      if (node.declarationName().filter(slot -> slot.spelling().isEmpty()).isPresent()) {
-        aggregate.writtenSourceAssociation(node.nodeId()).stream()
-            .flatMap(source -> contexts.at(SourceContext.Partition.TREE, source.sourceFileKey(), source.ownerPath()).stream())
-            .flatMap(context -> context.declarationName().stream()).flatMap(slot -> slot.spelling().stream()).findFirst()
-            .ifPresent(spelling -> spellings.put(node.nodeId(), spelling));
-      }
-    }
-    if (spellings.isEmpty()) {
-      return aggregate;
-    }
-    var copies = new HashMap<String, SyntaxNode>();
-    var values = SourceValueCapture.capture(aggregate);
-    var sources = values.sources().stream().map(source -> {
-      var root = reconcileNode(source.root(), spellings, copies);
-      return new SyntaxSourceContribution(source.sourceFileKey(), root,
-          source.nodes().stream().map(node -> copies.getOrDefault(node.nodeId(), node)).toList(), source.structuralEdges(),
-          source.semanticEdges());
-    }).toList();
-    var bodies = values.bodies().stream()
-        .map(body -> new CopiedAstValues.Body(body.methodKey(), copies.getOrDefault(body.root().nodeId(), body.root()), body.origin(),
-            body.uses(), body.invocations(), body.staticAccesses(), body.concatenations(), body.constructors(),
-            body.attributedOccurrences()))
-        .toList();
-    var scopes = values.scopes().stream()
-        .map(scope -> new CopiedAstValues.Scope(scope.scope(), copies.getOrDefault(scope.root().nodeId(), scope.root()), scope.uses(),
-            scope.invocations(), scope.staticAccesses(), scope.concatenations(), scope.attributedOccurrences()))
-        .toList();
-    return AstValueAdmission.admit(new CopiedAstValues(values.snapshot(), sources, bodies, values.memberOrders(), values.associations(),
-        values.declarationTypes(), scopes));
-  }
-
-  private static SyntaxNode reconcileNode(SyntaxNode node, Map<String, String> spellings, Map<String, SyntaxNode> copies) {
-    var children = node.children().stream()
-        .map(child -> new SyntaxChild(child.role(), child.position(), reconcileNode(child.node(), spellings, copies))).toList();
-    var spelling = spellings.get(node.nodeId());
-    if (spelling == null && node.children().stream().noneMatch(child -> copies.containsKey(child.node().nodeId()))) {
-      return node;
-    }
-    var value = spelling == null ? node.value() : node.value(NamedDeclaration.class).withUnlocatedSpelling(spelling);
-    var updated = node.origin()
-        .map(origin -> SyntaxNode.source(node.sourceFileKey(), node.structuralPath(), node.sourceKind(), node.syntaxKind(), node.type(),
-            value, children, node.semanticReference(), origin))
-        .orElseGet(() -> SyntaxNode.withoutDirectSource(node.sourceFileKey(), node.structuralPath(), node.sourceKind(), node.syntaxKind(),
-            node.type(), value, children, node.semanticReference()));
-    copies.put(node.nodeId(), updated);
-    return updated;
   }
 
   static void validate(JavaAstAggregate aggregate, CoverageContextIndex contexts) {

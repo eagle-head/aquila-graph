@@ -1,5 +1,6 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.admission.MemberSelectorTokens;
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.Tree;
 import com.sun.source.util.TreePath;
@@ -191,7 +192,10 @@ final class JavaExecutableProjectionProof {
       throw new IllegalArgumentException("A direct occurrence requires its exact parsed source association");
     }
     // An unavailable direct position remains eligible for attributed-only retention and diagnostics.
-    if (node.origin().isPresent() && captured.filter(association -> matchesSourceOccurrence(node, association)).isEmpty()) {
+    if (node.origin().isPresent() && captured
+        .filter(association -> matchesSourceOccurrence(node, association)
+            || MemberSelectorTokens.matchesBareResource(node, association, inventory.tokens(binding.compilerAnchor().getCompilationUnit())))
+        .isEmpty()) {
       throw new IllegalArgumentException("A direct occurrence requires its exact captured source occurrence");
     }
   }

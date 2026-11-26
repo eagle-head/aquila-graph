@@ -1,5 +1,8 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.api.SelectedKeyword;
+import org.aquilagraph.source.api.SyntaxValue.WrittenIdentifier;
+import com.sun.source.tree.IdentifierTree;
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.BlockTree;
 import com.sun.source.tree.CompilationUnitTree;
@@ -67,13 +70,10 @@ final class JavaSourceCoverageCapture {
         .toList();
     var contexts = new ArrayList<SourceContext>();
     for (var owner : owners) {
-      var originalSelector = owner.path().lastStep().filter(step -> step.role() == Role.METHOD_SELECT && step.ordinal() == 0)
-          .flatMap(step -> parsed.treeInventory().invocationSelector(Objects.requireNonNull(owner.treePath().getParentPath())))
-          .filter(selector -> JavaProjectionIdentity.sameTreePath(selector.selectorPath(), owner.treePath()))
-          .flatMap(JavaSourceCoverageCapture::selectorValue);
       contexts.add(new SourceContext(address(owner, Partition.TREE, "tree", 0),
           Optional.of(new LanguageFeature(LanguageFeatureCategory.COMPILER_TREE_KIND, owner.tree().getKind().name())),
-          owner.origin().stream().toList(), originalSelector, false, parsed.treeInventory().declarationName(owner.tree())));
+          owner.origin().stream().toList(), originalTreeValue(parsed, owner), false, parsed.treeInventory().declarationName(owner.tree()),
+          parsed.treeInventory().memberName(owner.tree())));
     }
     var descriptors = new LinkedHashMap<SourceContext.Address, SemanticDescriptor>();
     if (policy.profile().supportsModuleServices()) {
@@ -163,6 +163,21 @@ final class JavaSourceCoverageCapture {
     return new JavaSourceCoverageCapture(
         new SourceCoverageInventory(snapshot, coverage.release(), coverage.contractIdentity(), contexts, Optional.of(expressionRegions)),
         descriptors, parsed.sourceEvidence(), policy);
+  }
+
+  private static Optional<CoveragePropertyValue> originalTreeValue(ParsedJavaSource parsed, JavaCoverageTopology.Owner owner) {
+    var methodSelect = owner.path().lastStep().filter(step -> step.role() == Role.METHOD_SELECT);
+    if (methodSelect.isEmpty() && owner.tree() instanceof MemberSelectTree select) {
+      return SelectedKeyword.fromSpelling(select.getIdentifier().toString()).map(SourceContext::selectedKeywordValue);
+    }
+    if (methodSelect.isEmpty() && owner.origin().isEmpty() && owner.tree() instanceof IdentifierTree identifier) {
+      return Optional.of(identifier.getName().toString()).filter(WrittenIdentifier::isIdentifier)
+          .map(SourceContext::unlocatedIdentifierValue);
+    }
+    return methodSelect.filter(step -> step.ordinal() == 0)
+        .flatMap(step -> parsed.treeInventory().invocationSelector(Objects.requireNonNull(owner.treePath().getParentPath())))
+        .filter(selector -> JavaProjectionIdentity.sameTreePath(selector.selectorPath(), owner.treePath()))
+        .flatMap(JavaSourceCoverageCapture::selectorValue);
   }
 
   private static Optional<CoveragePropertyValue> selectorValue(ParsedInvocationSelector selector) {

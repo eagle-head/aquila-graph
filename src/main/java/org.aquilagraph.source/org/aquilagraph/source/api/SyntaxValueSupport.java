@@ -36,6 +36,10 @@ final class SyntaxValueSupport {
     return !RESTRICTED_TYPE_NAMES.contains(value) && isIdentifier(value);
   }
 
+  static void requireOptionalIdentifier(Optional<String> spelling) {
+    Objects.requireNonNull(spelling, "spelling").ifPresent(SyntaxValueSupport::requireMethodName);
+  }
+
   static void requireMethodName(String value) {
     if (!isMethodName(Objects.requireNonNull(value, "spelling"))) {
       throw new IllegalArgumentException("A written method name requires an interpreted Java identifier");
