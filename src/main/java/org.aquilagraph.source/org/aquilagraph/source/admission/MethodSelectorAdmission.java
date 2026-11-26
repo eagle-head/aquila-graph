@@ -71,7 +71,7 @@ final class MethodSelectorAdmission {
         }
       }
     }
-    contexts.auxiliaryInvocations().forEach((address, call) -> {
+    contexts.auxiliaryWrittenSelectors().calls().forEach((address, call) -> {
       var selector = contexts.context(address).orElseThrow();
       var original = contexts.at(SourceContext.Partition.TREE, call.sourceFileKey(), address.ownerPath().parent().orElseThrow()).getFirst();
       if (call.origin().isPresent() && !original.origins().isEmpty() && !original.origins().equals(call.origin().stream().toList())) {

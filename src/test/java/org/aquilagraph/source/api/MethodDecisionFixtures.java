@@ -149,7 +149,7 @@ final class MethodDecisionFixtures {
   static SyntaxNode field(SyntaxStructuralPath path, SyntaxKind kind, SyntaxValue.FieldReceiver receiver, ReferenceKind referenceKind) {
     var children = receiver.hasReceiverExpression()
         ? List.of(new SyntaxChild(SyntaxRole.RECEIVER, 0, literal(path.child(SyntaxRole.RECEIVER, 0), OBJECT))) : List.<SyntaxChild>of();
-    return node(path, JavaSourceKind.IDENTIFIER, kind, new SyntaxType.Resolved(INT), new SyntaxValue.FieldAccess("field", receiver),
+    return node(path, JavaSourceKind.IDENTIFIER, kind, new SyntaxType.Resolved(INT), new SyntaxValue.FieldAccess(Optional.of("field"), receiver),
         children, Optional.of(reference(referenceKind, MEMBER)));
   }
 

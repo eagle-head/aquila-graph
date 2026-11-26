@@ -1,5 +1,6 @@
 package org.aquilagraph.source.internal;
 
+import org.aquilagraph.source.api.SyntaxValue;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Map;
@@ -61,10 +62,38 @@ public final class InvocationOwnerPaths {
    * @return whether the structural relationship identifies that child
    */
   public static boolean matches(SyntaxNode parent, SourceOwnerPath parentPath, SyntaxStructuralPath.Step slot, SourceOwnerPath parsed) {
+    if (parent.value() instanceof SyntaxValue.TypeDeclaration type) {
+      if (slot.role() == SyntaxRole.RECORD_COMPONENT) {
+        return parsed.equals(parentPath.child(Role.MEMBER, slot.position()));
+      }
+      if (slot.role() == SyntaxRole.MEMBER) {
+        var members = parent.children(SyntaxRole.MEMBER);
+        var empties = Math
+            .toIntExact(members.subList(0, slot.position()).stream().filter(member -> member.syntaxKind() == SyntaxKind.EMPTY).count());
+        if (members.get(slot.position()).syntaxKind() == SyntaxKind.EMPTY) {
+          return parsed.equals(parentPath.child(Role.EMPTY_DECLARATION, empties));
+        }
+        // Parsed members include the record header. Published members include empty declarations.
+        return parsed.equals(parentPath.child(Role.MEMBER, type.shape().recordComponents() + slot.position() - empties));
+      }
+    }
+    if (parent.value() instanceof SyntaxValue.AnnotationArgument argument && slot.role() == SyntaxRole.VALUE) {
+      return argument.explicitName().isPresent() ? parsed.equals(parentPath.child(Role.EXPRESSION, 0)) : parsed.equals(parentPath);
+    }
+    if (slot.role() == SyntaxRole.ANNOTATION_ARGUMENT) {
+      return parsed.equals(parentPath.child(Role.ARGUMENT, slot.position()));
+    }
+    if (slot.role() == SyntaxRole.ANNOTATION) {
+      return parsed.equals(parentPath.child(Role.ANNOTATION, slot.position()))
+          || parsed.equals(parentPath.child(Role.MODIFIERS, 0).child(Role.ANNOTATION, slot.position()));
+    }
+    if (parent.syntaxKind() == SyntaxKind.ANNOTATION_ARRAY && slot.role() == SyntaxRole.VALUE) {
+      return parsed.equals(parentPath.child(Role.ARRAY_INITIALIZER, slot.position()));
+    }
     if (parent.syntaxKind() == SyntaxKind.ENUM_CONSTANT_DECLARATION && slot.role() == SyntaxRole.ARGUMENT) {
       return parsed.equals(parentPath.child(Role.INITIALIZER, 0).child(Role.ARGUMENT, slot.position()));
     }
-    if (slot.role() == SyntaxRole.RECEIVER || slot.role() == SyntaxRole.QUALIFIER) {
+    if (slot.role() == SyntaxRole.RECEIVER || slot.role() == SyntaxRole.QUALIFIER || slot.role() == SyntaxRole.TYPE_QUALIFIER) {
       var selector = parent.sourceKind() == JavaSourceKind.METHOD_INVOCATION ? parentPath.child(Role.METHOD_SELECT, 0) : parentPath;
       return parsed.equals(selector.child(Role.TYPE_QUALIFIER, slot.position()));
     }

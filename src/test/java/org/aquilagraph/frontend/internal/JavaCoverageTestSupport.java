@@ -115,12 +115,16 @@ public final class JavaCoverageTestSupport {
     return withMissingEndpoint(result, new TreeEndpointGap(Kind.PARAMETERIZED_TYPE, typeArgument, missingEnd));
   }
 
+  public static AstResult withMissingIdentifierEndpoint(AstResult result, SourceSpan identifier, boolean missingEnd) {
+    return withMissingEndpoint(result, new TreeEndpointGap(Kind.IDENTIFIER, identifier, missingEnd));
+  }
+
   public static AstResult withMissingInvocationEndpoint(AstResult result, SourceSpan invocation, boolean missingEnd) {
     return withMissingEndpoint(result, new TreeEndpointGap(Kind.METHOD_INVOCATION, invocation, missingEnd));
   }
 
-  static AstResult withMissingMemberSelectorEnd(AstResult result, SourceSpan selector) {
-    return withMissingEndpoint(result, new TreeEndpointGap(Kind.MEMBER_SELECT, selector, true));
+  public static AstResult withMissingMemberSelectorEndpoint(AstResult result, SourceSpan selector, boolean missingEnd) {
+    return withMissingEndpoint(result, new TreeEndpointGap(Kind.MEMBER_SELECT, selector, missingEnd));
   }
 
   private static AstResult withMissingEndpoint(AstResult result, TreeEndpointGap gap) {

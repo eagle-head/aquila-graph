@@ -148,6 +148,9 @@ final class JavaWrittenAttachmentProjector {
         }
       }
       case MemberSelectTree selection -> {
+        if (original.value() instanceof SyntaxValue.MemberSelection) {
+          treeInventory.appendMemberName(selection, path, children);
+        }
         if (original.syntaxKind() == SyntaxKind.CLASS_LITERAL) {
           complete = appendType(selection.getExpression(), SyntaxRole.TYPE_OPERAND, 0, path, children, context);
         } else if ((original.syntaxKind() == SyntaxKind.FIELD_ACCESS

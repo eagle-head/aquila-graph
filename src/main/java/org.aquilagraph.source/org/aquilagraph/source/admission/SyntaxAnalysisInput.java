@@ -104,6 +104,7 @@ public record SyntaxAnalysisInput(InputSnapshot snapshot, AnalysisEnvironmentSna
     aggregate.ifPresent(value -> {
       MethodSelectorAdmission.validate(value, contexts);
       DeclarationNameAdmission.validate(value, contexts);
+      MemberSelectorAdmission.validate(value, contexts, evidence.writtenInventory());
     });
     ModuleServiceFacts.validateKnownOperands(evidence, facts);
     aggregate.ifPresent(value -> CoverageActualFacts.validateDeclarationMemberOrders(program, value));

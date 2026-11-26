@@ -227,7 +227,7 @@ final class JavaAnnotationCompleteness {
     } else if (actual.syntaxKind() != SyntaxKind.ANNOTATION_ARGUMENT) {
       checkExpression(source, expected, actual);
     }
-    if (actual.children().size() != expected.children().size()) {
+    if (actual.children().stream().filter(child -> child.role() != SyntaxRole.MEMBER_NAME).count() != expected.children().size()) {
       mismatch(source, expected, actual, "written child inventory");
     }
     for (var branch : expected.children()) {
@@ -262,7 +262,11 @@ final class JavaAnnotationCompleteness {
       case TYPE_USE -> packageQualifier ? SyntaxType.NotApplicable.INSTANCE : semantics.explicitType(expected.compilerAnchor());
       default -> semantics.type(expected.compilerAnchor());
     };
-    if (!actual.value().equals(expectedValue) || !actual.type().equals(expectedType)) {
+    var sameValue = (actual.value() instanceof SyntaxValue.SelectedMember && expected.value() instanceof SyntaxValue.SourceSymbol symbol)
+        ? (actual.value().isPackageQualifier() == packageQualifier
+            && actual.memberName().orElseThrow().spelling().filter(symbol.name()::equals).isPresent())
+        : actual.value().equals(expectedValue);
+    if (!sameValue || !actual.type().equals(expectedType)) {
       mismatch(source, expected, actual, "written value or attributed expression type");
     }
     var reference = Optional.empty();

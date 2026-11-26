@@ -145,9 +145,9 @@ class CompilationUnitAdmissionTest {
     var profileError = assertThrows(AstContractException.class, () -> AstResultAdmission.admit(input, AstProfile.JAVA_SOURCE_DECLARATIONS, "javac-public/6"));
     // Assert
     assertTrue(profileError.getMessage().contains("profile"), profileError.toString());
-    assertEquals("javac-public/20", ast.identity().semanticProductionRevision());
-    assertEquals("java-source/27", ast.identity().sourceModelVersion());
-    assertEquals("java-source-expanded/22", ast.profile().version());
+    assertEquals("javac-public/21", ast.identity().semanticProductionRevision());
+    assertEquals("java-source/28", ast.identity().sourceModelVersion());
+    assertEquals("java-source-expanded/30", ast.profile().version());
   }
 
   @TestFactory

@@ -358,6 +358,10 @@ public final class CfgAdmission {
   }
 
   private static boolean hasMissingRuntimeDecisions(SyntaxNode node, MethodSyntax syntax) {
+    if ((node.syntaxKind() == SyntaxKind.FIELD_ACCESS || node.syntaxKind() == SyntaxKind.ARRAY_LENGTH)
+        && node.memberName().filter(slot -> slot.spelling().isEmpty()).isPresent()) {
+      return true;
+    }
     if (isStaticAccess(node)) {
       var access = syntax.staticAccess(node.nodeId());
       if (access.isEmpty() || access.orElseThrow().declaringOwner().knownValue().isEmpty() || node.requiredReference().symbolKey().isEmpty()

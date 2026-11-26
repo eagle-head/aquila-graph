@@ -131,6 +131,7 @@ public final class CoverageAdmission {
       validateContext(coverage, contexts.get(index), evidence.outcomes().get(index), evidence, emissions, lookup);
     }
     DeclarationNameAdmission.validatePopulation(inventory, lookup);
+    MemberSelectorAdmission.validatePopulation(inventory, lookup);
     var unmatched = new HashSet<String>();
     for (var fact : evidence.unmatchedFacts()) {
       if (!contexts.stream().map(SourceContext::address).toList().contains(fact.owner())
@@ -344,9 +345,9 @@ public final class CoverageAdmission {
     var semantic = context.address().partition() == SourceContext.Partition.TYPE
         || context.address().partition() == SourceContext.Partition.ATTRIBUTED_PROPERTY
         || context.address().partition() == SourceContext.Partition.MODULE_ENDPOINT;
-    if (context.address().partition() != SourceContext.Partition.TRANSLATION && (context.requiresAttribution() != semantic
-        || (context.address().partition() == SourceContext.Partition.WRITTEN_PROPERTY || context.parsedMethodName().isPresent()
-            || context.parsedConstructorForm().isPresent()) != context.writtenValue().isPresent())) {
+    if (context.address().partition() != SourceContext.Partition.TRANSLATION
+        && (context.requiresAttribution() != semantic || (context.address().partition() != SourceContext.Partition.TREE
+            && (context.address().partition() == SourceContext.Partition.WRITTEN_PROPERTY) != context.writtenValue().isPresent()))) {
       throw new IllegalArgumentException("Context evidence must use its exact written or attributed expectation stage");
     }
   }

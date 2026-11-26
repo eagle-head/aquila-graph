@@ -235,14 +235,14 @@ final class AnnotationAttachmentAdmission {
       if (next.size() != UNIQUE_TYPE_CHILD_COUNT) {
         throw new IllegalArgumentException("An annotation has no complete written closest type");
       }
-      if (current.sourceKind() == JavaSourceKind.MEMBER_SELECT && !(next.getFirst().value() instanceof SyntaxValue.PackageQualifier)
+      if (current.sourceKind() == JavaSourceKind.MEMBER_SELECT && !next.getFirst().value().isPackageQualifier()
           && current.type() instanceof SyntaxType.Resolved resolved
           && resolved.structure().orElseThrow() instanceof JavaTypeStructure.Declared declared && declared.enclosingType().isEmpty()) {
         return Optional.empty();
       }
       current = next.getFirst();
     }
-    if (current.value() instanceof SyntaxValue.PackageQualifier) {
+    if (current.value().isPackageQualifier()) {
       return Optional.empty();
     }
     return Optional.of(new AnnotationTypeLocation.Written(current.nodeId()));

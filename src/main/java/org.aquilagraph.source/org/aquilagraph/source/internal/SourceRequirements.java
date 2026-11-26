@@ -239,7 +239,10 @@ public final class SourceRequirements {
   }
 
   private static void collectSourceGaps(SyntaxNode node, AstProfile profile, List<SourceQualificationReason> reasons) {
-    if (node.value() instanceof SyntaxValue.PackageQualifier) {
+    if (node.value().isPackageQualifier()) {
+      if (node.memberName().filter(slot -> slot.origin().isEmpty()).isPresent()) {
+        reasons.add(nodeReason(Category.STRUCTURAL_COVERAGE_GAP, EvidenceRole.SOURCE_FORM, node));
+      }
       return;
     }
     if (!SourceFormRequirements.supports(node, profile)) {
@@ -279,7 +282,8 @@ public final class SourceRequirements {
     var auxiliary = execution.source().methodBodyOrigin(execution.scopeKey()).filter(origin -> origin != MethodBodyOrigin.SOURCE_AST)
         .isPresent();
     for (var node : SourceExecutionTraversal.nodes(execution.root())) {
-      if (auxiliary && node.syntaxKind() == SyntaxKind.INVOCATION && !SourceFormRequirements.hasRequiredMethodName(node)) {
+      if (auxiliary && ((node.syntaxKind() == SyntaxKind.INVOCATION && !SourceFormRequirements.hasRequiredMethodName(node))
+          || node.memberName().filter(slot -> slot.origin().isEmpty()).isPresent())) {
         reasons.add(nodeReason(Category.STRUCTURAL_COVERAGE_GAP, EvidenceRole.SOURCE_FORM, node));
       }
       if (isStaticMember(node) && execution.staticAccess(node.nodeId()).flatMap(value -> value.declaringOwner().knownValue())

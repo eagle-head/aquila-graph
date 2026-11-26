@@ -1,5 +1,7 @@
 package org.aquilagraph.source.internal;
 
+import org.aquilagraph.source.api.MemberNameEvidence;
+import org.aquilagraph.source.admission.MemberSelectorTokens;
 import org.aquilagraph.source.api.CompilerExpressionAnchor;
 import org.aquilagraph.source.api.DecimalMinimumOperand;
 import org.aquilagraph.source.api.JavaSourceKind;
@@ -46,7 +48,24 @@ final class WrittenSourceValidation {
     var ownedNames = new HashSet<SourceSpan>();
     for (var node : nodes) {
       var association = associations.get(node.nodeId());
-      if (node.value() instanceof SyntaxValue.DeclarationName name) {
+      if (node.syntaxKind() == SyntaxKind.FIELD_ACCESS && node.sourceKind() == JavaSourceKind.IDENTIFIER) {
+        node.origin().ifPresent(range -> {
+          var tokens = tokenViews.computeIfAbsent(node.sourceFileKey(),
+              key -> JavaSourceTokens.capture(Objects.requireNonNull(sources.get(key)).content()));
+          var enclosing = Optional.ofNullable(parents.get(node)).flatMap(SyntaxNode::origin);
+          if (enclosing
+              .filter(parent -> range.startOffset() < parent.startOffset() || range.endOffsetExclusive() > parent.endOffsetExclusive())
+              .isPresent()) {
+            throw new IllegalArgumentException("A bare field identifier must be inside its grammatical parent");
+          }
+          var written = tokens.within(range.startOffset(), range.endOffsetExclusive());
+          if (written.size() != 1 || written.getFirst().kind() != JavaSourceTokens.Kind.IDENTIFIER || !written.getFirst().occupies(range)
+              || !node.memberName().flatMap(MemberNameEvidence::spelling).equals(Optional.of(written.getFirst().meaning()))
+              || !ownedNames.add(range)) {
+            throw new IllegalArgumentException("A bare field must identify its one written identifier");
+          }
+        });
+      } else if (node.value() instanceof SyntaxValue.DeclarationName name) {
         var parent = parents.get(node);
         if (association != null || parent == null) {
           throw new IllegalArgumentException("A declaration identifier must be a grammatical child of its parsed declaration");
@@ -62,6 +81,22 @@ final class WrittenSourceValidation {
         if (!node.origin().equals(DeclarationNameTokens.locate(tokens, parent.origin().orElseThrow(), slot, anchor, name.spelling()))
             || !ownedNames.add(node.origin().orElseThrow())) {
           throw new IllegalArgumentException("Declaration name contradicts its grammatical identifier range");
+        }
+      } else if (node.value() instanceof SyntaxValue.MemberName name) {
+        var parent = parents.get(node);
+        if (parent == null || association != null || !ownedNames.add(node.origin().orElseThrow())) {
+          throw new IllegalArgumentException("A selected member requires a unique physical token on its grammatical parent");
+        }
+        var qualifier = parent.children().stream().filter(child -> child.role() == SyntaxRole.QUALIFIER
+            || child.role() == SyntaxRole.RECEIVER || child.role() == SyntaxRole.TYPE_QUALIFIER).findFirst();
+        var tokens = tokenViews.computeIfAbsent(node.sourceFileKey(),
+            key -> JavaSourceTokens.capture(Objects.requireNonNull(sources.get(key)).content()));
+        var resource = parent.structuralPath().steps().getLast().role() == SyntaxRole.RESOURCE;
+        if (qualifier.isPresent() && qualifier.orElseThrow().node().origin()
+            .flatMap(prefix -> MemberSelectorTokens.terminalIdentifier(tokens, parent.origin().orElseThrow(), prefix, resource))
+            .filter(token -> token.meaning().equals(name.spelling())).filter(token -> token.occupies(node.origin().orElseThrow()))
+            .isEmpty()) {
+          throw new IllegalArgumentException("Selected member does not follow its own qualifier");
         }
       } else if (node.value() instanceof SyntaxValue.MethodName name) {
         var parent = parents.get(node);
@@ -239,6 +274,9 @@ final class WrittenSourceValidation {
     }
     if (node.origin().equals(association.origin())) {
       return true;
+    }
+    if (source != null && node.syntaxKind() == SyntaxKind.FIELD_ACCESS) {
+      return MemberSelectorTokens.matchesBareResource(node, association, JavaSourceTokens.capture(source.content()));
     }
     return source != null && node.value() instanceof SyntaxValue.CompilationUnit unit
         && unit.form() == SyntaxValue.CompilationUnitForm.COMPACT && association.sourceKind() == JavaSourceKind.COMPILATION_UNIT

@@ -140,12 +140,16 @@ public final class CoverageSourceProjection {
       case SyntaxValue.ImportDeclaration declaration -> structure(Tag.IMPORT_DECLARATION,
           field(NAME_FIELD, text(declaration.qualifiedName())), field("staticImport", flag(declaration.staticImport())),
           field("moduleImport", flag(declaration.moduleImport())), field("onDemand", flag(declaration.onDemand())));
-      case SyntaxValue.FieldAccess field ->
-        structure(Tag.FIELD_ACCESS, field(NAME_FIELD, text(field.name())), field("receiver", named(field.receiver())));
+      case SyntaxValue.FieldAccess field -> structure(Tag.FIELD_ACCESS,
+          field(NAME_FIELD, optional(field.name(), CoverageSourceProjection::text)), field("receiver", named(field.receiver())));
       case SyntaxValue.Invocation invocation ->
         structure(Tag.INVOCATION, field("unlocatedName", optional(invocation.unlocatedName(), CoverageSourceProjection::text)),
             field(FORM_FIELD, named(invocation.form())),
             field("semantics", optional(invocation.semantics(), CoverageEvidenceValue.Invocation::new)));
+      case SyntaxValue.SelectedMember member ->
+        structure(Tag.SELECTED_MEMBER, field(NAME_FIELD, optional(member.name(), CoverageSourceProjection::text)),
+            field("packageQualifier", flag(member.packageQualifier())));
+      case SyntaxValue.MemberName name -> structure(Tag.MEMBER_NAME, field("spelling", text(name.spelling())));
       case SyntaxValue.DeclarationName name -> structure(Tag.DECLARATION_NAME, field("spelling", text(name.spelling())));
       case SyntaxValue.MethodName name -> structure(Tag.METHOD_NAME, field("spelling", text(name.spelling())));
       case SyntaxValue.Receiver receiver -> structure(Tag.RECEIVER, field(KIND_FIELD, named(receiver.kind())));

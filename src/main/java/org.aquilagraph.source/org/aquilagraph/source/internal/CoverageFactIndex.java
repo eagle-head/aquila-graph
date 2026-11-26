@@ -1,5 +1,7 @@
 package org.aquilagraph.source.internal;
 
+import org.aquilagraph.source.api.SyntaxRole;
+import org.aquilagraph.source.api.DeclarationNameEvidence;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -85,7 +87,7 @@ final class CoverageFactIndex {
     private final Map<SourceOwnerPath, Map<List<SourceSpan>, List<Entry>>> observations;
     private final Map<SyntaxStructuralPath, List<Entry>> structures;
     private final Map<Integer, List<String>> canonicalDeclarations;
-    private final Map<Integer, SyntaxStructuralPath> declarationHeaders;
+    private final Map<Integer, SyntaxStructuralPath> nameOwners;
 
     private SourceIndex(List<Entry> entries, Map<String, CoverageSyntaxFactValue> syntaxValues) {
       ordered = List.copyOf(entries);
@@ -112,7 +114,7 @@ final class CoverageFactIndex {
         var syntax = reference.kind() == CoverageFactReference.Kind.SYNTAX ? syntaxValues.get(reference.identity()) : null;
         if (syntax != null) {
           canonicalEntries.put(entry.ordinal(), canonicalOwners(syntax.value()));
-          if (syntax.value() instanceof SyntaxValue.NamedDeclaration) {
+          if (syntax.value() instanceof SyntaxValue.NamedDeclaration || syntax.value() instanceof SyntaxValue.MemberSelection) {
             headers.put(entry.ordinal(), syntax.structuralPath());
           }
           add(structureEntries, syntax.structuralPath(), entry);
@@ -133,7 +135,7 @@ final class CoverageFactIndex {
       observations = Map.copyOf(observationEntries);
       structures = freeze(structureEntries);
       canonicalDeclarations = Map.copyOf(canonicalEntries);
-      declarationHeaders = Map.copyOf(headers);
+      nameOwners = Map.copyOf(headers);
     }
 
     private List<CoverageFactReference> ownedBy(SourceContext context) {
@@ -141,10 +143,12 @@ final class CoverageFactIndex {
       var selected = new TreeMap<Integer, Entry>();
       var original = owners.getOrDefault(path, List.of());
       include(selected, original);
-      context.declarationName().ifPresent(name -> original.forEach(entry -> {
-        var header = declarationHeaders.get(entry.ordinal());
+      var nameRole = context.declarationName().map(DeclarationNameEvidence::role)
+          .or(() -> context.memberName().map(name -> SyntaxRole.MEMBER_NAME));
+      nameRole.ifPresent(role -> original.forEach(entry -> {
+        var header = nameOwners.get(entry.ordinal());
         if (header != null) {
-          include(selected, structures.getOrDefault(header.child(name.role(), 0), List.of()));
+          include(selected, structures.getOrDefault(header.child(role, 0), List.of()));
         }
       }));
       if (context.address().partition() == SourceContext.Partition.WRITTEN_EXPRESSION) {

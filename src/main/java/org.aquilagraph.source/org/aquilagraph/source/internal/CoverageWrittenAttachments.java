@@ -1,5 +1,6 @@
 package org.aquilagraph.source.internal;
 
+import org.aquilagraph.source.api.WrittenSourceAssociation;
 import java.util.List;
 import java.util.Optional;
 import org.aquilagraph.source.admission.CoverageActualFactView;
@@ -64,8 +65,13 @@ public final class CoverageWrittenAttachments {
     for (var index = 0; index < children.size(); index++) {
       var child = children.get(index);
       var item = expected.items().get(index);
-      var text = actualFacts.capturedText(child);
-      if (text.isEmpty() || writtenItem(actualFacts.requiredSyntax(child), index, text.orElseThrow()).filter(item::equals).isEmpty()) {
+      var syntax = actualFacts.requiredSyntax(child);
+      var resource = syntax.sourceAssociation()
+          .filter(
+              association -> association.ownerPath().lastStep().filter(step -> step.role() == SourceOwnerPath.Role.RESOURCE).isPresent())
+          .flatMap(WrittenSourceAssociation::origin);
+      var text = resource.map(span -> actualFacts.capturedText(child, span)).or(() -> actualFacts.capturedText(child));
+      if (text.isEmpty() || writtenItem(syntax, index, text.orElseThrow()).filter(item::equals).isEmpty()) {
         return false;
       }
     }

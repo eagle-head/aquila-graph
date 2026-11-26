@@ -194,14 +194,15 @@ class ExecutableTopologyContractTest {
           // Assert
           for (var ast : results) {
             var length = only(ast, SyntaxKind.ARRAY_LENGTH);
-            assertEquals("length", length.value(SyntaxValue.SourceSymbol.class).name());
+            assertEquals("length", length.memberName().orElseThrow().spelling().orElseThrow());
             assertEquals("int", length.resolvedType().orElseThrow().erasedName());
-            assertEquals(List.of(SyntaxRole.QUALIFIER), length.children().stream().map(child -> child.role()).toList());
+            assertEquals(List.of(SyntaxRole.QUALIFIER, SyntaxRole.MEMBER_NAME), length.children().stream().map(child -> child.role()).toList());
             var qualifier = length.requiredChild(SyntaxRole.QUALIFIER);
             assertEquals(variant.qualifierKind(), qualifier.syntaxKind());
             assertEquals("java.lang.String[]", qualifier.resolvedType().orElseThrow().erasedName());
             var start = source.indexOf(variant.expression());
             assertSpan(source, length, variant.expression(), start);
+            assertSpan(source, length.requiredChild(SyntaxRole.MEMBER_NAME), "length", start + variant.expression().length() - "length".length());
             assertSpan(source, qualifier, variant.qualifier(), start);
             assertEquals(length.structuralPath().child(SyntaxRole.QUALIFIER, 0), qualifier.structuralPath());
             assertTrue(length.semanticReference().flatMap(reference -> reference.symbolKey()).isEmpty());

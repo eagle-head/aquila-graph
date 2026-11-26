@@ -189,6 +189,31 @@ class Neo4jAstResultCodecTest {
   }
 
   @Test
+  void givenStoredSelectedMember_whenItsProjectedNameChanges_thenReadbackRefusesTheConflictingOccurrence() throws IOException {
+    // Arrange
+    var outcome = produce("class Stored { int field; int read(){return this.field;} }");
+    var codec = new Neo4jAstResultCodec();
+    var projection = codec.map(outcome);
+    var owner = outcome.result().orElseThrow().aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.FIELD_ACCESS).findFirst().orElseThrow();
+    var leaf = owner.requiredChild(SyntaxRole.MEMBER_NAME);
+    var nodes = new ArrayList<>(projection.nodes());
+    var occurrence = nodes.stream().filter(node -> leaf.nodeId().equals(node.properties().get("sourceNodeKey"))).findFirst().orElseThrow();
+    var properties = new HashMap<>(occurrence.properties());
+    properties.put("sourceNodeKey", owner.nodeId());
+    nodes.set(nodes.indexOf(occurrence), new Neo4jNode(occurrence.key(), occurrence.label(), properties));
+
+    // Act
+    var read = codec.decode(projection, projection.identity()).result().orElseThrow();
+    var failure = assertThrows(IllegalArgumentException.class, () -> codec.decode(new Neo4jAstProjection(projection.identity(), nodes, projection.relationships()),
+        projection.identity()));
+
+    // Assert
+    assertEquals(AstCompletion.COMPLETE, read.completion());
+    assertEquals(owner.memberName(), read.aggregate().node(owner.nodeId()).orElseThrow().memberName());
+    assertEquals("Materialized AST fields, order, labels, or correlations differ from the admitted envelope", failure.getMessage());
+  }
+
+  @Test
   void givenValidEnvelopeAndChangedMaterializedField_whenDecoding_thenCorruptionRemainsObservable() throws IOException {
     // Arrange
     var outcome = produce("class Stored { int value() { return 1; } }");

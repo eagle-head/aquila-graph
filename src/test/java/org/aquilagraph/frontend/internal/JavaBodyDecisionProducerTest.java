@@ -29,7 +29,6 @@ import org.aquilagraph.source.admission.SyntaxAnalysisInput;
 import org.aquilagraph.source.api.SyntaxKind;
 import org.aquilagraph.source.api.SyntaxNode;
 import org.aquilagraph.source.api.SyntaxRole;
-import org.aquilagraph.source.api.SyntaxValue;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.Test;
 
@@ -138,9 +137,9 @@ class JavaBodyDecisionProducerTest {
     // Assert
     var read = body(input, "read");
     var fields = nodes(read, SyntaxKind.FIELD_ACCESS);
-    var mutable = fields.stream().filter(node -> node.value(SyntaxValue.FieldAccess.class).name().equals("mutable")).findFirst().orElseThrow();
-    var inheritedConstant = fields.stream().filter(node -> node.value(SyntaxValue.FieldAccess.class).name().equals("CONSTANT")).findFirst().orElseThrow();
-    var external = fields.stream().filter(node -> node.value(SyntaxValue.FieldAccess.class).name().equals("MAX_VALUE")).findFirst().orElseThrow();
+    var mutable = fields.stream().filter(node -> node.memberName().orElseThrow().spelling().orElseThrow().equals("mutable")).findFirst().orElseThrow();
+    var inheritedConstant = fields.stream().filter(node -> node.memberName().orElseThrow().spelling().orElseThrow().equals("CONSTANT")).findFirst().orElseThrow();
+    var external = fields.stream().filter(node -> node.memberName().orElseThrow().spelling().orElseThrow().equals("MAX_VALUE")).findFirst().orElseThrow();
     assertEquals("Parent", read.staticAccess(mutable.nodeId()).orElseThrow().declaringType().identity().erasedName());
     assertEquals(Optional.of("type:Parent"), read.staticAccess(mutable.nodeId()).orElseThrow().declaringType().declarationKey());
     assertFalse(read.staticAccess(mutable.nodeId()).orElseThrow().constantVariable().knownValue().orElseThrow());

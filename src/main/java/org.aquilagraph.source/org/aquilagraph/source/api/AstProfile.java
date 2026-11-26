@@ -4,38 +4,39 @@ import java.util.Objects;
 
 /**
  * Versioned source representation contract, independent of graph support. Every supported profile requires the written identifiers of
- * retained named method invocations, method and constructor declarations, and explicit formal parameters.
+ * retained named method invocations, method and constructor declarations, explicit formal parameters, and retained expression member
+ * selections.
  *
  * @param version
  *          exact source profile version
  */
 public record AstProfile(String version) {
   /** Bounded, non-preview Java 25 source profile. */
-  public static final AstProfile JAVA_SOURCE_BOUNDED = new AstProfile("java-source-bounded/3");
+  public static final AstProfile JAVA_SOURCE_BOUNDED = new AstProfile("java-source-bounded/4");
 
   /** Expanded non-preview Java 25 source profile; unrepresented forms remain incomplete. */
-  public static final AstProfile JAVA_SOURCE_EXPANDED = new AstProfile("java-source-expanded/17");
+  public static final AstProfile JAVA_SOURCE_EXPANDED = new AstProfile("java-source-expanded/25");
 
   /** Expanded Java 25 executable syntax in methods, fields and static/instance initializer blocks. */
-  public static final AstProfile JAVA_SOURCE_INITIALIZATION = new AstProfile("java-source-expanded/18");
+  public static final AstProfile JAVA_SOURCE_INITIALIZATION = new AstProfile("java-source-expanded/26");
 
   /** Expanded Java 25 source including local and anonymous type declarations. */
-  public static final AstProfile JAVA_SOURCE_NESTED = new AstProfile("java-source-expanded/19");
+  public static final AstProfile JAVA_SOURCE_NESTED = new AstProfile("java-source-expanded/27");
 
   /** Expanded Java 25 source including enum arguments and constant-specific bodies. */
-  public static final AstProfile JAVA_SOURCE_ENUM_INITIALIZATION = new AstProfile("java-source-expanded/20");
+  public static final AstProfile JAVA_SOURCE_ENUM_INITIALIZATION = new AstProfile("java-source-expanded/28");
 
   /** Expanded Java 25 declaration fidelity, including standalone body declarations. */
-  public static final AstProfile JAVA_SOURCE_DECLARATIONS = new AstProfile("java-source-expanded/21");
+  public static final AstProfile JAVA_SOURCE_DECLARATIONS = new AstProfile("java-source-expanded/29");
 
   /** Expanded Java 25 compilation units, including captured legal units without types. */
-  public static final AstProfile JAVA_SOURCE_UNITS = new AstProfile("java-source-expanded/22");
+  public static final AstProfile JAVA_SOURCE_UNITS = new AstProfile("java-source-expanded/30");
 
   /** Full Java source with independent written-expression region proof. */
-  public static final AstProfile JAVA_SOURCE_FIDELITY = new AstProfile("java-source-expanded/23");
+  public static final AstProfile JAVA_SOURCE_FIDELITY = new AstProfile("java-source-expanded/31");
 
   /** Full Java source with required module service and provider declaration targets. */
-  public static final AstProfile JAVA_SOURCE_MODULE_SERVICES = new AstProfile("java-source-expanded/24");
+  public static final AstProfile JAVA_SOURCE_MODULE_SERVICES = new AstProfile("java-source-expanded/32");
 
   /** Requires an explicit version without interpreting unknown versions. */
   public AstProfile {

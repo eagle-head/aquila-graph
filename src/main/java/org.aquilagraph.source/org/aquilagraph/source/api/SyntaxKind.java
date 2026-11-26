@@ -92,6 +92,8 @@ public enum SyntaxKind {
   METHOD_NAME,
   /** Written executable or formal parameter identifier. */
   DECLARATION_NAME,
+  /** Terminal identifier of a selected member. */
+  MEMBER_NAME,
   /** Class instance creation. */
   OBJECT_CREATION,
   /** Written executable array creation or initializer expression. */
@@ -219,7 +221,7 @@ public enum SyntaxKind {
       case CASE -> sourceKind == JavaSourceKind.CASE;
       case YIELD -> sourceKind == JavaSourceKind.YIELD;
       case INVOCATION -> sourceKind == JavaSourceKind.METHOD_INVOCATION;
-      case METHOD_NAME, DECLARATION_NAME -> sourceKind == JavaSourceKind.IDENTIFIER;
+      case METHOD_NAME, DECLARATION_NAME, MEMBER_NAME -> sourceKind == JavaSourceKind.IDENTIFIER;
       case OBJECT_CREATION -> sourceKind == JavaSourceKind.NEW_CLASS;
       case FIELD_ACCESS, RECEIVER, RECEIVER_NAME -> sourceKind == JavaSourceKind.IDENTIFIER || sourceKind == JavaSourceKind.MEMBER_SELECT;
       case VARIABLE_ACCESS -> sourceKind == JavaSourceKind.IDENTIFIER;

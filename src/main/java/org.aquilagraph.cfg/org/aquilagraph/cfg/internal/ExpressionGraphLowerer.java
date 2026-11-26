@@ -114,7 +114,7 @@ final class ExpressionGraphLowerer {
   }
 
   private GraphFragment buildFieldRead(SyntaxNode node) {
-    var access = node.value(SyntaxValue.FieldAccess.class);
+    var name = node.memberName().orElseThrow().spelling().orElseThrow();
     var receiver = fieldReceivers.lower(node);
     var evaluation = receiver.evaluation();
     if (staticField(node)) {
@@ -124,8 +124,8 @@ final class ExpressionGraphLowerer {
       }
     }
     var operationNodeId = graph.operationNodeId(node, "field-read");
-    var result = graph.temporaryValue(operationNodeId, access.name(), node.resolvedType());
-    var operation = graph.addOperationWithId(operationNodeId, node, OperationKind.MEMBER_ACCESS, access.name(), receiver.operands(),
+    var result = graph.temporaryValue(operationNodeId, name, node.resolvedType());
+    var operation = graph.addOperationWithId(operationNodeId, node, OperationKind.MEMBER_ACCESS, name, receiver.operands(),
         Optional.of(result), receiver.accessExceptions());
     graph.connectExits(evaluation, operation.nodeId(), TransferKind.NORMAL, Optional.empty());
     return new GraphFragment(evaluation.entry().or(() -> Optional.of(operation.nodeId())), List.of(operation.nodeId()),
@@ -502,7 +502,7 @@ final class ExpressionGraphLowerer {
         throw new IllegalArgumentException("Source syntax is outside the bounded CFG profile: " + node.syntaxKind());
       case SyntaxValue.NamedDeclaration _ -> node.declarationSpelling().orElse("");
       case SyntaxValue.Symbol symbol -> symbol.name();
-      case SyntaxValue.FieldAccess field -> field.name();
+      case SyntaxValue.MemberSelection _ -> node.memberName().orElseThrow().spelling().orElseThrow();
       case SyntaxValue.Invocation invocation -> invocationLabel(node, invocation);
       case SyntaxValue.Receiver receiver -> receiver.kind().name().toLowerCase(Locale.ROOT);
       case SyntaxValue.Literal literal -> literal.text();

@@ -252,6 +252,10 @@ public sealed interface CoverageEvidenceValue {
     METHOD_NAME,
     /** Written identifier of a declaration. */
     DECLARATION_NAME,
+    /** Terminal member selection. */
+    SELECTED_MEMBER,
+    /** Written member identifier. */
+    MEMBER_NAME,
     /** Receiver keyword. */
     RECEIVER,
     /** Literal text. */

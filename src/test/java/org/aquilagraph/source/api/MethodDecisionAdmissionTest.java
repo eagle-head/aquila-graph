@@ -549,7 +549,7 @@ class MethodDecisionAdmissionTest {
 
   private static SyntaxNode sourceFieldBody(ReferenceKind referenceKind) {
     return expressionBody(path -> node(path, JavaSourceKind.IDENTIFIER, SyntaxKind.FIELD_ACCESS, new SyntaxType.Resolved(INT),
-        new SyntaxValue.FieldAccess("field", SyntaxValue.FieldReceiver.STATIC_TYPE), List.of(),
+        new SyntaxValue.FieldAccess(Optional.of("field"), SyntaxValue.FieldReceiver.STATIC_TYPE), List.of(),
         Optional.of(reference(referenceKind, SOURCE_FIELD))));
   }
 

@@ -1,5 +1,6 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.api.JavaSourceKind;
 import static org.aquilagraph.testsupport.TestLocations.capturedAbsolute;
 import static org.aquilagraph.testsupport.TestLocations.capturedPath;
 
@@ -90,6 +91,7 @@ class ExceptionAstTest {
         new Form("try (var first = open()) {}", List.of(SyntaxRole.RESOURCE, SyntaxRole.TRY_BLOCK)),
         new Form("try (AutoCloseable first = open(); var second = first;) {} catch (Exception failure) {} finally {}", List.of(SyntaxRole.RESOURCE, SyntaxRole.RESOURCE, SyntaxRole.TRY_BLOCK, SyntaxRole.CATCH_CLAUSE, SyntaxRole.FINALLY_BLOCK)),
         new Form("try (existing; this.field; System.in) {}", List.of(SyntaxRole.RESOURCE, SyntaxRole.RESOURCE, SyntaxRole.RESOURCE, SyntaxRole.TRY_BLOCK)),
+        new Form("try (existing; this.field /* separator */\\u003b) {}", List.of(SyntaxRole.RESOURCE, SyntaxRole.RESOURCE, SyntaxRole.TRY_BLOCK)),
         new Form("try (final AutoCloseable _ = open()) {}", List.of(SyntaxRole.RESOURCE, SyntaxRole.TRY_BLOCK)),
         new Form("try {} catch (IllegalArgumentException | IllegalStateException _) {}", List.of(SyntaxRole.TRY_BLOCK, SyntaxRole.CATCH_CLAUSE)))
         .map(form -> DynamicTest.dynamicTest(form.body(), () -> {
@@ -103,6 +105,14 @@ class ExceptionAstTest {
           var statement = subjectTry(result);
           assertEquals(form.roles(), statement.children().stream().map(child -> child.role()).toList());
           assertEquals(form.body(), written(source, statement));
+          for (var resource : statement.children(SyntaxRole.RESOURCE)) {
+            if (resource.syntaxKind() == SyntaxKind.FIELD_ACCESS && resource.sourceKind() == JavaSourceKind.MEMBER_SELECT) {
+              var name = resource.requiredChild(SyntaxRole.MEMBER_NAME);
+              var spelling = name.value(SyntaxValue.MemberName.class).spelling();
+              assertEquals(spelling, written(source, name));
+              assertEquals(source.indexOf("." + spelling, source.indexOf(form.body())) + 1, name.origin().orElseThrow().startOffset());
+            }
+          }
           assertEquals(original.aggregate(), result.aggregate());
           assertTrue(result.coverage().validationEvidence().unmatchedFacts().isEmpty());
           assertFalse(result.diagnostics().stream().anyMatch(diagnostic -> diagnostic.isError()));

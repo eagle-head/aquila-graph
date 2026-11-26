@@ -1,5 +1,8 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.api.SyntaxRole;
+import com.sun.source.tree.IdentifierTree;
+import org.aquilagraph.source.admission.MemberSelectorTokens;
 import com.sun.source.tree.BindingPatternTree;
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.CompilationUnitTree;
@@ -204,7 +207,13 @@ final class JavaExecutableSyntaxProjector {
     var mapping = syntaxProfile.describe(tree, path, compilerPath);
     var children = translateChildren(unit, sourceFile, ownerKey, mapping.children(), structuralPath, constructor, generated,
         nodeProjections);
-    var origin = sourceEvidence.origin(unit, sourceFile, tree);
+    var compilerOrigin = sourceEvidence.origin(unit, sourceFile, tree);
+    var origin = mapping.kind() == SyntaxKind.FIELD_ACCESS && tree instanceof IdentifierTree identifier && !structuralPath.steps().isEmpty()
+        && structuralPath.steps().getLast().role() == SyntaxRole.RESOURCE
+            ? compilerOrigin.flatMap(
+                range -> MemberSelectorTokens.bareResourceIdentifier(treeInventory.tokens(unit), range, identifier.getName().toString()))
+                .or(() -> compilerOrigin)
+            : compilerOrigin;
     var value = mapping.value();
     if (value instanceof SyntaxValue.LocalDeclaration && tree instanceof VariableTree variable) {
       value = bindings.project(unit, sourceFile, variable, path);

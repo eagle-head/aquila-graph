@@ -1483,7 +1483,7 @@ class SyntaxNodeTest {
             children, Optional.of(reference(ReferenceKind.METHOD, "Example#call()")), ORIGIN));
     var field = assertThrows(IllegalArgumentException.class,
         () -> SyntaxNode.source("source", path("field"), JavaSourceKind.MEMBER_SELECT, SyntaxKind.FIELD_ACCESS,
-            new SyntaxType.Resolved(INT_TYPE), new SyntaxValue.FieldAccess("field", SyntaxValue.FieldReceiver.SUPER),
+            new SyntaxType.Resolved(INT_TYPE), new SyntaxValue.FieldAccess(Optional.of("field"), SyntaxValue.FieldReceiver.SUPER),
             children, Optional.of(reference(ReferenceKind.FIELD, "Example#field")), ORIGIN));
 
     // Assert

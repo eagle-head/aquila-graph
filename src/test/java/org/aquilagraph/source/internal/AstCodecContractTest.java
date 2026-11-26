@@ -1,5 +1,8 @@
 package org.aquilagraph.source.internal;
 
+import org.aquilagraph.source.api.SelectedKeyword;
+import org.aquilagraph.testsupport.MemberSelectorFixture;
+import org.aquilagraph.source.api.MemberNameEvidence;
 import org.aquilagraph.source.admission.AstProductionAdmission;
 import org.aquilagraph.source.api.WrittenSourceAssociation;
 import org.aquilagraph.source.api.AttributedCoverageExpectations;
@@ -128,6 +131,631 @@ import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 
 class AstCodecContractTest {
+  @TestFactory
+  Stream<DynamicTest> givenAnUnassociatedBareField_whenItsSpellingOrGrammaticalSlotChanges_thenCopyAndDecodeRefuse() throws IOException {
+    // Arrange
+    var result = referenceResult("Object field; static class field {} boolean read(){return field instanceof field;}");
+    var bare = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.FIELD_ACCESS).findFirst().orElseThrow();
+    var captured = JavaCoverageTestSupport.capture(SourceValueCapture.capture(result), result.profile());
+    var original = SourceValueCapture.capture(result.aggregate());
+    var values = new CopiedAstValues(original.snapshot(), original.sources(), original.bodies(), original.memberOrders(),
+        original.associations().stream().filter(association -> !association.nodeKey().equals(bare.nodeId())).toList(), original.declarationTypes(), original.scopes());
+    var input = captured.withInventoryFacts(captured.inventory(), result.program(), Optional.of(AstValueAdmission.admit(values)));
+    var partial = AstProductionAdmission.outcome(input, result.profile(), result.identity().semanticProductionRevision()).result().orElseThrow();
+    for (var control : List.of(partial, AstCodec.decode(AstCodec.encode(partial), partial.identity()))) {
+      assertEquals(AstCompletion.INCOMPLETE, control.completion());
+      var node = control.aggregate().node(bare.nodeId()).orElseThrow();
+      assertTrue(control.aggregate().writtenSourceAssociation(node.nodeId()).isEmpty());
+      assertEquals(new MemberNameEvidence(Optional.of("field"), bare.origin()), node.memberName().orElseThrow());
+      assertTrue(node.children(SyntaxRole.MEMBER_NAME).isEmpty());
+    }
+    var text = result.snapshot().sourceFiles().getFirst().content();
+    record Change(String label, String spelling, long start, String rejection) {}
+    return Stream.of(
+        new Change("different spelling", "other", bare.origin().orElseThrow().startOffset(), "A bare field must identify its one written identifier"),
+        new Change("same spelling on declaration", "field", text.indexOf("field"), "A bare field identifier must be inside its grammatical parent"),
+        new Change("same spelling on type operand", "field", text.indexOf("instanceof field") + "instanceof ".length(),
+            "An unassociated bare field must match its original identifier in its grammatical slot"))
+        .map(change -> DynamicTest.dynamicTest(change.label(), () -> {
+          var range = new SourceSpan(bare.sourceFileKey(), change.start(), change.start() + change.spelling().length());
+          var value = new SyntaxValue.FieldAccess(Optional.of(change.spelling()), bare.value(SyntaxValue.FieldAccess.class).receiver());
+          var replacement = SyntaxNode.source(bare.sourceFileKey(), bare.structuralPath(), bare.sourceKind(), bare.syntaxKind(), bare.type(),
+              value, bare.children(), bare.semanticReference(), range);
+          var changed = CopiedSourceTree.replacingValues(partial, bare, replacement);
+          var bytes = payloadWithAggregate(partial, changed);
+
+          // Act
+          var copy = assertThrows(IllegalArgumentException.class, () -> captured.withInventoryFacts(captured.inventory(), partial.program(),
+              Optional.of(AstValueAdmission.admit(changed))));
+          var decode = assertThrows(AstContractException.class, () -> AstCodec.decode(bytes, partial.identity()));
+
+          // Assert
+          assertEquals(change.rejection(), deepestCause(copy).getMessage());
+          assertEquals(change.rejection(), deepestCause(decode).getMessage());
+        }));
+  }
+
+  @Test
+  void givenABareFieldAndAnIdenticallySpelledTestedType_whenItsAssociationMovesWithItsRange_thenBothAdmissionsReject() throws IOException, NoSuchAlgorithmException {
+    // Arrange
+    var result = referenceResult("Object field; static class field {} boolean read(){return field instanceof field;}");
+    var bare = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.FIELD_ACCESS).findFirst().orElseThrow();
+    var type = result.aggregate().nodes().stream().filter(node -> node.structuralPath().steps().getLast().role() == SyntaxRole.TYPE_OPERAND).findFirst().orElseThrow();
+    var original = result.aggregate().writtenSourceAssociation(type.nodeId()).orElseThrow();
+    var wrong = new WrittenSourceAssociation(bare.nodeId(), bare.sourceFileKey(), original.ownerPath(), bare.sourceKind(), type.origin());
+    var displaced = SyntaxNode.source(bare.sourceFileKey(), bare.structuralPath(), bare.sourceKind(), bare.syntaxKind(), bare.type(),
+        bare.value(), bare.children(), bare.semanticReference(), type.origin().orElseThrow());
+    var values = CopiedSourceTree.replacingValues(result, bare, displaced);
+    var supplied = new CopiedAstValues(values.snapshot(), values.sources(), values.bodies(), values.memberOrders(),
+        values.associations().stream().map(association -> association.nodeKey().equals(bare.nodeId()) ? wrong : association).toList(),
+        values.declarationTypes(), values.scopes());
+    var captured = JavaCoverageTestSupport.capture(SourceValueCapture.capture(result), result.profile());
+    var envelope = exactEnvelope(result, supplied);
+
+    // Act
+    var copied = assertThrows(IllegalArgumentException.class, () -> captured.withInventoryFacts(captured.inventory(), result.program(), Optional.of(AstValueAdmission.admit(supplied))));
+    var read = assertThrows(AstContractException.class, envelope::decode);
+
+    // Assert
+    assertNotEquals(result.identity(), envelope.identity());
+    assertEquals("A bare field must match its original parsed identifier", deepestCause(copied).getMessage());
+    assertEquals(deepestCause(copied).getMessage(), deepestCause(read).getMessage());
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenAMissingBareFieldEndpoint_whenProducedAndReadBack_thenTheOriginalUnlocatedSpellingIsRequired() {
+    return Stream.of("field", "array.length").flatMap(expression -> Stream.of(true, false).map(missingEnd ->
+        DynamicTest.dynamicTest(expression + (missingEnd ? " missing end" : " missing start"), () -> {
+          // Arrange
+          var complete = referenceResult("int field; int[] array; int read(){return " + expression + ";}");
+          var file = complete.snapshot().sourceFiles().getFirst();
+          var spelling = expression.equals("field") ? "field" : "array";
+          var start = file.content().lastIndexOf(spelling);
+          var range = new SourceSpan(file.sourceFileKey(), start, start + spelling.length());
+          var key = complete.program().methods().stream().filter(method -> method.methodKey().endsWith("#read()")).findFirst().orElseThrow().methodKey();
+
+          // Act
+          var partial = JavaCoverageTestSupport.withMissingIdentifierEndpoint(complete, range, missingEnd);
+          var decoded = AstCodec.decode(AstCodec.encode(partial), partial.identity());
+
+          // Assert
+          assertEquals(AstCompletion.COMPLETE, complete.completion());
+          assertEquals(partial.diagnostics(), decoded.diagnostics());
+          for (var value : List.of(partial, decoded)) {
+            assertEquals(AstCompletion.INCOMPLETE, value.completion());
+            assertTrue(value.diagnostics().stream().anyMatch(diagnostic -> diagnostic.code().equals("frontend.missing-source-position")));
+            assertEquals(MethodBodyOrigin.UNAVAILABLE_SOURCE_POSITION, value.aggregate().methodBodyOrigin(key).orElseThrow());
+            var nodes = value.body(key).orElseThrow().root().descendantsAndSelf();
+            var field = nodes.stream().filter(node -> node.syntaxKind() == SyntaxKind.FIELD_ACCESS).findFirst().orElseThrow();
+            assertEquals(new MemberNameEvidence(Optional.of(spelling), Optional.empty()), field.memberName().orElseThrow());
+            assertTrue(field.children(SyntaxRole.MEMBER_NAME).isEmpty());
+            assertEquals(List.of(spelling), value.coverage().validationEvidence().writtenInventory().contexts().stream()
+                .flatMap(context -> context.unlocatedIdentifierSpelling().stream()).toList());
+            if (expression.equals("array.length")) {
+              var length = nodes.stream().filter(node -> node.syntaxKind() == SyntaxKind.ARRAY_LENGTH).findFirst().orElseThrow();
+              assertEquals(field, length.requiredChild(SyntaxRole.QUALIFIER));
+            }
+          }
+          var field = partial.body(key).orElseThrow().root().descendantsAndSelf().stream()
+              .filter(node -> node.syntaxKind() == SyntaxKind.FIELD_ACCESS).findFirst().orElseThrow();
+          var wrong = new SyntaxValue.FieldAccess(Optional.of("other"), field.value(SyntaxValue.FieldAccess.class).receiver());
+          var renamed = copyNode(field, field.type(), wrong, field.children(), field.semanticReference());
+          var located = SyntaxNode.source(field.sourceFileKey(), field.structuralPath(), field.sourceKind(), field.syntaxKind(),
+              field.type(), field.value(), field.children(), field.semanticReference(), range);
+          for (var replacement : List.of(renamed, located)) {
+            var values = withReplacedNodes(partial, new IdentityHashMap<>(Map.of(field, replacement)), Set.of());
+            var envelope = exactEnvelope(partial, values);
+            var copied = assertThrows(IllegalArgumentException.class, () -> new SyntaxAnalysisInput(partial.snapshot(), partial.environment(),
+                partial.program(), Optional.of(AstValueAdmission.admit(values)), partial.diagnostics(), partial.coverage()));
+            var read = assertThrows(AstContractException.class, envelope::decode);
+            assertNotEquals(partial.identity(), envelope.identity());
+            assertEquals("An auxiliary bare field must match its original written identifier", deepestCause(copied).getMessage());
+            assertEquals(deepestCause(copied).getMessage(), deepestCause(read).getMessage());
+          }
+        })));
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenAnUnpublishedBody_whenItsMemberNameContradictsTheOriginal_thenCopiedAndExactBinaryAdmissionRefuse() {
+    return Stream.of("this.field", "array.length", "field", "Example.Nested.VALUE").map(expression -> DynamicTest.dynamicTest(expression, () -> {
+      // Arrange
+      var file = SourceFile.fromContent(capturedPath(Path.of("Example.java")), "class Example { int field; int[] array; static class Nested { static int VALUE; } int read(){return " + expression + ";} }");
+      var snapshot = InputSnapshot.fromSources(capturedAbsolute(directory), List.of(file));
+      var result = JavaCoverageTestSupport.withUnavailableBody(snapshot, AstProfile.JAVA_SOURCE_MODULE_SERVICES, "read");
+      var key = result.program().methods().stream().filter(method -> method.methodKey().endsWith("#read()")).findFirst().orElseThrow().methodKey();
+      var spelling = switch (expression) {
+        case "array.length" -> "length";
+        case "Example.Nested.VALUE" -> "VALUE";
+        default -> "field";
+      };
+      var decoded = AstCodec.decode(AstCodec.encode(result), result.identity());
+      for (var control : List.of(result, decoded)) {
+        var member = control.body(key).orElseThrow().root().descendantsAndSelf().stream()
+            .filter(node -> node.memberName().flatMap(MemberNameEvidence::spelling).equals(Optional.of(spelling))).findFirst().orElseThrow();
+        assertEquals(AstCompletion.INCOMPLETE, control.completion());
+        assertEquals(MethodBodyOrigin.UNAVAILABLE_SOURCE_POSITION, control.aggregate().methodBodyOrigin(key).orElseThrow());
+        assertEquals(expression.equals("field"), member.memberName().orElseThrow().origin().isPresent());
+      }
+      var member = result.body(key).orElseThrow().root().descendantsAndSelf().stream()
+          .filter(node -> node.memberName().flatMap(MemberNameEvidence::spelling).equals(Optional.of(spelling))).findFirst().orElseThrow();
+      var wrong = switch (member.value()) {
+        case SyntaxValue.FieldAccess field -> new SyntaxValue.FieldAccess(Optional.of("other"), field.receiver());
+        case SyntaxValue.SelectedMember selected -> new SyntaxValue.SelectedMember(Optional.of("other"), selected.packageQualifier());
+        default -> throw new AssertionError(member);
+      };
+      var replacement = copyNode(member, member.type(), wrong, member.children(), member.semanticReference());
+      var values = withReplacedNodes(result, new IdentityHashMap<>(Map.of(member, replacement)), Set.of());
+      var envelope = exactEnvelope(result, values);
+
+      // Act
+      var copied = assertThrows(IllegalArgumentException.class, () -> new SyntaxAnalysisInput(result.snapshot(), result.environment(),
+          result.program(), Optional.of(AstValueAdmission.admit(values)), result.diagnostics(), result.coverage()));
+      var read = assertThrows(AstContractException.class, envelope::decode);
+
+      // Assert
+      assertNotEquals(result.identity(), envelope.identity());
+      assertEquals(expression.equals("field") ? "An auxiliary bare field must match its original written identifier"
+          : "An auxiliary member must match its original parsed selection", deepestCause(copied).getMessage());
+      assertEquals(deepestCause(copied).getMessage(), deepestCause(read).getMessage());
+    }));
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenRepeatedFieldReads_whenBothSubtreesTradeSourceOccurrences_thenBothAdmissionsReject() {
+    return Stream.of(false, true).map(folded -> DynamicTest.dynamicTest(folded ? "written sum" : "direct sum", () -> {
+      // Arrange
+      var result = referenceResult(folded
+          ? "int field; String read(){return \"a\" + \"b\" + this.field + \"c\" + \"d\" + this.field;}"
+          : "int field; int read(){return this.field + this.field;}");
+      var fields = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.FIELD_ACCESS).toList();
+      var supplied = exchangeSourceSubtrees(result, fields.getFirst(), fields.getLast());
+      var captured = JavaCoverageTestSupport.capture(SourceValueCapture.capture(result), result.profile());
+      var envelope = exactEnvelope(result, supplied);
+
+      // Act
+      var copied = assertThrows(IllegalArgumentException.class, () -> captured.withInventoryFacts(captured.inventory(), result.program(), Optional.of(AstValueAdmission.admit(supplied))));
+      var read = assertThrows(AstContractException.class, envelope::decode);
+
+      // Assert
+      assertNotEquals(result.identity(), envelope.identity());
+      assertEquals(folded ? "An intact written operand requires its exact observed compiler source and type" : "A selected member must occupy its original grammatical slot", deepestCause(copied).getMessage());
+      assertEquals(deepestCause(copied).getMessage(), deepestCause(read).getMessage());
+    }));
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenRepeatedConstantsOnDimensionsAndPatternComponents_whenAnnotationsTradePositions_thenBothAdmissionsReject() {
+    var declarations = "import java.lang.annotation.ElementType; import java.lang.annotation.Target; "
+        + "@Target(ElementType.TYPE_USE) @interface A {int value();} @Target(ElementType.TYPE_USE) @interface B {int value();} "
+        + "record Pair(String first,String second){} record Box(Pair pair){} class Example {";
+    return Stream.of("int[][][] read(){return new int @A(Integer.MAX_VALUE) @B(7) [1][2] @A(Integer.MAX_VALUE) [3];}",
+        "boolean read(Object value){return value instanceof Box(Pair(@A(Integer.MAX_VALUE) String first,@A(Integer.MAX_VALUE) String second));}")
+        .map(method -> DynamicTest.dynamicTest(method, () -> {
+          // Arrange
+          var text = declarations + method + "}";
+          var file = SourceFile.fromContent(capturedPath(Path.of("Example.java")), text);
+          var snapshot = InputSnapshot.fromSources(capturedAbsolute(directory), List.of(file));
+          var result = new JavaFrontend(new JavaSourceLoader()).produce(snapshot, CompilerConfiguration.forRelease(JavaRelease.JAVA_25),
+              AstProfile.JAVA_SOURCE_MODULE_SERVICES).result().orElseThrow();
+          var first = text.indexOf("MAX_VALUE");
+          var last = text.lastIndexOf("MAX_VALUE");
+          var expected = List.of(new SourceSpan(file.sourceFileKey(), first, first + "MAX_VALUE".length()),
+              new SourceSpan(file.sourceFileKey(), last, last + "MAX_VALUE".length()));
+          for (var control : List.of(result, AstCodec.decode(AstCodec.encode(result), result.identity()))) {
+            var occurrences = control.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.ANNOTATION_NAME_REFERENCE)
+                .filter(node -> node.memberName().flatMap(MemberNameEvidence::spelling).equals(Optional.of("MAX_VALUE")))
+                .sorted(Comparator.comparingLong(node -> node.origin().orElseThrow().startOffset())).toList();
+            assertEquals(AstCompletion.COMPLETE, control.completion());
+            assertEquals(List.of(), control.diagnostics());
+            assertEquals(expected, occurrences.stream().map(node -> node.requiredChild(SyntaxRole.MEMBER_NAME).origin().orElseThrow()).toList());
+          }
+          var annotations = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.ANNOTATION)
+              .filter(node -> node.descendantsAndSelf().stream().anyMatch(child -> child.memberName().flatMap(MemberNameEvidence::spelling).equals(Optional.of("MAX_VALUE"))))
+              .sorted(Comparator.comparingLong(node -> node.origin().orElseThrow().startOffset())).toList();
+          assertEquals(2, annotations.size());
+          var supplied = exchangeSourceSubtrees(result, annotations.getFirst(), annotations.getLast());
+          var captured = JavaCoverageTestSupport.capture(SourceValueCapture.capture(result), result.profile());
+          var envelope = exactEnvelope(result, supplied);
+
+          // Act
+          var copied = assertThrows(IllegalArgumentException.class, () -> captured.withInventoryFacts(captured.inventory(), result.program(), Optional.of(AstValueAdmission.admit(supplied))));
+          var read = assertThrows(AstContractException.class, envelope::decode);
+
+          // Assert
+          assertNotEquals(result.identity(), envelope.identity());
+          assertTrue(deepestCause(copied).getMessage().startsWith("AST annotation range must be nonempty, contained, and ordered:"),
+              () -> deepestCause(copied).toString());
+          assertEquals(deepestCause(copied).getMessage(), deepestCause(read).getMessage());
+        }));
+  }
+
+  private static CopiedAstValues exchangeSourceSubtrees(AstResult result, SyntaxNode first, SyntaxNode second) {
+    var replacements = new IdentityHashMap<SyntaxNode, SyntaxNode>();
+    var partners = new HashMap<String, SyntaxNode>();
+    exchangeMemberOrigins(first, second, replacements, partners);
+    exchangeMemberOrigins(second, first, replacements, partners);
+    var values = withReplacedNodes(result, replacements, Set.of());
+    var associations = values.associations().stream().map(association -> {
+      var partner = partners.get(association.nodeKey());
+      if (partner == null) return association;
+      var source = result.aggregate().writtenSourceAssociation(partner.nodeId()).orElseThrow();
+      return new WrittenSourceAssociation(association.nodeKey(), association.sourceFileKey(), source.ownerPath(), association.sourceKind(), source.origin());
+    }).toList();
+    return new CopiedAstValues(values.snapshot(), values.sources(), values.bodies(), values.memberOrders(),
+        associations, values.declarationTypes(), values.scopes());
+  }
+
+  private static SyntaxNode exchangeMemberOrigins(SyntaxNode node, SyntaxNode partner, Map<SyntaxNode, SyntaxNode> replacements, Map<String, SyntaxNode> partners) {
+    partners.put(node.nodeId(), partner);
+    var children = node.children().stream().map(child -> new SyntaxChild(child.role(), child.position(),
+        exchangeMemberOrigins(child.node(), partner.children(child.role()).get(child.position()), replacements, partners))).toList();
+    var moved = SyntaxNode.source(node.sourceFileKey(), node.structuralPath(), node.sourceKind(), node.syntaxKind(), node.type(),
+        node.value(), children, node.semanticReference(), partner.origin().orElseThrow());
+    replacements.put(node, moved);
+    return moved;
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenAnApplicableTypeQualifier_whenItsSelectionIsReportedInapplicable_thenCopyAndReadbackRefuse() {
+    return Stream.of(true, false).map(keepAssociation -> DynamicTest.dynamicTest("supplied association " + keepAssociation, () -> {
+      // Arrange
+      var result = referenceResult("static class Nested {static int field;} int read(){return Example.Nested.field;}");
+      var subject = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.TYPE_USE && node.memberName().isPresent()).findFirst().orElseThrow();
+      var erased = SyntaxNode.source(subject.sourceFileKey(), subject.structuralPath(), subject.sourceKind(), subject.syntaxKind(), subject.type(),
+          new SyntaxValue.SourceSymbol("Nested"), subject.children().stream().filter(child -> child.role() != SyntaxRole.MEMBER_NAME).toList(),
+          subject.semanticReference(), subject.origin().orElseThrow());
+      var values = CopiedSourceTree.replacingValues(result, subject, erased);
+      var supplied = new CopiedAstValues(values.snapshot(), values.sources(), values.bodies(), values.memberOrders(),
+          values.associations().stream().filter(association -> keepAssociation || !association.nodeKey().equals(subject.nodeId())).toList(), values.declarationTypes(), values.scopes());
+      var captured = JavaCoverageTestSupport.capture(SourceValueCapture.capture(result), result.profile());
+      var envelope = exactEnvelope(result, supplied);
+
+      // Act
+      var copied = assertThrows(IllegalArgumentException.class, () -> captured.withInventoryFacts(captured.inventory(), result.program(), Optional.of(AstValueAdmission.admit(supplied))));
+      var read = assertThrows(AstContractException.class, envelope::decode);
+
+      // Assert
+      assertNotEquals(result.identity(), envelope.identity());
+      assertEquals("A retained type qualifier must preserve its original member selection", deepestCause(copied).getMessage());
+      assertEquals(deepestCause(copied).getMessage(), deepestCause(read).getMessage());
+    }));
+  }
+
+  @Test
+  void givenFieldReadsWithinFoldedStrings_whenProducedAndDecoded_thenEachIntactOperandRetainsItsWrittenMember() throws IOException {
+    // Arrange
+    var members = "int field; String read(){return \"a\" + \"b\" + Integer.toString(field) + \"c\" + \"d\" + this.field;}";
+    var result = referenceResult(members);
+    var text = result.snapshot().sourceFiles().getFirst().content();
+    var first = text.indexOf("field)", text.indexOf("toString"));
+    var last = text.lastIndexOf("field");
+    var source = result.snapshot().sourceFiles().getFirst().sourceFileKey();
+    var expected = List.of(new SourceSpan(source, first, first + "field".length()), new SourceSpan(source, last, last + "field".length()));
+
+    // Act
+    var decoded = AstCodec.decode(AstCodec.encode(result), result.identity());
+
+    // Assert
+    for (var control : List.of(result, decoded)) {
+      var fields = control.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.FIELD_ACCESS)
+          .sorted(Comparator.comparingLong(node -> node.origin().orElseThrow().startOffset())).toList();
+      assertEquals(AstCompletion.COMPLETE, control.completion());
+      assertEquals(List.of(JavaSourceKind.IDENTIFIER, JavaSourceKind.MEMBER_SELECT), fields.stream().map(SyntaxNode::sourceKind).toList());
+      assertEquals(expected, fields.stream().map(node -> node.memberName().orElseThrow().origin().orElseThrow()).toList());
+      assertTrue(control.aggregate().nodes().stream().anyMatch(node -> control.aggregate().writtenSourceAssociation(node.nodeId())
+          .flatMap(WrittenSourceAssociation::normalizedExpression).isPresent()));
+    }
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenANestedMethodInAnUnpublishedBody_whenItsLocatedMemberChanges_thenBothAdmissionsReject() {
+    return Stream.of("nested", "this.nested", "record component", "folded sum").map(expression -> DynamicTest.dynamicTest(expression, () -> {
+      // Arrange
+      var text = switch (expression) {
+        case "record component" -> "class Example {int read(){record Local(int nested){; int get(){return nested;}} return new Local(1).get();}}";
+        case "folded sum" -> "class Example {String read(){class Local {int nested; String get(){return \"a\" + \"b\" + this.nested + \"c\";}} return new Local().get();}}";
+        default -> "class Example {int read(){class Local {int nested; int get(){return " + expression + ";}} return new Local().get();}}";
+      };
+      var file = SourceFile.fromContent(capturedPath(Path.of("Example.java")), text);
+      var snapshot = InputSnapshot.fromSources(capturedAbsolute(directory), List.of(file));
+      var result = JavaCoverageTestSupport.withUnavailableBody(snapshot, AstProfile.JAVA_SOURCE_MODULE_SERVICES, "read");
+      var key = result.program().methods().stream().filter(method -> method.methodKey().endsWith("#read()")).findFirst().orElseThrow().methodKey();
+      var start = text.lastIndexOf("nested");
+      var expected = new MemberNameEvidence(Optional.of("nested"), Optional.of(new SourceSpan(file.sourceFileKey(), start, start + "nested".length())));
+      for (var control : List.of(result, AstCodec.decode(AstCodec.encode(result), result.identity()))) {
+        var field = control.body(key).orElseThrow().root().descendantsAndSelf().stream().filter(node -> node.syntaxKind() == SyntaxKind.FIELD_ACCESS).findFirst().orElseThrow();
+        assertEquals(expected, field.memberName().orElseThrow());
+        assertEquals(MethodBodyOrigin.UNAVAILABLE_SOURCE_POSITION, control.aggregate().methodBodyOrigin(key).orElseThrow());
+        assertEquals(AstCompletion.INCOMPLETE, control.completion());
+      }
+      var owner = result.body(key).orElseThrow().root().descendantsAndSelf().stream().filter(node -> node.syntaxKind() == SyntaxKind.FIELD_ACCESS).findFirst().orElseThrow();
+      var subject = owner.optionalChild(SyntaxRole.MEMBER_NAME).orElse(owner);
+      var wrong = subject.syntaxKind() == SyntaxKind.MEMBER_NAME ? new SyntaxValue.MemberName("others")
+          : new SyntaxValue.FieldAccess(Optional.of("others"), owner.value(SyntaxValue.FieldAccess.class).receiver());
+      var replacement = copyNode(subject, subject.type(), wrong, subject.children(), subject.semanticReference());
+      var values = withReplacedNodes(result, new IdentityHashMap<>(Map.of(subject, replacement)), Set.of());
+      var envelope = exactEnvelope(result, values);
+
+      // Act
+      var copied = assertThrows(IllegalArgumentException.class, () -> new SyntaxAnalysisInput(snapshot, result.environment(), result.program(),
+          Optional.of(AstValueAdmission.admit(values)), result.diagnostics(), result.coverage()));
+      var binary = assertThrows(AstContractException.class, envelope::decode);
+
+      // Assert
+      assertNotEquals(result.identity(), envelope.identity());
+      assertEquals(subject.syntaxKind() == SyntaxKind.FIELD_ACCESS ? "An auxiliary bare field must match its original written identifier" : "An auxiliary member must match its original parsed selection", deepestCause(copied).getMessage());
+      assertEquals(deepestCause(copied).getMessage(), deepestCause(binary).getMessage());
+    }));
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenNestedSelectedNames_whenANameIsDisplacedOrMisowned_thenCopyAndDecodeRejectTheOccurrence() throws IOException {
+    // Arrange
+    var result = referenceResult("Example next; Example read(){return this.next.next;}");
+    var names = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.MEMBER_NAME)
+        .sorted(Comparator.comparingLong(node -> node.origin().orElseThrow().startOffset())).toList();
+    assertEquals(2, names.size());
+    var leaf = names.getLast();
+    var inner = names.getFirst();
+    var origin = leaf.origin().orElseThrow();
+    var owner = leaf.structuralPath().steps();
+    var base = new SyntaxStructuralPath(owner.subList(0, owner.size() - 1));
+    record Change(String reason, SyntaxStructuralPath path, SourceSpan range, String cause) {}
+    var placement = "A member name requires a source-only singleton identifier";
+    var boundary = "Selected member does not follow its own qualifier";
+    var duplicate = "A selected member requires a unique physical token on its grammatical parent";
+    return Stream.of(new Change("same spelling at inner range", leaf.structuralPath(), inner.origin().orElseThrow(), boundary),
+        new Change("second claim on inner owner", inner.structuralPath(), origin, "A member-name occurrence requires its original selection and singleton role"),
+        new Change("foreign file", leaf.structuralPath(), new SourceSpan("other.java", origin.startOffset(), origin.endOffsetExclusive()), "Syntax source range must belong to the node's source file"),
+        new Change("different grammatical role", base.child(SyntaxRole.METHOD_NAME, 0), origin, placement),
+        new Change("wrong ordinal", base.child(SyntaxRole.MEMBER_NAME, 1), origin, placement),
+        new Change("inexact token bounds", leaf.structuralPath(), new SourceSpan(origin.sourceFileKey(), origin.startOffset() + 1, origin.endOffsetExclusive()), boundary))
+        .map(change -> DynamicTest.dynamicTest(change.reason(), () -> {
+          var frame = leafNodeContent(leaf);
+          var altered = change.path().equals(leaf.structuralPath()) ? replaceValueFrame(frame, origin, change.range())
+              : replaceValueFrame(frame, leaf.structuralPath(), change.path());
+          var bytes = replaceExactFrame(expandedPayload(result), frame, altered);
+
+          // Act
+          var copying = assertThrows(IllegalArgumentException.class, () -> {
+            var replacement = SyntaxNode.source(leaf.sourceFileKey(), change.path(), leaf.sourceKind(), leaf.syntaxKind(), leaf.type(), leaf.value(),
+                leaf.children(), leaf.semanticReference(), change.range());
+            CopiedSourceTree.replacing(result, leaf, replacement);
+          });
+          var decoding = assertThrows(AstContractException.class, () -> AstCodec.decode(bytes, result.identity()));
+          // Assert
+          var causes = change.range().equals(inner.origin().orElseThrow()) ? List.of(boundary, duplicate) : List.of(change.cause());
+          assertTrue(causes.contains(deepestCause(copying).getMessage()), copying::toString);
+          assertTrue(causes.contains(deepestCause(decoding).getMessage()), () -> deepestCause(decoding).toString());
+        }));
+  }
+
+  @Test
+  void givenAnUnlocatedSelectedField_whenCompletionAloneChanges_thenReadmissionRefusesTheCompleteClaim() throws IOException {
+    // Arrange
+    var complete = referenceResult("int field; int read(){return this.field;}");
+    var owner = complete.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.FIELD_ACCESS).findFirst().orElseThrow();
+    var partial = MemberSelectorFixture.withoutProjectedName(complete, owner, false).result().orElseThrow();
+    assertEquals(AstCompletion.INCOMPLETE, partial.completion());
+    var changed = replaceExactFrame(AstCodec.encode(partial), completionHeader(partial, AstCompletion.INCOMPLETE), completionHeader(partial, AstCompletion.COMPLETE));
+
+    // Act
+    var failure = assertThrows(AstContractException.class, () -> AstCodec.decode(changed, partial.identity()));
+
+    // Assert
+    assertEquals("Retained AST content or source qualification differs from its admitted identity", deepestCause(failure).getMessage());
+  }
+
+  @Test
+  void givenRecoveredTerminalDot_whenInventingASpelling_thenBothAdmissionsPreserveTheUnknownBoundary() throws IOException {
+    // Arrange
+    var result = referenceResult("Object read(){return this.;}");
+    var unknown = new MemberNameEvidence(Optional.empty(), Optional.empty());
+    var inventory = result.coverage().validationEvidence().writtenInventory();
+    var source = SourceValueCapture.capture(result);
+    var owner = inventory.contexts().stream().filter(context -> context.memberName().equals(Optional.of(unknown))).findFirst().orElseThrow();
+    for (var actual : List.of(result, AstCodec.decode(AstCodec.encode(result), result.identity()))) {
+      assertEquals(AstCompletion.INCOMPLETE, actual.completion());
+      assertEquals(result.diagnostics(), actual.diagnostics());
+      var field = actual.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.FIELD_ACCESS).findFirst().orElseThrow();
+      assertEquals(Optional.of(unknown), field.memberName());
+      assertTrue(field.optionalChild(SyntaxRole.MEMBER_NAME).isEmpty());
+    }
+    var changed = new SourceContext(owner.address(), owner.feature(), owner.origins(), owner.writtenValue(), owner.requiresAttribution(),
+        owner.declarationName(), Optional.of(new MemberNameEvidence(Optional.of("invented"), Optional.empty())));
+    var copied = replacingContext(inventory, owner, changed);
+    var bytes = replaceBothInventoryContexts(expandedPayload(result), owner, changed);
+
+    // Act
+    var copying = assertThrows(IllegalArgumentException.class, () -> JavaCoverageTestSupport.capture(source, result.profile())
+        .withInventoryFacts(copied, result.program(), Optional.of(result.aggregate())));
+    var decoding = assertThrows(AstContractException.class, () -> AstCodec.decode(bytes, result.identity()));
+
+    // Assert
+    assertEquals("A parsed selection must retain its grammatical terminal spelling", copying.getMessage());
+    assertEquals(copying.getMessage(), deepestCause(decoding).getMessage());
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenAnIncompleteSelectionExtent_whenItsSpellingContradictsTheSurvivingTokens_thenBothAdmissionsRefuse() {
+    return Stream.of("this.", "this /*a*/ . /*b*/ ", "this.field").flatMap(selection -> Stream.of("owner", "qualifier").flatMap(missing -> Stream.of(false, true)
+        .map(end -> DynamicTest.dynamicTest(selection + " " + missing + (end ? " missing end" : " missing start"), () -> {
+          // Arrange
+          var result = referenceResult("int field; int read(){return " + selection + ";}");
+          var file = result.snapshot().sourceFiles().getFirst();
+          var start = file.content().indexOf(selection);
+          var ownerRange = new SourceSpan(file.sourceFileKey(), start, start + selection.length());
+          var qualifierRange = new SourceSpan(file.sourceFileKey(), start, start + "this".length());
+          var partial = missing.equals("owner") ? JavaCoverageTestSupport.withMissingMemberSelectorEndpoint(result, ownerRange, end)
+              : JavaCoverageTestSupport.withMissingIdentifierEndpoint(result, qualifierRange, end);
+          var expected = new MemberNameEvidence(selection.endsWith("field") ? Optional.of("field") : Optional.empty(), Optional.empty());
+          for (var actual : List.of(partial, AstCodec.decode(AstCodec.encode(partial), partial.identity()))) {
+            assertEquals(AstCompletion.INCOMPLETE, actual.completion());
+            assertEquals(partial.diagnostics(), actual.diagnostics());
+            var field = actual.aggregate().methodBodyKeys().stream().flatMap(key -> actual.body(key).orElseThrow().root().descendantsAndSelf().stream())
+                .filter(node -> node.syntaxKind() == SyntaxKind.FIELD_ACCESS).findFirst().orElseThrow();
+            assertEquals(Optional.of(expected), field.memberName());
+            assertTrue(field.optionalChild(SyntaxRole.MEMBER_NAME).isEmpty());
+          }
+          var evidence = partial.coverage().validationEvidence();
+          var inventory = evidence.writtenInventory();
+          var owner = inventory.contexts().stream().filter(context -> context.memberName().equals(Optional.of(expected))).findFirst().orElseThrow();
+          var changed = new SourceContext(owner.address(), owner.feature(), owner.origins(), owner.writtenValue(), false,
+              owner.declarationName(), Optional.of(new MemberNameEvidence(Optional.of("other"), Optional.empty())));
+          var corrupted = replacingContext(inventory, owner, changed);
+          var payload = replaceBothInventoryContexts(expandedPayload(partial), owner, changed);
+
+          // Act
+          var copied = assertThrows(IllegalArgumentException.class, () -> CoverageAdmission.fromEvidence(partial.coverage().coverage(), corrupted,
+              new AttributedCoverageExpectations(corrupted, evidence.attributedExpectations().projections()), evidence.outcomes(),
+              evidence.unmatchedFacts(), evidence.diagnosticEmissions()));
+          var binary = assertThrows(AstContractException.class, () -> AstCodec.decode(payload, partial.identity()));
+
+          // Assert
+          assertEquals("A parsed selection must retain its grammatical terminal spelling", copied.getMessage());
+          assertEquals(copied.getMessage(), deepestCause(binary).getMessage());
+        }))));
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenAnOrdinarySelectedWord_whenClaimedAsAKeyword_thenCopyAndDecodeRefuseTheContradiction() {
+    return Stream.of("java.lang.String", "this.field").map(written -> DynamicTest.dynamicTest(written, () -> {
+      // Arrange
+      var result = referenceResult("java.lang.String field; Object read(){return this.field;}");
+      var file = result.snapshot().sourceFiles().getFirst();
+      var start = file.content().indexOf(written);
+      var range = new SourceSpan(file.sourceFileKey(), start, start + written.length());
+      var evidence = result.coverage().validationEvidence();
+      var inventory = evidence.writtenInventory();
+      var owner = inventory.contexts().stream().filter(context -> context.address().partition() == SourceContext.Partition.TREE
+          && context.feature().orElseThrow().identifier().equals(JavaSourceKind.MEMBER_SELECT.name())
+          && context.origins().equals(List.of(range))).findFirst().orElseThrow();
+      assertTrue(owner.selectedKeyword().isEmpty());
+      var changed = new SourceContext(owner.address(), owner.feature(), owner.origins(), Optional.of(SourceContext.selectedKeywordValue(SelectedKeyword.CLASS)), false);
+      var corrupted = replacingContext(inventory, owner, changed);
+      var payload = replaceBothInventoryContexts(expandedPayload(result), owner, changed);
+
+      // Act
+      var copied = assertThrows(IllegalArgumentException.class, () -> CoverageAdmission.fromEvidence(result.coverage().coverage(), corrupted,
+          new AttributedCoverageExpectations(corrupted, evidence.attributedExpectations().projections()), evidence.outcomes(),
+          evidence.unmatchedFacts(), evidence.diagnosticEmissions()));
+      var binary = assertThrows(AstContractException.class, () -> AstCodec.decode(payload, result.identity()));
+
+      // Assert
+      assertEquals("An original selected keyword must agree with the written terminal", copied.getMessage());
+      assertEquals(copied.getMessage(), deepestCause(binary).getMessage());
+    }));
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenAnEnclosingKeywordWithoutAnEndpoint_whenReadBack_thenItsQualifierRetainsItsParsedGrammar() {
+    record Selection(String members, String owner, SelectedKeyword keyword, boolean typeOnly) {}
+    return Stream.of(
+        new Selection("Class<?> read(){return java.lang.String.class;}", "java.lang.String.class", SelectedKeyword.CLASS, true),
+        new Selection("class Middle {class Inner {java.util.function.Supplier<String> read(){return Example.Middle.super::toString;}}}", "Example.Middle.super", SelectedKeyword.SUPER, true),
+        new Selection("class Middle {class Inner {Object read(){return Example.Middle.this;}}}", "Example.Middle.this", SelectedKeyword.THIS, false),
+        new Selection("class Middle {class Inner {String read(){return Example.Middle.super.toString();}}}", "Example.Middle.super", SelectedKeyword.SUPER, false))
+        .flatMap(selection -> Stream.of(true, false).map(missingEnd -> DynamicTest.dynamicTest(selection.members() + (missingEnd ? " missing end" : " missing start"), () -> {
+          // Arrange
+          var text = "class Example {" + selection.members() + "}";
+          var file = SourceFile.fromContent(capturedPath(Path.of("Example.java")), text);
+          var snapshot = InputSnapshot.fromSources(capturedAbsolute(directory), List.of(file));
+          var complete = new JavaFrontend(new JavaSourceLoader()).produce(snapshot, CompilerConfiguration.forRelease(JavaRelease.JAVA_25),
+              AstProfile.JAVA_SOURCE_MODULE_SERVICES).result().orElseThrow();
+          var start = text.indexOf(selection.owner());
+          var range = new SourceSpan(file.sourceFileKey(), start, start + selection.owner().length());
+          var prefixRange = new SourceSpan(file.sourceFileKey(), start, start + selection.owner().lastIndexOf('.'));
+
+          // Act
+          var partial = JavaCoverageTestSupport.withMissingMemberSelectorEndpoint(complete, range, missingEnd);
+          var decoded = AstCodec.decode(AstCodec.encode(partial), partial.identity());
+
+          // Assert
+          assertEquals(AstCompletion.COMPLETE, complete.completion());
+          assertEquals(partial.diagnostics(), decoded.diagnostics());
+          for (var value : List.of(partial, decoded)) {
+            assertEquals(AstCompletion.INCOMPLETE, value.completion());
+            assertTrue(value.diagnostics().stream().anyMatch(diagnostic -> diagnostic.code().equals("frontend.missing-source-position")));
+            var contexts = value.coverage().validationEvidence().writtenInventory().contexts();
+            var owner = contexts.stream().filter(context -> context.selectedKeyword().equals(Optional.of(selection.keyword()))).findFirst().orElseThrow();
+            assertTrue(owner.origins().isEmpty());
+            assertTrue(owner.memberName().isEmpty());
+            var prefix = contexts.stream().filter(context -> context.address().partition() == SourceContext.Partition.TREE
+                && context.address().ownerPath().equals(owner.address().ownerPath().child(SourceOwnerPath.Role.TYPE_QUALIFIER, 0))).findFirst().orElseThrow();
+            assertEquals(List.of(prefixRange), prefix.origins());
+            assertEquals(selection.typeOnly(), prefix.memberName().isEmpty());
+          }
+          var evidence = partial.coverage().validationEvidence();
+          var owner = evidence.writtenInventory().contexts().stream().filter(context -> context.selectedKeyword().isPresent()).findFirst().orElseThrow();
+          var wrong = selection.keyword() == SelectedKeyword.SUPER ? SelectedKeyword.THIS : SelectedKeyword.SUPER;
+          var changed = new SourceContext(owner.address(), owner.feature(), owner.origins(), Optional.of(SourceContext.selectedKeywordValue(wrong)), false);
+          var corrupted = replacingContext(evidence.writtenInventory(), owner, changed);
+          var payload = replaceBothInventoryContexts(expandedPayload(partial), owner, changed);
+          var copied = assertThrows(IllegalArgumentException.class, () -> CoverageAdmission.fromEvidence(partial.coverage().coverage(), corrupted,
+              new AttributedCoverageExpectations(corrupted, evidence.attributedExpectations().projections()), evidence.outcomes(),
+              evidence.unmatchedFacts(), evidence.diagnosticEmissions()));
+          var binary = assertThrows(AstContractException.class, () -> AstCodec.decode(payload, partial.identity()));
+          assertEquals("An original selected keyword must agree with the written terminal", copied.getMessage());
+          assertEquals(copied.getMessage(), deepestCause(binary).getMessage());
+        })));
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenSelectedKeywords_whenInventingAnUnlocatedMember_thenCopyAndDecodeRefuseTheSlot() {
+    record Selection(String keyword, String members) {}
+    return Stream.of(new Selection("class", "Class<?> read(){return Example.class;}"),
+        new Selection("this", "class Inner { Example read(){return Example.this;} }"),
+        new Selection("super", "class Inner { String read(){return Example.super.toString();} }"))
+        .map(selection -> DynamicTest.dynamicTest(selection.keyword(), () -> {
+          // Arrange
+          var result = referenceResult(selection.members());
+          var source = result.snapshot().sourceFiles().getFirst().content();
+          var spelling = "Example." + selection.keyword();
+          var inventory = result.coverage().validationEvidence().writtenInventory();
+          var owner = inventory.contexts().stream().filter(context -> context.address().partition() == SourceContext.Partition.TREE
+              && context.feature().filter(feature -> feature.identifier().equals(JavaSourceKind.MEMBER_SELECT.name())).isPresent()
+              && context.origins().stream().anyMatch(range -> range.startOffset() == source.indexOf(spelling)
+                  && range.length() == spelling.length())).findFirst().orElseThrow();
+          assertTrue(owner.memberName().isEmpty());
+          var changed = new SourceContext(owner.address(), owner.feature(), owner.origins(), Optional.empty(), owner.requiresAttribution(),
+              owner.declarationName(), Optional.of(new MemberNameEvidence(Optional.of("forged"), Optional.empty())));
+          var copied = replacingContext(inventory, owner, changed);
+          var bytes = replaceBothInventoryContexts(expandedPayload(result), owner, changed);
+
+          // Act
+          var copying = assertThrows(IllegalArgumentException.class, () -> JavaCoverageTestSupport.capture(SourceValueCapture.capture(result), result.profile())
+              .withInventoryFacts(copied, result.program(), Optional.of(result.aggregate())));
+          var decoding = assertThrows(AstContractException.class, () -> AstCodec.decode(bytes, result.identity()));
+
+          // Assert
+          assertEquals("A selected keyword or type-only qualifier cannot claim an expression member name", copying.getMessage());
+          assertEquals(copying.getMessage(), deepestCause(decoding).getMessage());
+        }));
+  }
+
+  @Test
+  void givenVerifiedSelectedMember_whenIndependentRangeIsWithheld_thenBothAdmissionsRejectTheUncorroboratedLeaf() throws IOException {
+    // Arrange
+    var result = referenceResult("int field; int read(){return this.field;}");
+    var evidence = result.coverage().validationEvidence();
+    var inventory = evidence.writtenInventory();
+    var owner = inventory.contexts().stream().filter(context -> context.memberName().isPresent()).findFirst().orElseThrow();
+    var slot = owner.memberName().orElseThrow();
+    var changed = new SourceContext(owner.address(), owner.feature(), owner.origins(), owner.writtenValue(), owner.requiresAttribution(),
+        owner.declarationName(), Optional.of(new MemberNameEvidence(slot.spelling(), Optional.empty())));
+    var missingRange = replacingContext(inventory, owner, changed);
+    var bytes = replaceBothInventoryContexts(expandedPayload(result), owner, changed);
+
+    // Act
+    var copy = assertThrows(IllegalArgumentException.class, () -> JavaCoverageTestSupport.capture(SourceValueCapture.capture(result), result.profile())
+        .withInventoryFacts(missingRange, result.program(), Optional.of(result.aggregate())));
+    var decode = assertThrows(AstContractException.class, () -> AstCodec.decode(bytes, result.identity()));
+
+    // Assert
+    assertEquals("Member name contradicts the original parsed selection", copy.getMessage());
+    assertEquals(copy.getMessage(), deepestCause(decode).getMessage());
+  }
+
   @Test
   void givenFormalDeclarationWithRepeatedSpelling_whenTheParameterUsesItsTypeRange_thenCopiedAndBinaryAdmissionRefuseTheName() throws IOException {
     // Arrange

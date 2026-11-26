@@ -73,7 +73,7 @@ class SourceContextAdmissionTest {
     var failure = assertThrows(IllegalArgumentException.class, () -> changedContext(input, selected, context, outcome));
 
     // Assert
-    assertEquals("Only an original method-select tree can supply its interpreted selector", misplaced.getMessage());
+    assertEquals("A parsed tree value must match its original identifier or invocation selector", misplaced.getMessage());
     assertEquals("Context policy must match its exact source evidence partition", failure.getMessage());
   }
 

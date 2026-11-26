@@ -156,7 +156,7 @@ class InvocationNameQualificationTest {
     var located = produce(file, AstProfile.JAVA_SOURCE_MODULE_SERVICES);
 
     // Act
-    var unlocated = JavaCoverageTestSupport.withMissingMemberSelectorEnd(located, selector);
+    var unlocated = JavaCoverageTestSupport.withMissingMemberSelectorEndpoint(located, selector, true);
 
     // Assert
     for (var actual : List.of(located, unlocated)) {

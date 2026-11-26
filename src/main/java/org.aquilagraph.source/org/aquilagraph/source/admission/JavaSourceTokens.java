@@ -1,5 +1,6 @@
 package org.aquilagraph.source.admission;
 
+import org.aquilagraph.identity.api.SourceSpan;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -411,6 +412,17 @@ public final class JavaSourceTokens {
    *          physical exclusive offset
    */
   public record Token(Kind kind, String value, String meaning, int start, int end) {
+    /**
+     * Checks the raw offsets of a range within the same captured file.
+     *
+     * @param range
+     *          range in the captured file
+     * @return whether both physical bounds match
+     */
+    public boolean occupies(SourceSpan range) {
+      return start == range.startOffset() && end == range.endOffsetExclusive();
+    }
+
     /**
      * Identifies an opening parenthesis.
      *

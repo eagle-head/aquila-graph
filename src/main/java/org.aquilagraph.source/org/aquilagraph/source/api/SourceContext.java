@@ -15,14 +15,38 @@ import org.aquilagraph.identity.api.SourceSpan;
  * @param origins
  *          copied source spans belonging to the captured source
  * @param writtenValue
- *          independently copied accessor state, method identifier, or constructor delegation, when present
+ *          independently copied accessor state, invocation selector, selected keyword, or unlocated identifier spelling, when present
+ * @param memberName
+ *          original terminal identifier of an expression selection, if applicable
  * @param declarationName
  *          original parsed declaration slot, if applicable
  * @param requiresAttribution
  *          whether the obligation requires a later semantic projection
  */
 public record SourceContext(Address address, Optional<LanguageFeature> feature, List<SourceSpan> origins,
-    Optional<CoveragePropertyValue> writtenValue, boolean requiresAttribution, Optional<DeclarationNameEvidence> declarationName) {
+    Optional<CoveragePropertyValue> writtenValue, boolean requiresAttribution, Optional<DeclarationNameEvidence> declarationName,
+    Optional<MemberNameEvidence> memberName) {
+  /**
+   * Creates a context carrying declaration evidence.
+   *
+   * @param address
+   *          original parsed address
+   * @param feature
+   *          parsed feature
+   * @param origins
+   *          physical owner bounds
+   * @param writtenValue
+   *          parsed accessor value
+   * @param requiresAttribution
+   *          whether attribution is required
+   * @param declarationName
+   *          captured declaration name slot
+   */
+  public SourceContext(Address address, Optional<LanguageFeature> feature, List<SourceSpan> origins,
+      Optional<CoveragePropertyValue> writtenValue, boolean requiresAttribution, Optional<DeclarationNameEvidence> declarationName) {
+    this(address, feature, origins, writtenValue, requiresAttribution, declarationName, Optional.empty());
+  }
+
   /**
    * Creates a context without a written declaration slot.
    *
@@ -42,6 +66,8 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
     this(address, feature, origins, writtenValue, requiresAttribution, Optional.empty());
   }
 
+  private static final String SELECTED_KEYWORD = "selected-keyword";
+  private static final String UNLOCATED_IDENTIFIER = "unlocated-identifier";
   private static final String METHOD_IDENTIFIER = "method-identifier";
   private static final String CONSTRUCTOR_SELECTOR = "constructor-selector";
   /** Validates immutable source-owned context evidence. */
@@ -52,6 +78,13 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
     Objects.requireNonNull(writtenValue, "writtenValue");
     if (origins.stream().anyMatch(origin -> !origin.sourceFileKey().equals(address.sourceFileKey()))) {
       throw new IllegalArgumentException("Context origins must belong to the captured source");
+    }
+    if (Objects.requireNonNull(memberName, "memberName").isPresent() && (address.partition() != Partition.TREE
+        || !"tree".equals(address.role()) || address.ordinal() != 0 || requiresAttribution || writtenValue.isPresent()
+        || feature.filter(tree -> tree.category() == LanguageFeatureCategory.COMPILER_TREE_KIND
+            && tree.identifier().equals(JavaSourceKind.MEMBER_SELECT.name())).isEmpty()
+        || (memberName.orElseThrow().origin().isPresent() && origins.size() != 1))) {
+      throw new IllegalArgumentException("A member identifier requires its original parsed selection");
     }
     Objects.requireNonNull(declarationName, "declarationName");
     if (declarationName.isPresent()) {
@@ -74,14 +107,12 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
     if (address.partition() == Partition.TREE && writtenValue.isPresent()) {
       var value = writtenValue.orElseThrow();
       if (requiresAttribution || !"tree".equals(address.role()) || address.ordinal() != 0
-          || address.ownerPath().lastStep().filter(step -> step.role() == SourceOwnerPath.Role.METHOD_SELECT && step.ordinal() == 0)
-              .isEmpty()
           || feature.filter(tree -> tree.category() == LanguageFeatureCategory.COMPILER_TREE_KIND
               && (tree.identifier().equals(JavaSourceKind.IDENTIFIER.name())
                   || tree.identifier().equals(JavaSourceKind.MEMBER_SELECT.name())))
               .isEmpty()
-          || value.items().size() != 1 || !validSelectorValue(value, feature.orElseThrow())) {
-        throw new IllegalArgumentException("Only an original method-select tree can supply its interpreted selector");
+          || value.items().size() != 1 || !validTreeValue(address.ownerPath(), feature.orElseThrow(), origins, value)) {
+        throw new IllegalArgumentException("A parsed tree value must match its original identifier or invocation selector");
       }
     }
     if (address.partition() == Partition.MODULE_ENDPOINT) {
@@ -125,6 +156,46 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
         List.of(new CoveragePropertyValue.Item(CONSTRUCTOR_SELECTOR, form.name(), CoveragePropertyValue.Provenance.WRITTEN)));
   }
 
+  /**
+   * Captures the interpreted spelling of an original identifier with unavailable physical bounds.
+   *
+   * @param spelling
+   *          original interpreted identifier
+   * @return independently known spelling
+   */
+  public static CoveragePropertyValue unlocatedIdentifierValue(String spelling) {
+    SyntaxValueSupport.requireMethodName(spelling);
+    return new CoveragePropertyValue(CoveragePropertyValue.State.SCALAR,
+        List.of(new CoveragePropertyValue.Item(UNLOCATED_IDENTIFIER, spelling, CoveragePropertyValue.Provenance.WRITTEN)));
+  }
+
+  /**
+   * Captures the grammatical keyword directly from a parsed member-select tree.
+   *
+   * @param keyword
+   *          original terminal keyword
+   * @return original keyword evidence independent of its physical extent
+   */
+  public static CoveragePropertyValue selectedKeywordValue(SelectedKeyword keyword) {
+    return new CoveragePropertyValue(CoveragePropertyValue.State.SCALAR,
+        List.of(new CoveragePropertyValue.Item(SELECTED_KEYWORD, keyword.name(), CoveragePropertyValue.Provenance.WRITTEN)));
+  }
+
+  private static boolean validTreeValue(SourceOwnerPath path, LanguageFeature feature, List<SourceSpan> origins,
+      CoveragePropertyValue value) {
+    var item = value.items().getFirst();
+    var selector = path.lastStep().filter(step -> step.role() == SourceOwnerPath.Role.METHOD_SELECT);
+    if (SELECTED_KEYWORD.equals(item.identity())) {
+      return selector.isEmpty() && JavaSourceKind.MEMBER_SELECT.name().equals(feature.identifier())
+          && value.equals(selectedKeywordValue(SelectedKeyword.valueOf(item.value())));
+    }
+    if (UNLOCATED_IDENTIFIER.equals(item.identity())) {
+      return selector.isEmpty() && origins.isEmpty() && JavaSourceKind.IDENTIFIER.name().equals(feature.identifier())
+          && value.equals(unlocatedIdentifierValue(item.value()));
+    }
+    return selector.filter(step -> step.ordinal() == 0).isPresent() && validSelectorValue(value, feature);
+  }
+
   private static boolean validSelectorValue(CoveragePropertyValue value, LanguageFeature feature) {
     var item = value.items().getFirst();
     if (CONSTRUCTOR_SELECTOR.equals(item.identity())) {
@@ -141,7 +212,7 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
    * @return the known selector spelling, including when its physical range was unavailable
    */
   public Optional<String> parsedMethodName() {
-    return selectorItem(METHOD_IDENTIFIER);
+    return treeItem(METHOD_IDENTIFIER);
   }
 
   /**
@@ -150,10 +221,28 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
    * @return original written constructor delegation
    */
   public Optional<InvocationForm> parsedConstructorForm() {
-    return selectorItem(CONSTRUCTOR_SELECTOR).map(InvocationForm::valueOf);
+    return treeItem(CONSTRUCTOR_SELECTOR).map(InvocationForm::valueOf);
   }
 
-  private Optional<String> selectorItem(String identity) {
+  /**
+   * Returns the parsed identifier spelling when its original physical bounds were unavailable.
+   *
+   * @return independently captured interpreted spelling
+   */
+  public Optional<String> unlocatedIdentifierSpelling() {
+    return treeItem(UNLOCATED_IDENTIFIER);
+  }
+
+  /**
+   * Returns the keyword that distinguishes a class literal or a qualified receiver from an ordinary member name.
+   *
+   * @return the original grammatical keyword, including when its extent is unavailable
+   */
+  public Optional<SelectedKeyword> selectedKeyword() {
+    return treeItem(SELECTED_KEYWORD).map(SelectedKeyword::valueOf);
+  }
+
+  private Optional<String> treeItem(String identity) {
     return address.partition() == Partition.TREE
         ? writtenValue.map(value -> value.items().getFirst()).filter(item -> identity.equals(item.identity()))
             .map(CoveragePropertyValue.Item::value)

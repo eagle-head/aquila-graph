@@ -32,7 +32,8 @@ public final class JavaSourcePathRoles {
       case BODY -> requireParent(parentKind) == JavaSourceKind.TRY ? SyntaxRole.TRY_BLOCK : SyntaxRole.BODY;
       case CATCH -> SyntaxRole.CATCH_CLAUSE;
       case FINALLY -> SyntaxRole.FINALLY_BLOCK;
-      case CONSTRUCTED_TYPE, CAST_TYPE, ARRAY_ELEMENT_TYPE -> SyntaxRole.TYPE_OPERAND;
+      case CONSTRUCTED_TYPE, CAST_TYPE, TESTED_TYPE, ARRAY_ELEMENT_TYPE, DECONSTRUCTOR -> SyntaxRole.TYPE_OPERAND;
+      case NESTED_PATTERN -> SyntaxRole.PATTERN_COMPONENT;
       case ARRAY_INITIALIZER -> SyntaxRole.ARRAY_ELEMENT;
       case ASSIGNED_VARIABLE -> SyntaxRole.LOCATION;
       case YIELDED_VALUE -> SyntaxRole.VALUE;

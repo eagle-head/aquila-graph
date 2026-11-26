@@ -304,7 +304,7 @@ class InvocationSelectionTest {
 
   private static SyntaxChild receiver(SyntaxStructuralPath path, SyntaxType type) {
     var receiver = SyntaxNode.withoutDirectSource(SOURCE, path.child(SyntaxRole.RECEIVER, 0), JavaSourceKind.IDENTIFIER,
-        SyntaxKind.FIELD_ACCESS, type, new SyntaxValue.FieldAccess("array", SyntaxValue.FieldReceiver.INSTANCE_IMPLICIT), List.of(),
+        SyntaxKind.FIELD_ACCESS, type, new SyntaxValue.FieldAccess(Optional.of("array"), SyntaxValue.FieldReceiver.INSTANCE_IMPLICIT), List.of(),
         Optional.of(reference(ReferenceKind.FIELD, "External#array:field")));
     return new SyntaxChild(SyntaxRole.RECEIVER, 0, receiver);
   }

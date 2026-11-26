@@ -26,6 +26,8 @@ public enum SyntaxRole {
   ANNOTATION_ELEMENT_NAME("annotation-element-name"),
   /** Written terminal identifier of a method invocation. */
   METHOD_NAME("method-name"),
+  /** Terminal identifier of a written member selection. */
+  MEMBER_NAME("member-name"),
   /** Written name of a method or constructor declaration. */
   EXECUTABLE_NAME("executable-name"),
   /** Written name of an explicit formal parameter. */

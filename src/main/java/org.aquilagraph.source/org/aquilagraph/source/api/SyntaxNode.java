@@ -42,16 +42,40 @@ public final class SyntaxNode {
     childNodes = List.copyOf(Objects.requireNonNull(children, "children"));
     reference = Objects.requireNonNull(semanticReference, "semanticReference");
     sourceOrigin = Objects.requireNonNull(origin, "origin");
+    if (value instanceof SyntaxValue.SelectedMember selected && selected.packageQualifier() && syntaxKind != SyntaxKind.TYPE_USE) {
+      throw new IllegalArgumentException("Only a type qualifier can select a package segment");
+    }
     validateSourceKind(syntaxKind, sourceKind);
     validateSourceOwner(sourceOwner, sourceOrigin);
     validateType(syntaxKind, type, value);
     validateReference(syntaxKind, syntaxValue, semanticReference);
     validateChildPositions(childNodes);
     validateAnnotationChildLocations(childNodes);
-    validateShape(syntaxKind, sourceKind, value, childNodes, semanticReference);
+    var grammaticalChildren = childNodes;
+    if (childNodes.stream()
+        .anyMatch(child -> child.role() == SyntaxRole.MEMBER_NAME || child.node().syntaxKind() == SyntaxKind.MEMBER_NAME)) {
+      var selected = children(SyntaxRole.MEMBER_NAME);
+      if (!(value instanceof SyntaxValue.MemberSelection) || sourceKind != JavaSourceKind.MEMBER_SELECT || selected.size() != 1
+          || selected.getFirst().syntaxKind() != SyntaxKind.MEMBER_NAME
+          || !selected.getFirst().structuralPath().equals(path.child(SyntaxRole.MEMBER_NAME, 0)) || childNodes.stream()
+              .anyMatch(child -> (child.role() == SyntaxRole.MEMBER_NAME) != (child.node().syntaxKind() == SyntaxKind.MEMBER_NAME))) {
+        throw new IllegalArgumentException("A member-name occurrence requires its original selection and singleton role");
+      }
+      grammaticalChildren = childNodes.stream().filter(child -> child.role() != SyntaxRole.MEMBER_NAME).toList();
+    }
+    validateShape(syntaxKind, sourceKind, value, grammaticalChildren, semanticReference);
     if (value instanceof SyntaxValue.NamedDeclaration header && header.unlocatedName().isPresent()
         && childNodes.stream().anyMatch(child -> child.node().syntaxKind() == SyntaxKind.DECLARATION_NAME)) {
       throw new IllegalArgumentException("A verified declaration name cannot retain a second spelling");
+    }
+    if (value instanceof SyntaxValue.MemberSelection member && optionalChild(SyntaxRole.MEMBER_NAME).isPresent()
+        && member.name().isPresent()) {
+      throw new IllegalArgumentException("A located member name cannot have a second spelling");
+    }
+    if (syntaxKind == SyntaxKind.MEMBER_NAME
+        && (sourceOrigin.isEmpty() || sourceOrigin.orElseThrow().length() == 0 || path.steps().getLast().role() != SyntaxRole.MEMBER_NAME
+            || path.steps().getLast().position() != 0 || type != SyntaxType.NotApplicable.INSTANCE || reference.isPresent())) {
+      throw new IllegalArgumentException("A member name requires a source-only singleton identifier");
     }
     if (value instanceof SyntaxValue.Invocation invocation) {
       InvocationSyntaxValidation.validate(this, invocation);
@@ -87,7 +111,7 @@ public final class SyntaxNode {
     validateKnownWrittenBodyType(syntaxKind, type, childNodes);
     validateUpdateType(syntaxKind, type, childNodes);
     validateArrayType(syntaxKind, type, value, childNodes);
-    validateExecutableChildren(syntaxKind, childNodes);
+    validateExecutableChildren(syntaxKind, grammaticalChildren);
     IterationSyntax.validate(syntaxKind, childNodes);
     if (value instanceof SyntaxValue.Operator operator && !operator.operator().name().equals(sourceKind.name())) {
       throw new IllegalArgumentException("The retained operator contradicts its exact Java source kind");
@@ -124,7 +148,7 @@ public final class SyntaxNode {
     }
     validateBoundSourceRanges(path, syntaxKind, sourceKind, sourceOrigin, childNodes);
     if (syntaxKind == SyntaxKind.TYPE_USE) {
-      validateTypeUseAttribution(path, sourceKind, type, value, semanticReference, childNodes);
+      validateTypeUseAttribution(path, sourceKind, type, value, semanticReference, grammaticalChildren);
     }
   }
 
@@ -354,6 +378,23 @@ public final class SyntaxNode {
     var leaf = optionalChild(role);
     return Optional.of(new DeclarationNameEvidence(role,
         leaf.map(node -> node.value(SyntaxValue.DeclarationName.class).spelling()).or(declaration::unlocatedName),
+        leaf.flatMap(SyntaxNode::origin)));
+  }
+
+  /**
+   * Returns the terminal identifier of a selected member or the bare field identifier itself.
+   *
+   * @return empty for inapplicable owners, otherwise the spelling and corroborated location
+   */
+  public Optional<MemberNameEvidence> memberName() {
+    if (!(syntaxValue instanceof SyntaxValue.MemberSelection selection)) {
+      return Optional.empty();
+    }
+    if (exactKind == JavaSourceKind.IDENTIFIER) {
+      return Optional.of(new MemberNameEvidence(selection.name(), selection.name().isPresent() ? sourceOrigin : Optional.empty()));
+    }
+    var leaf = optionalChild(SyntaxRole.MEMBER_NAME);
+    return Optional.of(new MemberNameEvidence(leaf.map(node -> node.value(SyntaxValue.MemberName.class).spelling()).or(selection::name),
         leaf.flatMap(SyntaxNode::origin)));
   }
 
@@ -675,7 +716,7 @@ public final class SyntaxNode {
     if (kind == SyntaxKind.UNSUPPORTED) {
       return;
     }
-    if (kind == SyntaxKind.TYPE_USE && value instanceof SyntaxValue.PackageQualifier && type == SyntaxType.NotApplicable.INSTANCE) {
+    if (kind == SyntaxKind.TYPE_USE && value.isPackageQualifier() && type == SyntaxType.NotApplicable.INSTANCE) {
       return;
     }
     if (kind.requiresType() && type == SyntaxType.NotApplicable.INSTANCE) {
@@ -820,7 +861,9 @@ public final class SyntaxNode {
       case ANNOTATION -> SyntaxValue.class;
       case ANNOTATION_ARRAY -> SyntaxValue.None.class;
       case ANNOTATION_ARGUMENT -> SyntaxValue.AnnotationArgument.class;
-      case ANNOTATION_ELEMENT_NAME, ANNOTATION_NAME_REFERENCE -> SyntaxValue.SourceSymbol.class;
+      case ANNOTATION_ELEMENT_NAME -> SyntaxValue.SourceSymbol.class;
+      case ANNOTATION_NAME_REFERENCE ->
+        sourceKind == JavaSourceKind.MEMBER_SELECT ? SyntaxValue.SelectedMember.class : SyntaxValue.SourceSymbol.class;
       case ANNOTATION_CLASS_LITERAL, ANNOTATION_CAST -> SyntaxValue.None.class;
       case TYPE_DECLARATION -> SyntaxValue.TypeDeclaration.class;
       case FIELD_DECLARATION, ENUM_CONSTANT_DECLARATION -> SyntaxValue.VariableDeclaration.class;
@@ -831,7 +874,8 @@ public final class SyntaxNode {
       case RECEIVER_NAME -> SyntaxValue.SourceSymbol.class;
       case TYPE_USE -> switch (sourceKind) {
         case PRIMITIVE_TYPE -> SyntaxValue.PrimitiveType.class;
-        case IDENTIFIER, MEMBER_SELECT -> SyntaxValue.Symbol.class;
+        case IDENTIFIER -> SyntaxValue.Symbol.class;
+        case MEMBER_SELECT -> value instanceof SyntaxValue.SelectedMember ? SyntaxValue.SelectedMember.class : SyntaxValue.Symbol.class;
         case ANNOTATED_TYPE ->
           value instanceof SyntaxValue.SharedTypeAnnotations ? SyntaxValue.SharedTypeAnnotations.class : SyntaxValue.None.class;
         case PARAMETERIZED_TYPE -> value instanceof SyntaxValue.DiamondType ? SyntaxValue.DiamondType.class : SyntaxValue.None.class;
@@ -843,7 +887,9 @@ public final class SyntaxNode {
       case MEMBER_REFERENCE -> SyntaxValue.MemberReference.class;
       case BINDING_PATTERN -> SyntaxValue.PatternBinding.class;
       case LABELED_STATEMENT, BREAK, CONTINUE -> SyntaxValue.StatementLabel.class;
-      case VARIABLE_ACCESS, ARRAY_LENGTH -> SyntaxValue.SourceSymbol.class;
+      case VARIABLE_ACCESS -> SyntaxValue.SourceSymbol.class;
+      case ARRAY_LENGTH -> SyntaxValue.SelectedMember.class;
+      case MEMBER_NAME -> SyntaxValue.MemberName.class;
       case FIELD_ACCESS -> SyntaxValue.FieldAccess.class;
       case INVOCATION, OBJECT_CREATION -> SyntaxValue.Invocation.class;
       case DECLARATION_NAME -> SyntaxValue.DeclarationName.class;
@@ -1196,7 +1242,8 @@ public final class SyntaxNode {
         requireCount(children, SyntaxRole.QUALIFIER, 0,
             receiver == SyntaxValue.ReceiverKind.QUALIFIED_THIS || receiver == SyntaxValue.ReceiverKind.QUALIFIED_SUPER ? 1 : 0);
       }
-      case BREAK, CONTINUE, DECLARATION_NAME, METHOD_NAME, ANNOTATION_ELEMENT_NAME, VARIABLE_ACCESS, LITERAL, EMPTY, ANY_PATTERN ->
+      case BREAK, CONTINUE, MEMBER_NAME, DECLARATION_NAME, METHOD_NAME, ANNOTATION_ELEMENT_NAME, VARIABLE_ACCESS, LITERAL, EMPTY,
+          ANY_PATTERN ->
         requireShape(children, Set.of());
       case RECEIVER_NAME -> {
         requireShape(children, Set.of());
@@ -1636,8 +1683,8 @@ public final class SyntaxNode {
 
   private static void validateTypeUse(JavaSourceKind sourceKind, SyntaxValue value, List<SyntaxChild> children) {
     if ((sourceKind == JavaSourceKind.IDENTIFIER || sourceKind == JavaSourceKind.MEMBER_SELECT)
-        && !(value instanceof SyntaxValue.SourceSymbol || value instanceof SyntaxValue.PackageQualifier
-            || value instanceof SyntaxValue.InferredRecordType)) {
+        && !(value instanceof SyntaxValue.SelectedMember || value instanceof SyntaxValue.SourceSymbol
+            || value instanceof SyntaxValue.PackageQualifier || value instanceof SyntaxValue.InferredRecordType)) {
       throw new IllegalArgumentException("A written type name requires a source symbol or package qualifier");
     }
     switch (sourceKind) {
@@ -1679,7 +1726,7 @@ public final class SyntaxNode {
 
   private static void validateTypeUseAttribution(SyntaxStructuralPath path, JavaSourceKind sourceKind, SyntaxType type, SyntaxValue value,
       Optional<SemanticReference> reference, List<SyntaxChild> children) {
-    if (value instanceof SyntaxValue.PackageQualifier) {
+    if (value.isPackageQualifier()) {
       if (path.steps().getLast().role() != SyntaxRole.TYPE_QUALIFIER || type != SyntaxType.NotApplicable.INSTANCE
           || reference.isPresent()) {
         throw new IllegalArgumentException("A package qualifier is only a type qualifier without attribution or reference");
@@ -1786,7 +1833,7 @@ public final class SyntaxNode {
     if (sourceKind == JavaSourceKind.MEMBER_SELECT && declarationType.isPresent()) {
       var declared = declarationType.orElseThrow();
       var qualifier = children.getFirst().node();
-      if (qualifier.value() instanceof SyntaxValue.PackageQualifier) {
+      if (qualifier.value().isPackageQualifier()) {
         if (declared.lexicalOwnerKey().isPresent() || declared.enclosingType().isPresent()) {
           throw new IllegalArgumentException("A package-qualified type cannot carry an enclosing type owner");
         }
@@ -1821,7 +1868,7 @@ public final class SyntaxNode {
       if (writtenName.sourceKind() == JavaSourceKind.MEMBER_SELECT) {
         var qualifier = writtenName.children().stream().filter(child -> child.role() == SyntaxRole.TYPE_QUALIFIER).findFirst().orElseThrow()
             .node();
-        if (!(qualifier.value() instanceof SyntaxValue.PackageQualifier) && declared.enclosingType().isPresent()) {
+        if (!qualifier.value().isPackageQualifier() && declared.enclosingType().isPresent()) {
           var writtenQualifier = requiredTypeUseStructure(writtenName.children(), SyntaxRole.TYPE_QUALIFIER, 0);
           var qualifierType = WrittenTypeValidation.typeUseDeclaration(writtenQualifier);
           if (qualifierType.isPresent() && declared.lexicalOwnerKey().equals(Optional.of(qualifierType.orElseThrow().declarationKey()))

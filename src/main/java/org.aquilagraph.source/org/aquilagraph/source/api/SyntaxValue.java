@@ -10,6 +10,15 @@ import org.aquilagraph.identity.api.SourceSpan;
 /** Copied written syntax and attributed facts queried after compiler closure. */
 public sealed interface SyntaxValue {
   /**
+   * Identifies a package segment qualifying a written type.
+   *
+   * @return whether this value represents a package qualifier
+   */
+  default boolean isPackageQualifier() {
+    return this instanceof PackageQualifier || (this instanceof SelectedMember selected && selected.packageQualifier());
+  }
+
+  /**
    * One written module service or provider operand, independent of its semantic target.
    *
    * @param name
@@ -2299,23 +2308,61 @@ public sealed interface SyntaxValue {
   }
 
   /**
-   * Field name and compile-time receiver form.
+   * Field access and its compile-time receiver form. A located selection owns its spelling on its name child.
    *
    * @param name
-   *          selected field name
+   *          bare identifier or fallback spelling when the selected name is unlocated
    * @param receiver
    *          compile-time receiver form
    */
-  record FieldAccess(String name, FieldReceiver receiver) implements SyntaxValue {
+  record FieldAccess(Optional<String> name, FieldReceiver receiver) implements MemberSelection {
     /** Validates the field access facts. */
     public FieldAccess {
-      SyntaxValueSupport.requireName(name);
+      SyntaxValueSupport.requireOptionalIdentifier(name);
       Objects.requireNonNull(receiver, "receiver");
     }
   }
 
+  /** A source form with a terminal identifier. */
+  sealed interface MemberSelection extends SyntaxValue permits FieldAccess, SelectedMember {
+    /**
+     * Returns the scalar spelling when the identifier has no separate child.
+     *
+     * @return bare identifier or unlocated spelling
+     */
+    Optional<String> name();
+  }
+
+  /**
+   * Selected identifier on an array, annotation constant or type used as an expression qualifier.
+   *
+   * @param name
+   *          fallback spelling when unlocated
+   * @param packageQualifier
+   *          whether a type qualifier denotes a package segment
+   */
+  record SelectedMember(Optional<String> name, boolean packageQualifier) implements MemberSelection {
+    /** Validates independently known spelling. */
+    public SelectedMember {
+      SyntaxValueSupport.requireOptionalIdentifier(name);
+    }
+  }
+
+  /**
+   * Source-only terminal identifier of a member selection.
+   *
+   * @param spelling
+   *          interpreted token spelling
+   */
+  record MemberName(String spelling) implements WrittenIdentifier {
+    /** Validates the interpreted identifier. */
+    public MemberName {
+      SyntaxValueSupport.requireMethodName(spelling);
+    }
+  }
+
   /** A source-only occurrence of a written Java identifier. */
-  sealed interface WrittenIdentifier extends SyntaxValue permits DeclarationName, MethodName {
+  sealed interface WrittenIdentifier extends SyntaxValue permits DeclarationName, MethodName, MemberName {
     /**
      * Returns the interpreted token spelling.
      *
