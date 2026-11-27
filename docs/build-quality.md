@@ -455,6 +455,11 @@ The default quality build is designed to be reproducible after Maven artifacts a
 inventory operation. Renovate execution requires an external repository integration; this
 repository only owns its policy configuration.
 
+The CycloneDX Maven plugin uses an explicit core library version in the
+`supply-chain` profile. That library registers the annotation keywords in the
+CycloneDX 1.6 schema during JSON validation. Keep XML and JSON validation enabled
+when updating the plugin. [Upstream core change](https://github.com/CycloneDX/cyclonedx-core-java/pull/860).
+
 ## References
 
 - [Git attributes and line-ending conversion](https://git-scm.com/docs/gitattributes).

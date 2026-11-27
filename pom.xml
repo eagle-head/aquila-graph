@@ -1904,6 +1904,13 @@ ${test.sources}</echo>
             <groupId>org.cyclonedx</groupId>
             <artifactId>cyclonedx-maven-plugin</artifactId>
             <version>${cyclonedx-maven-plugin.version}</version>
+            <dependencies>
+              <dependency>
+                <groupId>org.cyclonedx</groupId>
+                <artifactId>cyclonedx-core-java</artifactId>
+                <version>13.1.0</version>
+              </dependency>
+            </dependencies>
             <configuration>
               <projectType>application</projectType>
               <schemaVersion>1.6</schemaVersion>
