@@ -1,5 +1,11 @@
 package org.aquilagraph.source.internal;
 
+import org.aquilagraph.source.api.SyntaxValue.DeclarationName;
+import org.aquilagraph.source.api.SyntaxValue.ImportDeclaration;
+import org.aquilagraph.source.api.SyntaxValue.ImportIdentifier;
+import org.aquilagraph.source.api.SyntaxValue.MemberName;
+import org.aquilagraph.source.api.SyntaxValue.MethodName;
+
 import org.aquilagraph.source.api.AnnotationElementValue;
 import org.aquilagraph.source.api.AnnotationScalar;
 import org.aquilagraph.source.api.CoverageEvidenceValue;
@@ -33,6 +39,7 @@ public final class CoverageSourceProjection {
   private static final String OWNER_KEY_FIELD = "ownerKey";
   private static final String PARAMETERS_FIELD = "parameters";
   private static final String RETURN_TYPE_FIELD = "returnType";
+  private static final String SPELLING_FIELD = "spelling";
   private static final String TARGETS_FIELD = "targets";
   private static final String TYPE_FIELD = "type";
   private static final String VALUE_FIELD = "value";
@@ -137,8 +144,7 @@ public final class CoverageSourceProjection {
           field(NAME_FIELD, text(declaration.qualifiedName())),
           field("qualifier", optional(declaration.qualifier(), qualifier -> structure(Tag.PACKAGE_QUALIFIER_EVIDENCE,
               field("sourceKind", named(qualifier.sourceKind())), field("origin", new CoverageEvidenceValue.Origin(qualifier.origin()))))));
-      case SyntaxValue.ImportDeclaration declaration -> structure(Tag.IMPORT_DECLARATION,
-          field(NAME_FIELD, text(declaration.qualifiedName())), field("staticImport", flag(declaration.staticImport())),
+      case ImportDeclaration declaration -> structure(Tag.IMPORT_DECLARATION, field("staticImport", flag(declaration.staticImport())),
           field("moduleImport", flag(declaration.moduleImport())), field("onDemand", flag(declaration.onDemand())));
       case SyntaxValue.FieldAccess field -> structure(Tag.FIELD_ACCESS,
           field(NAME_FIELD, optional(field.name(), CoverageSourceProjection::text)), field("receiver", named(field.receiver())));
@@ -149,9 +155,10 @@ public final class CoverageSourceProjection {
       case SyntaxValue.SelectedMember member ->
         structure(Tag.SELECTED_MEMBER, field(NAME_FIELD, optional(member.name(), CoverageSourceProjection::text)),
             field("packageQualifier", flag(member.packageQualifier())));
-      case SyntaxValue.MemberName name -> structure(Tag.MEMBER_NAME, field("spelling", text(name.spelling())));
-      case SyntaxValue.DeclarationName name -> structure(Tag.DECLARATION_NAME, field("spelling", text(name.spelling())));
-      case SyntaxValue.MethodName name -> structure(Tag.METHOD_NAME, field("spelling", text(name.spelling())));
+      case ImportIdentifier name -> structure(Tag.IMPORT_IDENTIFIER, field(SPELLING_FIELD, text(name.spelling())));
+      case MemberName name -> structure(Tag.MEMBER_NAME, field(SPELLING_FIELD, text(name.spelling())));
+      case DeclarationName name -> structure(Tag.DECLARATION_NAME, field(SPELLING_FIELD, text(name.spelling())));
+      case MethodName name -> structure(Tag.METHOD_NAME, field(SPELLING_FIELD, text(name.spelling())));
       case SyntaxValue.Receiver receiver -> structure(Tag.RECEIVER, field(KIND_FIELD, named(receiver.kind())));
       case SyntaxValue.Literal literal -> literal.restrictedDecimal().isEmpty()
           ? structure(Tag.LITERAL, field("text", text(literal.text())))

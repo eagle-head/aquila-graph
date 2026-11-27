@@ -1,5 +1,12 @@
 package org.aquilagraph.source.api;
 
+import org.aquilagraph.source.api.SyntaxValue.DiamondType;
+import org.aquilagraph.source.api.SyntaxValue.SharedTypeAnnotations;
+
+import org.aquilagraph.source.api.SyntaxValue.ImportDeclaration;
+import org.aquilagraph.source.api.SyntaxValue.ImportIdentifier;
+import org.aquilagraph.source.api.SyntaxValue.None;
+
 import java.util.ArrayList;
 import org.aquilagraph.source.internal.values.WrittenTypeValidation;
 import java.util.EnumMap;
@@ -71,6 +78,18 @@ public final class SyntaxNode {
     if (value instanceof SyntaxValue.MemberSelection member && optionalChild(SyntaxRole.MEMBER_NAME).isPresent()
         && member.name().isPresent()) {
       throw new IllegalArgumentException("A located member name cannot have a second spelling");
+    }
+    if ((value instanceof ImportDeclaration || syntaxKind == SyntaxKind.QUALIFIED_IMPORT_NAME)
+        && childNodes.stream().anyMatch(child -> !child.node().sourceFileKey().equals(sourceOwner)
+            || !child.node().structuralPath().equals(path.child(child.role(), child.position())))) {
+      throw new IllegalArgumentException("An import child must belong to its own file and grammatical path");
+    }
+    if (syntaxKind == SyntaxKind.QUALIFIED_IMPORT_NAME || syntaxKind == SyntaxKind.IMPORT_IDENTIFIER) {
+      var slot = path.steps().getLast();
+      if (sourceOrigin.isEmpty() || sourceOrigin.orElseThrow().length() == 0 || reference.isPresent() || slot.position() != 0
+          || !Set.of(SyntaxRole.IMPORT_TARGET, SyntaxRole.IMPORT_PREFIX, SyntaxRole.IMPORT_COMPONENT).contains(slot.role())) {
+        throw new IllegalArgumentException("An import constituent requires a source-only singleton with physical bounds");
+      }
     }
     if (syntaxKind == SyntaxKind.MEMBER_NAME
         && (sourceOrigin.isEmpty() || sourceOrigin.orElseThrow().length() == 0 || path.steps().getLast().role() != SyntaxRole.MEMBER_NAME
@@ -330,6 +349,26 @@ public final class SyntaxNode {
    */
   public SyntaxValue value() {
     return syntaxValue;
+  }
+
+  /**
+   * Returns the canonical spelling derived from this import or named import subtree.
+   *
+   * @return ordered identifiers joined by dots when every required child is present
+   */
+  public Optional<String> qualifiedImportName() {
+    if (value() instanceof ImportDeclaration) {
+      return optionalChild(SyntaxRole.IMPORT_TARGET).flatMap(SyntaxNode::qualifiedImportName);
+    }
+    if (value() instanceof ImportIdentifier identifier) {
+      return Optional.of(identifier.spelling());
+    }
+    if (syntaxKind() == SyntaxKind.QUALIFIED_IMPORT_NAME) {
+      return optionalChild(SyntaxRole.IMPORT_PREFIX).flatMap(SyntaxNode::qualifiedImportName)
+          .flatMap(prefix -> optionalChild(SyntaxRole.IMPORT_COMPONENT).flatMap(SyntaxNode::qualifiedImportName)
+              .map(terminal -> prefix + '.' + terminal));
+    }
+    return Optional.empty();
   }
 
   /**
@@ -849,7 +888,7 @@ public final class SyntaxNode {
       case COMPILATION_UNIT -> switch (sourceKind) {
         case COMPILATION_UNIT -> SyntaxValue.CompilationUnit.class;
         case PACKAGE -> SyntaxValue.PackageDeclaration.class;
-        case IMPORT -> SyntaxValue.ImportDeclaration.class;
+        case IMPORT -> ImportDeclaration.class;
         case MODULE -> SyntaxValue.ModuleDeclaration.class;
         case REQUIRES -> SyntaxValue.Requires.class;
         case EXPORTS -> SyntaxValue.Exports.class;
@@ -859,12 +898,12 @@ public final class SyntaxNode {
         default -> throw new IllegalStateException("Unexpected compilation-unit source kind");
       };
       case ANNOTATION -> SyntaxValue.class;
-      case ANNOTATION_ARRAY -> SyntaxValue.None.class;
+      case ANNOTATION_ARRAY -> None.class;
       case ANNOTATION_ARGUMENT -> SyntaxValue.AnnotationArgument.class;
       case ANNOTATION_ELEMENT_NAME -> SyntaxValue.SourceSymbol.class;
       case ANNOTATION_NAME_REFERENCE ->
         sourceKind == JavaSourceKind.MEMBER_SELECT ? SyntaxValue.SelectedMember.class : SyntaxValue.SourceSymbol.class;
-      case ANNOTATION_CLASS_LITERAL, ANNOTATION_CAST -> SyntaxValue.None.class;
+      case ANNOTATION_CLASS_LITERAL, ANNOTATION_CAST -> None.class;
       case TYPE_DECLARATION -> SyntaxValue.TypeDeclaration.class;
       case FIELD_DECLARATION, ENUM_CONSTANT_DECLARATION -> SyntaxValue.VariableDeclaration.class;
       case RECORD_COMPONENT_DECLARATION -> SyntaxValue.RecordComponentDeclaration.class;
@@ -876,10 +915,9 @@ public final class SyntaxNode {
         case PRIMITIVE_TYPE -> SyntaxValue.PrimitiveType.class;
         case IDENTIFIER -> SyntaxValue.Symbol.class;
         case MEMBER_SELECT -> value instanceof SyntaxValue.SelectedMember ? SyntaxValue.SelectedMember.class : SyntaxValue.Symbol.class;
-        case ANNOTATED_TYPE ->
-          value instanceof SyntaxValue.SharedTypeAnnotations ? SyntaxValue.SharedTypeAnnotations.class : SyntaxValue.None.class;
-        case PARAMETERIZED_TYPE -> value instanceof SyntaxValue.DiamondType ? SyntaxValue.DiamondType.class : SyntaxValue.None.class;
-        default -> SyntaxValue.None.class;
+        case ANNOTATED_TYPE -> value instanceof SharedTypeAnnotations ? SharedTypeAnnotations.class : None.class;
+        case PARAMETERIZED_TYPE -> value instanceof DiamondType ? DiamondType.class : None.class;
+        default -> None.class;
       };
       case METHOD_DECLARATION -> SyntaxValue.ExecutableDeclaration.class;
       case LOCAL_DECLARATION -> SyntaxValue.LocalDeclaration.class;
@@ -889,6 +927,8 @@ public final class SyntaxNode {
       case LABELED_STATEMENT, BREAK, CONTINUE -> SyntaxValue.StatementLabel.class;
       case VARIABLE_ACCESS -> SyntaxValue.SourceSymbol.class;
       case ARRAY_LENGTH -> SyntaxValue.SelectedMember.class;
+      case QUALIFIED_IMPORT_NAME -> None.class;
+      case IMPORT_IDENTIFIER -> ImportIdentifier.class;
       case MEMBER_NAME -> SyntaxValue.MemberName.class;
       case FIELD_ACCESS -> SyntaxValue.FieldAccess.class;
       case INVOCATION, OBJECT_CREATION -> SyntaxValue.Invocation.class;
@@ -901,7 +941,7 @@ public final class SyntaxNode {
       case ARRAY_CREATION -> SyntaxValue.ArrayCreation.class;
       case CASE -> SyntaxValue.SwitchCase.class;
       case UNSUPPORTED -> SyntaxValue.Unsupported.class;
-      default -> SyntaxValue.None.class;
+      default -> None.class;
     };
     if (!expectedValue.isInstance(value)) {
       throw new IllegalArgumentException(kind + " requires syntax value " + expectedValue.getSimpleName());
@@ -953,7 +993,8 @@ public final class SyntaxNode {
               throw new IllegalArgumentException("A package annotation child requires an annotation attachment");
             }
           }
-          case IMPORT, REQUIRES, EXPORTS, OPENS -> requireShape(children, Set.of());
+          case IMPORT -> validateImportChildren(children, Set.of(SyntaxRole.IMPORT_TARGET));
+          case REQUIRES, EXPORTS, OPENS -> requireShape(children, Set.of());
           case USES, PROVIDES -> validateModuleOperands(value, children);
           case MODULE -> {
             requireShape(children, Set.of(SyntaxRole.ANNOTATION, SyntaxRole.MODULE_DIRECTIVE));
@@ -1242,8 +1283,9 @@ public final class SyntaxNode {
         requireCount(children, SyntaxRole.QUALIFIER, 0,
             receiver == SyntaxValue.ReceiverKind.QUALIFIED_THIS || receiver == SyntaxValue.ReceiverKind.QUALIFIED_SUPER ? 1 : 0);
       }
-      case BREAK, CONTINUE, MEMBER_NAME, DECLARATION_NAME, METHOD_NAME, ANNOTATION_ELEMENT_NAME, VARIABLE_ACCESS, LITERAL, EMPTY,
-          ANY_PATTERN ->
+      case QUALIFIED_IMPORT_NAME -> validateImportChildren(children, Set.of(SyntaxRole.IMPORT_PREFIX, SyntaxRole.IMPORT_COMPONENT));
+      case IMPORT_IDENTIFIER, BREAK, CONTINUE, MEMBER_NAME, DECLARATION_NAME, METHOD_NAME, ANNOTATION_ELEMENT_NAME, VARIABLE_ACCESS,
+          LITERAL, EMPTY, ANY_PATTERN ->
         requireShape(children, Set.of());
       case RECEIVER_NAME -> {
         requireShape(children, Set.of());
@@ -1251,6 +1293,16 @@ public final class SyntaxNode {
       }
       case TYPE_PARAMETER_DECLARATION -> validateTypeParameterDeclaration(SyntaxValue.TypeParameterDeclaration.class.cast(value), children);
       case UNSUPPORTED -> {
+      }
+    }
+  }
+
+  private static void validateImportChildren(List<SyntaxChild> children, Set<SyntaxRole> roles) {
+    requireShape(children, roles);
+    for (var child : children) {
+      if (child.position() != 0 || (child.node().syntaxKind() != SyntaxKind.IMPORT_IDENTIFIER
+          && (child.role() == SyntaxRole.IMPORT_COMPONENT || child.node().syntaxKind() != SyntaxKind.QUALIFIED_IMPORT_NAME))) {
+        throw new IllegalArgumentException("An import name requires a singleton child of its grammatical kind");
       }
     }
   }

@@ -21,8 +21,9 @@ public final class JavaSourceTokens {
   private final Map<Integer, Token> enclosingParentheses;
   private final Map<Integer, List<Token>> parenthesizedCommas;
   private final JavaTranslatedSource capturedSource;
+  private final Optional<JavaSourceTokens> recoveredTokens;
 
-  private JavaSourceTokens(List<Token> tokens, JavaTranslatedSource source) {
+  private JavaSourceTokens(List<Token> tokens, JavaTranslatedSource source, Optional<JavaSourceTokens> recovery) {
     this.tokens = List.copyOf(tokens);
     var commas = new HashMap<Integer, List<Token>>();
     var enclosing = new HashMap<Integer, Token>();
@@ -31,6 +32,7 @@ public final class JavaSourceTokens {
     commas.replaceAll((start, values) -> List.copyOf(values));
     parenthesizedCommas = Map.copyOf(commas);
     capturedSource = source;
+    recoveredTokens = recovery;
   }
 
   private static Map<Integer, Token> matchParentheses(List<Token> tokens, Map<Integer, List<Token>> commas, Map<Integer, Token> enclosing) {
@@ -138,12 +140,50 @@ public final class JavaSourceTokens {
    */
   public static JavaSourceTokens capture(String source) {
     var decoded = JavaTranslatedSource.capture(source);
+    var recovered = decoded.hasMalformedEscape() ? Optional.of(captureRecovered(source)) : Optional.<JavaSourceTokens>empty();
+    return scan(decoded, 0, decoded.text().length(), recovered);
+  }
+
+  private static JavaSourceTokens captureRecovered(String source) {
+    var decoded = JavaTranslatedSource.capture(source, true);
+    return scan(decoded, 0, decoded.text().length(), Optional.empty());
+  }
+
+  Optional<JavaSourceTokens> recovery() {
+    return recoveredTokens;
+  }
+
+  /**
+   * Scans an independently anchored grammatical interval with the original file's Unicode translation and physical offsets. Earlier
+   * recovered comment or literal boundaries cannot consume a subsequent parsed declaration.
+   *
+   * @param extent
+   *          original grammatical interval
+   * @return complete significant tokens within the interval
+   */
+  public JavaSourceTokens forParsedRange(SourceSpan extent) {
+    var recovered = recoveredTokens.map(view -> view.forParsedRange(extent));
+    var next = firstIndexStartingAtOrAfter(extent.startOffset());
+    if (next > 0) {
+      var previous = tokens.get(next - 1);
+      if (previous.kind() == Kind.IDENTIFIER && previous.end() > extent.startOffset()) {
+        return new JavaSourceTokens(List.of(), capturedSource, recovered);
+      }
+    }
+    var start = capturedSource.translatedOffset(extent.startOffset());
+    var end = capturedSource.translatedOffset(extent.endOffsetExclusive());
+    return start.isPresent() && end.isPresent()
+        ? scan(capturedSource, start.orElseThrow(), end.orElseThrow(), recovered)
+        : new JavaSourceTokens(List.of(), capturedSource, recovered);
+  }
+
+  private static JavaSourceTokens scan(JavaTranslatedSource decoded, int from, int limit, Optional<JavaSourceTokens> recovered) {
     var text = decoded.text();
+    var index = from;
     var result = new ArrayList<Token>();
-    var index = 0;
-    while (index < text.length()) {
-      index = decoded.triviaEnd(index, text.length()).orElse(text.length());
-      if (index == text.length()) {
+    while (index < limit) {
+      index = decoded.triviaEnd(index, limit).orElse(limit);
+      if (index == limit) {
         break;
       }
       var start = index;
@@ -164,11 +204,14 @@ public final class JavaSourceTokens {
         var symbol = symbol(text, index);
         index += symbol.length();
       }
+      if (index > limit) {
+        break;
+      }
       var spelling = text.substring(start, index);
       var meaning = kind == Kind.IDENTIFIER ? identifierMeaning(spelling) : spelling;
       result.add(new Token(kind, spelling, meaning, decoded.rawStart(start), decoded.rawEnd(index)));
     }
-    return new JavaSourceTokens(result, decoded);
+    return new JavaSourceTokens(result, decoded, recovered);
   }
 
   /**

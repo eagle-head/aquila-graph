@@ -22,6 +22,7 @@ import org.aquilagraph.source.api.SyntaxOperator;
 import org.aquilagraph.source.api.SyntaxRole;
 import org.aquilagraph.source.api.SyntaxValue;
 import org.aquilagraph.source.api.SyntaxValue.WrittenIdentifier;
+import org.aquilagraph.source.api.SyntaxValue.ImportDeclaration;
 import org.aquilagraph.source.api.SyntaxValue.ArrayCreation;
 import org.aquilagraph.source.api.SyntaxValue.Lambda;
 import org.aquilagraph.source.api.SyntaxValue.MemberReference;
@@ -500,6 +501,7 @@ final class ExpressionGraphLowerer {
       case SyntaxValue.LocalDeclaration declaration -> declaration.name();
       case PatternBinding _,MemberReference _,Lambda _,StatementLabel _,ArrayCreation _,ModuleTypeReference _,WrittenIdentifier _ ->
         throw new IllegalArgumentException("Source syntax is outside the bounded CFG profile: " + node.syntaxKind());
+      case ImportDeclaration _ -> throw new IllegalArgumentException("An import declaration is not an executable operand");
       case SyntaxValue.NamedDeclaration _ -> node.declarationSpelling().orElse("");
       case SyntaxValue.Symbol symbol -> symbol.name();
       case SyntaxValue.MemberSelection _ -> node.memberName().orElseThrow().spelling().orElseThrow();

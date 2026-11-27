@@ -31,7 +31,7 @@ public sealed interface InvocationName {
   record Verified(String spelling, SourceSpan origin) implements InvocationName {
     /** Requires the interpreted spelling and nonempty physical range. */
     public Verified {
-      SyntaxValueSupport.requireMethodName(spelling);
+      SyntaxValueSupport.requireWrittenIdentifier(spelling);
       if (Objects.requireNonNull(origin, "origin").length() == 0) {
         throw new IllegalArgumentException("A verified method name requires a nonempty token range");
       }
@@ -47,7 +47,7 @@ public sealed interface InvocationName {
   record Unlocated(String spelling) implements InvocationName {
     /** Requires the independently known spelling. */
     public Unlocated {
-      SyntaxValueSupport.requireMethodName(spelling);
+      SyntaxValueSupport.requireWrittenIdentifier(spelling);
     }
   }
 

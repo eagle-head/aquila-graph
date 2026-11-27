@@ -1,5 +1,7 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.api.SyntaxValue.ImportDeclaration;
+
 import static org.aquilagraph.testsupport.TestLocations.capturedAbsolute;
 import static org.aquilagraph.testsupport.TestLocations.capturedPath;
 
@@ -75,11 +77,13 @@ class CompilationUnitEnvelopeAstTest {
     var imports = ast.aggregate().roots().getFirst().children(SyntaxRole.IMPORT_DECLARATION);
     // Assert
     assertEquals(AstCompletion.COMPLETE, ast.completion(), ast.diagnostics().toString());
-    assertEquals(List.of(new SyntaxValue.ImportDeclaration("java.util.List", false, false, false),
-        new SyntaxValue.ImportDeclaration("java.util", false, false, true),
-        new SyntaxValue.ImportDeclaration("java.lang.Math.PI", true, false, false),
-        new SyntaxValue.ImportDeclaration("java.lang.Math", true, false, true),
-        new SyntaxValue.ImportDeclaration("java.base", false, true, false)), imports.stream().map(node -> node.value()).toList());
+    assertEquals(List.of("java.util.List", "java.util", "java.lang.Math.PI", "java.lang.Math", "java.base"),
+        imports.stream().map(node -> node.qualifiedImportName().orElseThrow()).toList());
+    assertEquals(List.of(new ImportDeclaration(false, false, false),
+        new ImportDeclaration(false, false, true),
+        new ImportDeclaration(true, false, false),
+        new ImportDeclaration(true, false, true),
+        new ImportDeclaration(false, true, false)), imports.stream().map(node -> node.value()).toList());
   }
 
   @Test

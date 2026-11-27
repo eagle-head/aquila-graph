@@ -1,7 +1,10 @@
 package org.aquilagraph.source.internal;
 
+import org.aquilagraph.source.api.SyntaxValue.ImportDeclaration;
+
 import org.aquilagraph.source.api.MemberNameEvidence;
 import org.aquilagraph.source.admission.MemberSelectorTokens;
+import org.aquilagraph.source.admission.ImportNameTokens;
 import org.aquilagraph.source.api.CompilerExpressionAnchor;
 import org.aquilagraph.source.api.DecimalMinimumOperand;
 import org.aquilagraph.source.api.JavaSourceKind;
@@ -48,7 +51,19 @@ final class WrittenSourceValidation {
     var ownedNames = new HashSet<SourceSpan>();
     for (var node : nodes) {
       var association = associations.get(node.nodeId());
-      if (node.syntaxKind() == SyntaxKind.FIELD_ACCESS && node.sourceKind() == JavaSourceKind.IDENTIFIER) {
+      if (node.value() instanceof ImportDeclaration) {
+        var tokens = tokenViews.computeIfAbsent(node.sourceFileKey(),
+            key -> JavaSourceTokens.capture(Objects.requireNonNull(sources.get(key)).content()));
+        ImportNameTokens.validateProjection(node, tokens);
+      } else if (node.syntaxKind() == SyntaxKind.IMPORT_IDENTIFIER || node.syntaxKind() == SyntaxKind.QUALIFIED_IMPORT_NAME) {
+        var parent = parents.get(node);
+        var role = node.structuralPath().steps().getLast().role();
+        if (parent == null || (role == SyntaxRole.IMPORT_TARGET
+            ? !(parent.value() instanceof ImportDeclaration)
+            : parent.syntaxKind() != SyntaxKind.QUALIFIED_IMPORT_NAME)) {
+          throw new IllegalArgumentException("An import name must belong to its grammatical import parent");
+        }
+      } else if (node.syntaxKind() == SyntaxKind.FIELD_ACCESS && node.sourceKind() == JavaSourceKind.IDENTIFIER) {
         node.origin().ifPresent(range -> {
           var tokens = tokenViews.computeIfAbsent(node.sourceFileKey(),
               key -> JavaSourceTokens.capture(Objects.requireNonNull(sources.get(key)).content()));
@@ -271,6 +286,10 @@ final class WrittenSourceValidation {
           && association.sourceKind() == JavaSourceKind.COMPILATION_UNIT && association.ownerPath().isEmpty()
           && node.origin().filter(span -> span.startOffset() == 0 && span.endOffsetExclusive() == source.content().length()).isPresent()
           && association.origin().map(span -> span.endOffsetExclusive() <= source.content().length()).orElse(true);
+    }
+    if (association.origin().isEmpty() && association.ownerPath().isImportName()
+        && (node.syntaxKind() == SyntaxKind.IMPORT_IDENTIFIER || node.syntaxKind() == SyntaxKind.QUALIFIED_IMPORT_NAME)) {
+      return true;
     }
     if (node.origin().equals(association.origin())) {
       return true;

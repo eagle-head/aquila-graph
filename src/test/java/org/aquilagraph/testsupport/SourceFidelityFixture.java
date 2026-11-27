@@ -75,9 +75,9 @@ public final class SourceFidelityFixture {
     assertEquals(AstCompletion.COMPLETE, result.completion(), result.diagnostics().toString());
     assertTrue(result.diagnostics().isEmpty());
     assertEquals(AstProfile.JAVA_SOURCE_FIDELITY, result.profile());
-    assertEquals("java-source/28", result.identity().sourceModelVersion());
-    assertEquals("javac-public/21", result.identity().semanticProductionRevision());
-    assertEquals("java-source-expanded/31", result.identity().astProfileVersion());
+    assertEquals("java-source/29", result.identity().sourceModelVersion());
+    assertEquals("javac-public/22", result.identity().semanticProductionRevision());
+    assertEquals("java-source-expanded/39", result.identity().astProfileVersion());
     assertSourceFacts(result);
   }
 

@@ -8,6 +8,12 @@ public enum SyntaxRole {
   PACKAGE_DECLARATION("package-declaration"),
   /** Written import declaration within a compilation unit. */
   IMPORT_DECLARATION("import-declaration"),
+  /** Named target of an import, excluding an on-demand wildcard. */
+  IMPORT_TARGET("import-target"),
+  /** Immediate prefix of a qualified import name. */
+  IMPORT_PREFIX("import-prefix"),
+  /** Last written identifier of a qualified import name. */
+  IMPORT_COMPONENT("import-component"),
   /** Written module declaration within a modular compilation unit. */
   MODULE_DECLARATION("module-declaration"),
   /** Directive written in a module declaration. */

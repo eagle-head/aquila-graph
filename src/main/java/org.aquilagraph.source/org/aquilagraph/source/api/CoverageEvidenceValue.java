@@ -256,6 +256,8 @@ public sealed interface CoverageEvidenceValue {
     SELECTED_MEMBER,
     /** Written member identifier. */
     MEMBER_NAME,
+    /** Written import identifier. */
+    IMPORT_IDENTIFIER,
     /** Receiver keyword. */
     RECEIVER,
     /** Literal text. */

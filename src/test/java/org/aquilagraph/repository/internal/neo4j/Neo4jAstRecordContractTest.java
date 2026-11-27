@@ -102,7 +102,7 @@ class Neo4jAstRecordContractTest {
     var projection = new Neo4jAstResultCodec().map(outcome);
     var identity = projection.identity();
     var call = selectedCall(outcome.result().orElseThrow());
-    var link = nameComponentLink(projection, call);
+    var link = childLink(projection, call, SyntaxRole.METHOD_NAME);
     var qualifier = storedOccurrence(projection, call.requiredChild(SyntaxRole.QUALIFIER));
     var missing = supplied(projection);
     missing.relationshipRows = rows -> rows.stream().filter(row -> !link.key().equals(row.get("key"))).toList();
@@ -130,6 +130,35 @@ class Neo4jAstRecordContractTest {
       assertTrue(assertInstanceOf(IllegalArgumentException.class, failure.effectivePrimary())
           .getMessage().contains("Materialized AST fields"));
     }
+  }
+
+  @Test
+  void givenAnEncodedImport_whenItsStoredPrefixEdgeIsRedirected_thenLookupRejectsTheIndependentContradiction() throws IOException {
+    // Arrange
+    var outcome = DeclarationAstRetentionFixture.produce(directory, "Stored.java", "import java.util.List; class Stored {}");
+    var original = outcome.result().orElseThrow();
+    var projection = new Neo4jAstResultCodec().map(outcome);
+    var target = original.aggregate().roots().getFirst().requiredChild(SyntaxRole.IMPORT_DECLARATION).requiredChild(SyntaxRole.IMPORT_TARGET);
+    var edge = childLink(projection, target, SyntaxRole.IMPORT_PREFIX);
+    var terminal = storedOccurrence(projection, target.requiredChild(SyntaxRole.IMPORT_COMPONENT));
+    var redirected = supplied(projection);
+    redirected.relationshipRows = rows -> changeRow(rows, edge.key(), row -> {
+      assertEquals(edge.targetKey(), row.put("targetKey", terminal.key()));
+      return row;
+    });
+
+    // Act
+    var read = query(original.identity(), supplied(projection));
+    var failed = assertThrows(Neo4jRepositoryOperationException.class, () -> query(original.identity(), redirected));
+
+    // Assert
+    var retained = read.outcome().orElseThrow().result().orElseThrow();
+    assertEquals(original.aggregate().structuralEdges(), retained.aggregate().structuralEdges());
+    assertEquals(original.coverage().validationEvidence().writtenInventory(), retained.coverage().validationEvidence().writtenInventory());
+    assertEquals(Optional.of("java.util"), retained.aggregate().node(target.nodeId()).orElseThrow()
+        .requiredChild(SyntaxRole.IMPORT_PREFIX).qualifiedImportName());
+    assertEquals(Neo4jRepositoryPhase.DECODE, failed.phase());
+    assertTrue(failed.effectivePrimary().getMessage().contains("Materialized AST fields"));
   }
 
   private AstOutcome invocationSource() throws IOException {
@@ -170,9 +199,9 @@ class Neo4jAstRecordContractTest {
     return matches.getFirst();
   }
 
-  private static Neo4jRelationship nameComponentLink(Neo4jAstProjection projection, SyntaxNode call) {
-    var owner = storedOccurrence(projection, call);
-    var leaf = storedOccurrence(projection, call.requiredChild(SyntaxRole.METHOD_NAME));
+  private static Neo4jRelationship childLink(Neo4jAstProjection projection, SyntaxNode parent, SyntaxRole role) {
+    var owner = storedOccurrence(projection, parent);
+    var leaf = storedOccurrence(projection, parent.requiredChild(role));
     var links = projection.relationships();
     var children = links.stream().filter(link -> link.sourceKey().equals(owner.key())
         && "children".equals(link.properties().get("field"))).findFirst().orElseThrow();

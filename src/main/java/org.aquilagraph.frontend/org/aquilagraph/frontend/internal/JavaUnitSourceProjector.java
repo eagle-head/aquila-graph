@@ -1,5 +1,12 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.api.SyntaxValue.PackageDeclaration;
+
+import org.aquilagraph.source.api.SyntaxType.NotApplicable;
+import org.aquilagraph.source.api.SyntaxValue.ImportDeclaration;
+import org.aquilagraph.source.api.SyntaxValue.ImportIdentifier;
+import org.aquilagraph.source.api.SyntaxValue.None;
+
 import com.sun.source.tree.AnnotationTree;
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.CompilationUnitTree;
@@ -22,6 +29,9 @@ import javax.lang.model.SourceVersion;
 import org.aquilagraph.frontend.internal.JavaAnnotationProjector.DeclarationSite;
 import org.aquilagraph.identity.api.SourceFile;
 import org.aquilagraph.identity.api.SourceSpan;
+import org.aquilagraph.source.admission.ImportNameTokens;
+import org.aquilagraph.source.admission.ImportNameTokens.NamePosition;
+import org.aquilagraph.source.admission.JavaSourceTokens;
 import org.aquilagraph.source.api.JavaType;
 import org.aquilagraph.source.api.JavaSourceKind;
 import org.aquilagraph.source.api.PackageQualifierEvidence;
@@ -30,7 +40,6 @@ import org.aquilagraph.source.api.SyntaxKind;
 import org.aquilagraph.source.api.SyntaxNode;
 import org.aquilagraph.source.api.SyntaxRole;
 import org.aquilagraph.source.api.SyntaxStructuralPath;
-import org.aquilagraph.source.api.SyntaxType;
 import org.aquilagraph.source.api.SyntaxValue;
 
 /** Projects compilation-unit envelopes and delegates canonical declarations. */
@@ -195,7 +204,7 @@ final class JavaUnitSourceProjector {
         ? SyntaxValue.CompilationUnitForm.MODULAR
         : compactClass.isPresent() ? SyntaxValue.CompilationUnitForm.COMPACT : SyntaxValue.CompilationUnitForm.ORDINARY;
     var root = SyntaxNode.source(sourceFile.sourceFileKey(), rootPath, JavaSourceKind.COMPILATION_UNIT, SyntaxKind.COMPILATION_UNIT,
-        SyntaxType.NotApplicable.INSTANCE,
+        NotApplicable.INSTANCE,
         new SyntaxValue.CompilationUnit(form,
             policy.supportsSourceEnvelope()
                 ? SyntaxValue.CompilationUnitRange.CAPTURED_SOURCE
@@ -233,9 +242,10 @@ final class JavaUnitSourceProjector {
     var qualifierTree = declaration.getPackageName();
     var qualifier = sourceEvidence.origin(unit, sourceFile, qualifierTree)
         .map(origin -> new PackageQualifierEvidence(JavaSourceKind.valueOf(qualifierTree.getKind().name()), origin));
-    return Optional.of(sourceAssociations.created(SyntaxNode.source(sourceFile.sourceFileKey(), path, JavaSourceKind.PACKAGE,
-        SyntaxKind.COMPILATION_UNIT, SyntaxType.NotApplicable.INSTANCE, new SyntaxValue.PackageDeclaration(name.orElseThrow(), qualifier),
-        annotations, Optional.empty(), range.orElseThrow()), declaration));
+    return Optional.of(sourceAssociations.created(
+        SyntaxNode.source(sourceFile.sourceFileKey(), path, JavaSourceKind.PACKAGE, SyntaxKind.COMPILATION_UNIT, NotApplicable.INSTANCE,
+            new PackageDeclaration(name.orElseThrow(), qualifier), annotations, Optional.empty(), range.orElseThrow()),
+        declaration));
   }
 
   private Optional<SyntaxNode> importDeclaration(CompilationUnitTree unit, SourceFile sourceFile, ImportTree declaration,
@@ -245,7 +255,8 @@ final class JavaUnitSourceProjector {
     var range = requiredRange(unit, sourceFile, declaration, occurrencePath, diagnostics);
     var target = declaration.getQualifiedIdentifier();
     var onDemand = target instanceof MemberSelectTree selection && selection.getIdentifier().contentEquals("*");
-    var name = qualifiedName(onDemand ? ((MemberSelectTree) target).getExpression() : target);
+    var namedTarget = onDemand ? ((MemberSelectTree) target).getExpression() : target;
+    var name = qualifiedName(namedTarget);
     if (name.isEmpty()) {
       diagnostics.emit(DIAGNOSTIC_PRODUCER, FrontendDiagnosticFactory.otherError(sourceFile.sourceFileKey(), "frontend.missing-import-name",
           "A written import declaration has no qualified target", range));
@@ -264,10 +275,48 @@ final class JavaUnitSourceProjector {
               "A written import declaration has no terminating semicolon at " + occurrencePath, range));
       return Optional.empty();
     }
-    var value = new SyntaxValue.ImportDeclaration(name.orElseThrow(), declaration.isStatic(), declaration.isModule(), onDemand);
-    return Optional.of(
-        sourceAssociations.created(SyntaxNode.source(sourceFile.sourceFileKey(), path, JavaSourceKind.IMPORT, SyntaxKind.COMPILATION_UNIT,
-            SyntaxType.NotApplicable.INSTANCE, value, List.of(), Optional.empty(), range.orElseThrow()), declaration));
+    var value = new ImportDeclaration(declaration.isStatic(), declaration.isModule(), onDemand);
+    var tokens = treeInventory.tokens(unit).forParsedRange(range.orElseThrow());
+    var position = ImportNameTokens.target(tokens, range.orElseThrow(), value);
+    var children = importName(unit, sourceFile, namedTarget, path.child(SyntaxRole.IMPORT_TARGET, 0), tokens, position)
+        .map(node -> new SyntaxChild(SyntaxRole.IMPORT_TARGET, 0, node)).stream().toList();
+    return Optional.of(sourceAssociations.created(SyntaxNode.source(sourceFile.sourceFileKey(), path, JavaSourceKind.IMPORT,
+        SyntaxKind.COMPILATION_UNIT, NotApplicable.INSTANCE, value, children, Optional.empty(), range.orElseThrow()), declaration));
+  }
+
+  private Optional<SyntaxNode> importName(CompilationUnitTree unit, SourceFile sourceFile, Tree tree, SyntaxStructuralPath path,
+      JavaSourceTokens tokens, NamePosition position) {
+    var qualified = tree instanceof MemberSelectTree;
+    var prefixRange = tree instanceof MemberSelectTree member
+        ? sourceEvidence.origin(unit, sourceFile, member.getExpression())
+        : Optional.<SourceSpan>empty();
+    var original = sourceEvidence.origin(unit, sourceFile, tree);
+    var namePosition = position.within(tokens, original);
+    var slot = namePosition.physicalSlot(tokens, original, qualified, prefixRange);
+    if (slot.isEmpty()) {
+      return Optional.empty();
+    }
+    var located = slot.orElseThrow();
+    if (tree instanceof IdentifierTree identifier) {
+      var spelling = identifier.getName().toString();
+      return located.identifierRange(spelling).map(range -> sourceAssociations.created(importIdentifier(path, range, spelling), tree));
+    }
+    if (!(tree instanceof MemberSelectTree selection)) {
+      return Optional.empty();
+    }
+    var children = new ArrayList<SyntaxChild>();
+    importName(unit, sourceFile, selection.getExpression(), path.child(SyntaxRole.IMPORT_PREFIX, 0), tokens, namePosition.prefix())
+        .ifPresent(prefix -> children.add(new SyntaxChild(SyntaxRole.IMPORT_PREFIX, 0, prefix)));
+    var spelling = selection.getIdentifier().toString();
+    located.identifierRange(spelling).ifPresent(range -> children.add(
+        new SyntaxChild(SyntaxRole.IMPORT_COMPONENT, 0, importIdentifier(path.child(SyntaxRole.IMPORT_COMPONENT, 0), range, spelling))));
+    return Optional.of(sourceAssociations.created(SyntaxNode.source(sourceFile.sourceFileKey(), path, JavaSourceKind.MEMBER_SELECT,
+        SyntaxKind.QUALIFIED_IMPORT_NAME, NotApplicable.INSTANCE, None.INSTANCE, children, Optional.empty(), located.extent()), tree));
+  }
+
+  private static SyntaxNode importIdentifier(SyntaxStructuralPath path, SourceSpan range, String spelling) {
+    return SyntaxNode.source(range.sourceFileKey(), path, JavaSourceKind.IDENTIFIER, SyntaxKind.IMPORT_IDENTIFIER, NotApplicable.INSTANCE,
+        new ImportIdentifier(spelling), List.of(), Optional.empty(), range);
   }
 
   private static boolean hasTerminatingSemicolon(SourceFile sourceFile, SourceSpan range) {
@@ -340,7 +389,7 @@ final class JavaUnitSourceProjector {
       int ordinal, SourceSpan range, List<SyntaxChild> children) {
     var position = children.size();
     var node = SyntaxNode.source(source.sourceFileKey(), rootPath.child(role, position), JavaSourceKind.EMPTY_STATEMENT, SyntaxKind.EMPTY,
-        SyntaxType.NotApplicable.INSTANCE, SyntaxValue.None.INSTANCE, List.of(), Optional.empty(), range);
+        NotApplicable.INSTANCE, None.INSTANCE, List.of(), Optional.empty(), range);
     sourceAssociations.retain(node, treeInventory.emptyUnitDeclarationAssociation(node, unit, ordinal));
     children.add(new SyntaxChild(role, position, node));
   }

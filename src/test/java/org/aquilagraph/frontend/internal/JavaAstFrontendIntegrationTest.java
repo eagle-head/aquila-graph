@@ -1,5 +1,7 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.api.SyntaxValue.ImportDeclaration;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -85,12 +87,14 @@ class JavaAstFrontendIntegrationTest {
     var imports = root.children(SyntaxRole.IMPORT_DECLARATION);
 
     // Assert
+    assertEquals(List.of("java.util.List", "java.util", "java.util.Collections.emptyList", "java.util.Collections", "java.base"),
+        imports.stream().map(node -> node.qualifiedImportName().orElseThrow()).toList());
     assertEquals(List.of(
-        new SyntaxValue.ImportDeclaration("java.util.List", false, false, false),
-        new SyntaxValue.ImportDeclaration("java.util", false, false, true),
-        new SyntaxValue.ImportDeclaration("java.util.Collections.emptyList", true, false, false),
-        new SyntaxValue.ImportDeclaration("java.util.Collections", true, false, true),
-        new SyntaxValue.ImportDeclaration("java.base", false, true, false)),
+        new ImportDeclaration(false, false, false),
+        new ImportDeclaration(false, false, true),
+        new ImportDeclaration(true, false, false),
+        new ImportDeclaration(true, false, true),
+        new ImportDeclaration(false, true, false)),
         imports.stream().map(node -> node.value()).toList());
     assertEquals(List.of(0, 1, 2, 3, 4), root.children().stream()
         .filter(child -> child.role() == SyntaxRole.IMPORT_DECLARATION).map(child -> child.position()).toList());
@@ -122,7 +126,8 @@ class JavaAstFrontendIntegrationTest {
 
     // Assert
     assertEquals(new SyntaxValue.CompilationUnit(SyntaxValue.CompilationUnitForm.MODULAR, SyntaxValue.CompilationUnitRange.LEGACY_PROFILE), root.value());
-    assertEquals(new SyntaxValue.ImportDeclaration("java.lang.Deprecated", false, false, false), imported.value());
+    assertEquals("java.lang.Deprecated", imported.qualifiedImportName().orElseThrow());
+    assertEquals(new ImportDeclaration(false, false, false), imported.value());
     assertEquals(root.sourceFileKey(), imported.sourceFileKey());
     var range = imported.origin().orElseThrow();
     assertEquals("import java.lang.Deprecated;",
@@ -259,7 +264,8 @@ class JavaAstFrontendIntegrationTest {
 
     // Assert
     assertEquals(new SyntaxValue.CompilationUnit(SyntaxValue.CompilationUnitForm.COMPACT, SyntaxValue.CompilationUnitRange.LEGACY_PROFILE), root.value());
-    assertEquals(new SyntaxValue.ImportDeclaration("java.util.List", false, false, false),
+    assertEquals("java.util.List", root.requiredChild(SyntaxRole.IMPORT_DECLARATION).qualifiedImportName().orElseThrow());
+    assertEquals(new ImportDeclaration(false, false, false),
         root.requiredChild(SyntaxRole.IMPORT_DECLARATION).value());
     assertEquals(List.of(SyntaxKind.FIELD_DECLARATION, SyntaxKind.METHOD_DECLARATION),
         members.stream().map(node -> node.syntaxKind()).toList());

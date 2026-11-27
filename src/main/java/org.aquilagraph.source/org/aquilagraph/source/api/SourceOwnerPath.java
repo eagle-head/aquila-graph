@@ -14,6 +14,18 @@ import java.util.Optional;
  */
 public record SourceOwnerPath(List<Step> steps) {
   /**
+   * Identifies name subtrees in the original import grammar.
+   *
+   * @return whether this is the parsed target of an import or one of its recursive qualifiers
+   */
+  public boolean isImportName() {
+    if (steps().size() < 2 || steps().getFirst().role() != Role.IMPORT || !steps().get(1).equals(new Step(Role.IMPORT_NAME, 0))) {
+      return false;
+    }
+    return steps().stream().skip(2).allMatch(step -> step.role() == Role.TYPE_QUALIFIER && step.ordinal() == 0);
+  }
+
+  /**
    * Copies the structural steps.
    *
    * @param steps

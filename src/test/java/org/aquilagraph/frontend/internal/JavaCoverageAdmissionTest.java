@@ -67,6 +67,7 @@ import org.aquilagraph.source.api.SyntaxKind;
 import org.aquilagraph.source.api.SyntaxNode;
 import org.aquilagraph.source.api.SyntaxRole;
 import org.aquilagraph.source.api.SyntaxSourceContribution;
+import org.aquilagraph.source.api.SyntaxStructuralPath;
 import org.aquilagraph.source.api.SyntaxType;
 import org.aquilagraph.source.api.SyntaxValue;
 import org.aquilagraph.source.api.WrittenSourceAssociation;
@@ -1427,27 +1428,34 @@ class JavaCoverageAdmissionTest {
     var aggregate = original.aggregate().orElseThrow();
     var root = aggregate.roots().getFirst();
     var imports = root.children(SyntaxRole.IMPORT_DECLARATION);
-    var children = new ArrayList<SyntaxChild>();
-    for (var child : root.children()) {
-      var node = child.role() == SyntaxRole.IMPORT_DECLARATION ? imports.get(1 - child.position()) : child.node();
-      if (child.role() == SyntaxRole.IMPORT_DECLARATION) {
-        node = SyntaxNode.source(node.sourceFileKey(), root.structuralPath().child(child.role(), child.position()), node.sourceKind(), node.syntaxKind(), node.type(),
-            node.value(), node.children(), node.semanticReference(), node.origin().orElseThrow());
+    var children = root.children().stream().map(child -> {
+      if (child.role() != SyntaxRole.IMPORT_DECLARATION) {
+        return child;
       }
-      children.add(new SyntaxChild(child.role(), child.position(), node));
-    }
+      var swapped = imports.reversed().get(child.position());
+      var path = root.structuralPath().child(child.role(), child.position());
+      return new SyntaxChild(child.role(), child.position(), importAtPath(swapped, path));
+    }).toList();
     var changedRoot = SyntaxNode.source(root.sourceFileKey(), root.structuralPath(), root.sourceKind(), root.syntaxKind(), root.type(), root.value(), children,
         root.semanticReference(), root.origin().orElseThrow());
     var changed = copyAggregate(original, changedRoot, aggregate.declarationMemberOrders());
 
     // Act
-    var partial = JavaCoverageTestSupport.capture(original, AstProfile.JAVA_SOURCE_BOUNDED).withFacts(original.program(), Optional.of(changed));
-    var outcome = partial.languageFeatureCoverageResult().validationEvidence().outcomes().stream().filter(value -> value.address().role().equals(JavaDeclarationPropertyCoverage.COMPILATION_UNIT_IMPORTS)).findFirst().orElseThrow();
+    var evidence = JavaCoverageTestSupport.capture(original, AstProfile.JAVA_SOURCE_BOUNDED);
+    var failure = assertThrows(IllegalArgumentException.class, () -> evidence.withFacts(original.program(), Optional.of(changed)));
 
     // Assert
-    assertEquals(imports.size(), changed.roots().getFirst().children(SyntaxRole.IMPORT_DECLARATION).size());
-    assertEquals(FeatureContextOutcome.Mode.FAILED, outcome.support().mode());
-    assertTrue(partial.diagnostics().stream().anyMatch(value -> value.code().equals("frontend.missing-source-evidence")));
+    var swapped = changed.roots().getFirst().children(SyntaxRole.IMPORT_DECLARATION);
+    assertEquals(imports.size(), swapped.size());
+    assertEquals(List.of("java.util.Set", "java.util.List"), swapped.stream().map(node -> node.qualifiedImportName().orElseThrow()).toList());
+    assertEquals("Imports must preserve their original declaration order", failure.getMessage());
+  }
+
+  private static SyntaxNode importAtPath(SyntaxNode node, SyntaxStructuralPath path) {
+    var children = node.children().stream().map(child -> new SyntaxChild(child.role(), child.position(),
+        importAtPath(child.node(), path.child(child.role(), child.position())))).toList();
+    return SyntaxNode.source(node.sourceFileKey(), path, node.sourceKind(), node.syntaxKind(), node.type(), node.value(),
+        children, node.semanticReference(), node.origin().orElseThrow());
   }
 
   @Test
