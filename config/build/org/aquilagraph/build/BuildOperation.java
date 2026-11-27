@@ -68,6 +68,6 @@ enum BuildOperation {
   }
 
   boolean checksLineEndings() {
-    return this == QUALITY || this == LINE_ENDINGS_CHECK || this == VERIFY_ALL;
+    return this == QUALITY || this == SUPPLY_CHAIN_CHECK || this == LINE_ENDINGS_CHECK || this == VERIFY_ALL;
   }
 }

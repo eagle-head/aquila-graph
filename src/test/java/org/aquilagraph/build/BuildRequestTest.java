@@ -27,6 +27,7 @@ class BuildRequestTest {
       var request = BuildRequest.parse("--root", root, operation);
 
       // Assert
+      assertTrue(request.operation().checksLineEndings());
       assertTrue(request.mavenArguments().contains("-DskipTests=true"));
       assertTrue(request.mavenArguments().contains("-DskipITs=true"));
       assertFalse(request.mavenArguments().contains("-Dmaven.test.skip=true"));

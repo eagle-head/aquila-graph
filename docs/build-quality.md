@@ -378,7 +378,7 @@ same line-ending style.
 
 The `line-endings-check` target rejects CRLF or mixed line endings in the Git
 index and carriage returns in text blobs reachable from the current commit.
-`quality` runs this check before Maven. A remote build must run the same target
+`quality` and `supply-chain-check` run this check before Maven. A remote build must run the same target
 and protect the publishing branch to enforce the policy centrally; this
 repository does not configure remote CI.
 
@@ -454,6 +454,18 @@ The default quality build is designed to be reproducible after Maven artifacts a
 `supply-chain` profile is intentionally separate because SBOM generation is an explicit component
 inventory operation. Renovate execution requires an external repository integration; this
 repository only owns its policy configuration.
+
+The CycloneDX Maven plugin uses an explicit core library version in the
+`supply-chain` profile. That library registers the annotation keywords in the
+CycloneDX 1.6 schema during JSON validation. Keep XML and JSON validation enabled
+when updating the plugin. [Upstream core change](https://github.com/CycloneDX/cyclonedx-core-java/pull/860).
+
+The Windows build adapter calls restricted JDK 25 FFM methods to load Kernel32
+and create downcall handles. `WindowsKernel.instance()` checks native-access
+authorization before initializing the bindings. The existing `restricted`
+annotation applies to `bind()`; the remaining build sources use normal
+compiler diagnostics. [Binding boundary](../config/build/org/aquilagraph/build/WindowsKernel.java)
+and [JDK restricted methods](https://docs.oracle.com/en/java/javase/25/docs/api/restricted-list.html).
 
 ## References
 
