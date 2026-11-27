@@ -109,7 +109,7 @@ public record WrittenExpressionRegion(SourceOwnerPath compilerOwner, SourceSpan 
     /** Copies the path and requires consistent literal evidence and explicit provenance. */
     public Occurrence {
       path = List.copyOf(path);
-      Objects.requireNonNull(sourceKind, "sourceKind");
+      Objects.requireNonNull(sourceKind, "sourceKind").requireCompilerTreeKind();
       Objects.requireNonNull(origin, "origin");
       Objects.requireNonNull(compilerOperand, "compilerOperand");
       Objects.requireNonNull(restrictedDecimal, "restrictedDecimal");

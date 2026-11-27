@@ -42,6 +42,7 @@ import org.aquilagraph.source.api.LocalBindingEvidence;
 import org.aquilagraph.source.api.JavaSourceKind;
 import org.aquilagraph.source.api.NormalizedExpressionCorrespondence;
 import org.aquilagraph.source.api.SourceContext;
+import org.aquilagraph.source.api.ModifierHeader.Owner;
 
 /** Source-only qualification over intrinsically admitted copied facts. */
 public final class SourceRequirements {
@@ -239,6 +240,9 @@ public final class SourceRequirements {
   }
 
   private static void collectSourceGaps(SyntaxNode node, AstProfile profile, List<SourceQualificationReason> reasons) {
+    if (hasMissingModifier(node)) {
+      reasons.add(nodeReason(Category.STRUCTURAL_COVERAGE_GAP, EvidenceRole.SOURCE_FORM, node));
+    }
     if (node.value().isPackageQualifier()) {
       if (node.memberName().filter(slot -> slot.origin().isEmpty()).isPresent()) {
         reasons.add(nodeReason(Category.STRUCTURAL_COVERAGE_GAP, EvidenceRole.SOURCE_FORM, node));
@@ -270,6 +274,10 @@ public final class SourceRequirements {
     }
   }
 
+  private static boolean hasMissingModifier(SyntaxNode node) {
+    return node.value() instanceof Owner owner && owner.modifierHeader().slots().stream().anyMatch(slot -> !slot.verified());
+  }
+
   private static void collectExecutionGaps(ExecutionSyntax execution, AstProfile profile, List<SourceQualificationReason> reasons) {
     if (profile.supportsMemberInitialization() && !(execution.scope() instanceof ExecutionScope.Method)
         && execution.attributedOccurrences().stream().noneMatch(address -> address.nodeKey().equals(execution.root().nodeId()))) {
@@ -283,7 +291,7 @@ public final class SourceRequirements {
         .isPresent();
     for (var node : SourceExecutionTraversal.nodes(execution.root())) {
       if (auxiliary && ((node.syntaxKind() == SyntaxKind.INVOCATION && !SourceFormRequirements.hasRequiredMethodName(node))
-          || node.memberName().filter(slot -> slot.origin().isEmpty()).isPresent())) {
+          || node.memberName().filter(slot -> slot.origin().isEmpty()).isPresent() || hasMissingModifier(node))) {
         reasons.add(nodeReason(Category.STRUCTURAL_COVERAGE_GAP, EvidenceRole.SOURCE_FORM, node));
       }
       if (isStaticMember(node) && execution.staticAccess(node.nodeId()).flatMap(value -> value.declaringOwner().knownValue())
@@ -346,7 +354,7 @@ public final class SourceRequirements {
       if (UNNAMED_LOCAL.equals(local.name())) {
         reasons.add(nodeReason(Category.PROFILE_RESTRICTION, EvidenceRole.LOCAL_NAME, node));
       }
-      if (!local.writtenModifiers().isEmpty()) {
+      if (source.modifierOwner(node.nodeId()).filter(header -> !((Owner) header.value()).modifierHeader().slots().isEmpty()).isPresent()) {
         reasons.add(nodeReason(Category.PROFILE_RESTRICTION, EvidenceRole.LOCAL_MODIFIERS, node));
       }
       if (!node.children(SyntaxRole.ANNOTATION).isEmpty()) {

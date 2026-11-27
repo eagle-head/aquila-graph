@@ -75,6 +75,15 @@ public sealed interface JavaAstAggregate permits AdmittedJavaAstAggregate {
   Optional<SyntaxNode> node(String key);
 
   /**
+   * Resolves a physical modifier header, including for a later declarator sharing it.
+   * 
+   * @param key
+   *          declaration occurrence key returned by {@link SyntaxNode#nodeId()}
+   * @return the grammatical header owner when this declaration exposes written modifier slots
+   */
+  Optional<SyntaxNode> modifierOwner(String key);
+
+  /**
    * Returns a view over a body owned by this aggregate.
    *
    * @param methodKey

@@ -60,6 +60,8 @@ public enum JavaSourceKind {
   METHOD_INVOCATION,
   /** Modifier set. */
   MODIFIERS,
+  /** One physical declaration modifier keyword. */
+  MODIFIER_KEYWORD,
   /** Array creation. */
   NEW_ARRAY,
   /** Class instance creation. */
@@ -253,6 +255,21 @@ public enum JavaSourceKind {
    */
   public boolean identifiesSourceSyntax() {
     return this != OTHER;
+  }
+
+  /**
+   * Identifies kinds with a corresponding javac tree kind.
+   * 
+   * @return whether this kind belongs to the compiler tree vocabulary
+   */
+  public boolean isCompilerTreeKind() {
+    return this != MODIFIER_KEYWORD;
+  }
+
+  void requireCompilerTreeKind() {
+    if (!isCompilerTreeKind()) {
+      throw new IllegalArgumentException("Compiler tree evidence cannot use the lexical source kind " + this);
+    }
   }
 
   /**

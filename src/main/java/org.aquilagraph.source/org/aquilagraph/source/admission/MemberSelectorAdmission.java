@@ -118,7 +118,7 @@ final class MemberSelectorAdmission {
 
   static void validate(JavaAstAggregate aggregate, CoverageContextIndex contexts, SourceCoverageInventory inventory) {
     var sources = new HashMap<String, JavaSourceTokens>();
-    contexts.auxiliaryWrittenSelectors().members().forEach(member -> {
+    contexts.auxiliaryBodyOrigins().members().forEach(member -> {
       var node = member.node();
       var original = member.original();
       if (node.sourceKind() == JavaSourceKind.IDENTIFIER) {

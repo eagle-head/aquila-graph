@@ -35,6 +35,7 @@ import java.util.Optional;
 import org.aquilagraph.cfg.internal.CfgAdmission;
 import org.aquilagraph.cfg.internal.CfgReadiness;
 import org.junit.jupiter.api.Test;
+import org.aquilagraph.source.api.SyntaxValue.LocalDeclaration;
 
 class MethodDecisionReadinessTest {
   @Test
@@ -507,7 +508,7 @@ class MethodDecisionReadinessTest {
   private static SyntaxNode localBody() {
     var path = BODY_PATH.child(SyntaxRole.STATEMENT, 0);
     var local = node(path, JavaSourceKind.VARIABLE, SyntaxKind.LOCAL_DECLARATION, new SyntaxType.Resolved(INT),
-        new SyntaxValue.LocalDeclaration("local", Optional.empty(), List.of(), Optional.empty()),
+        new LocalDeclaration("local", Optional.empty(), ModifierHeader.EMPTY, Optional.empty()),
         List.of(new SyntaxChild(SyntaxRole.INITIALIZER, 0, literal(path.child(SyntaxRole.INITIALIZER, 0), INT))),
         Optional.of(reference(ReferenceKind.LOCAL, METHOD + ":local_variable:0:0")));
     return block(BODY_PATH, List.of(local));

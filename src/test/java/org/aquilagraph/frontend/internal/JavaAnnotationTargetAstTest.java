@@ -1489,7 +1489,7 @@ class JavaAnnotationTargetAstTest {
     var facts = component.value(SyntaxValue.RecordComponentDeclaration.class);
     var keys = facts.counterparts();
     var altered = new SyntaxValue.RecordComponentDeclaration(facts.name(), facts.ownerKey(), facts.ordinal(),
-        facts.writtenModifiers(), facts.effectiveModifiers(), facts.declaredType(), facts.annotations(), facts.varArgs(),
+        facts.modifierHeader(), facts.effectiveModifiers(), facts.declaredType(), facts.annotations(), facts.varArgs(),
         new SyntaxValue.RecordComponentDeclaration.Counterparts(keys.backingFieldKey(), keys.accessorKey(),
             keys.canonicalParameterKey(), true, keys.canonicalParameterDerived()));
     var forged = SyntaxNode.source(component.sourceFileKey(), component.structuralPath(), component.sourceKind(),
@@ -1532,7 +1532,7 @@ class JavaAnnotationTargetAstTest {
     // Act and Assert
     for (var forgedKey : forgedKeys) {
       var altered = new SyntaxValue.RecordComponentDeclaration(facts.name(), facts.ownerKey(), facts.ordinal(),
-          facts.writtenModifiers(), facts.effectiveModifiers(), facts.declaredType(), facts.annotations(), facts.varArgs(), forgedKey);
+          facts.modifierHeader(), facts.effectiveModifiers(), facts.declaredType(), facts.annotations(), facts.varArgs(), forgedKey);
       var forged = SyntaxNode.source(component.sourceFileKey(), component.structuralPath(), component.sourceKind(),
           component.syntaxKind(), component.type(), altered, component.children(), component.semanticReference(),
           component.origin().orElseThrow());

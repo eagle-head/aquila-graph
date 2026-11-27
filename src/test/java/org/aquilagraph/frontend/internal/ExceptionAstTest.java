@@ -39,6 +39,7 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
+import org.aquilagraph.source.api.JavaDeclarationModifier;
 
 class ExceptionAstTest {
   @TempDir Path directory;
@@ -134,7 +135,7 @@ class ExceptionAstTest {
     assertEquals(List.of("first", "second"), resources.stream().map(node -> node.value(SyntaxValue.LocalDeclaration.class).name()).toList());
     assertEquals(List.of(LocalBindingEvidence.TypeForm.DECLARED, LocalBindingEvidence.TypeForm.INFERRED), resources.stream()
         .map(node -> node.value(SyntaxValue.LocalDeclaration.class).bindingEvidence().orElseThrow().typeForm()).toList());
-    assertEquals(List.of("final"), resources.getFirst().value(SyntaxValue.LocalDeclaration.class).writtenModifiers());
+    assertEquals(List.of("final"), resources.getFirst().writtenModifiers().orElseThrow().stream().map(JavaDeclarationModifier::spelling).toList());
     var firstKey = resources.getFirst().semanticReference().orElseThrow().symbolKey().orElseThrow();
     assertEquals(firstKey, resources.getLast().requiredChild(SyntaxRole.INITIALIZER).semanticReference().orElseThrow().symbolKey().orElseThrow());
     var parameter = statement.children(SyntaxRole.CATCH_CLAUSE).getFirst().requiredChild(SyntaxRole.PARAMETER);

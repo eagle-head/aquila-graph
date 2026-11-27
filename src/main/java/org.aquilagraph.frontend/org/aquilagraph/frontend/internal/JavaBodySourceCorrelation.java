@@ -29,6 +29,9 @@ import org.aquilagraph.source.api.SyntaxStructuralPath;
 import org.aquilagraph.source.api.SyntaxValue;
 import org.aquilagraph.source.admission.CopiedAstValues;
 import org.jspecify.annotations.Nullable;
+import com.sun.source.tree.VariableTree;
+import org.aquilagraph.source.api.ModifierHeader;
+import org.aquilagraph.source.api.SyntaxValue.LocalDeclaration;
 
 /** Owns one unit's body corroboration, canonical copying, and sealed execution contributions. */
 final class JavaBodySourceCorrelation {
@@ -334,7 +337,7 @@ final class JavaBodySourceCorrelation {
         unchanged = false;
         continue;
       }
-      var position = positions.getOrDefault(child.role(), 0);
+      var position = child.role() == SyntaxRole.MODIFIER_KEYWORD ? child.position() : positions.getOrDefault(child.role(), 0);
       var projected = project(child.node(), path.child(child.role(), position), omitInsertedCall, false, context);
       if (projected.isEmpty()) {
         return Optional.empty();
@@ -354,7 +357,11 @@ final class JavaBodySourceCorrelation {
     }
     var attached = projectedAttachments.orElseThrow();
     children = new ArrayList<>(attached.children());
-    unchanged &= children.size() == previousSize;
+    var localHeader = original.value() instanceof LocalDeclaration && creatingPath != null
+        && creatingPath.getLeaf() instanceof VariableTree variable
+            ? treeInventory.modifierHeaders().project(variable, variable.getModifiers(), path, children)
+            : ModifierHeader.EMPTY;
+    unchanged &= children.size() == previousSize && localHeader.equals(ModifierHeader.EMPTY);
     if (unchanged) {
       sourceCopies.retain(original, original);
       return Optional.of(original);
@@ -370,7 +377,7 @@ final class JavaBodySourceCorrelation {
     } else if (value instanceof SyntaxValue.LocalDeclaration local && attached.bindingAnnotations().isPresent()) {
       var binding = local.bindingEvidence().orElseThrow();
       var annotations = attached.bindingAnnotations().orElseThrow();
-      value = new SyntaxValue.LocalDeclaration(local.name(), local.writtenType(), local.writtenModifiers(),
+      value = new LocalDeclaration(local.name(), local.writtenType(), localHeader,
           Optional.of(new LocalBindingEvidence(binding.declarationKey(), binding.typeForm(), binding.context(), binding.initialized(),
               annotations.ownedCount(), annotations.sharedKeys())));
     }
@@ -410,7 +417,7 @@ final class JavaBodySourceCorrelation {
     }
     var binding = local.bindingEvidence().orElseThrow();
     var annotations = binding.sharedAnnotationKeys().stream().map(key -> keys.getOrDefault(key, key)).toList();
-    return new SyntaxValue.LocalDeclaration(local.name(), local.writtenType(), local.writtenModifiers(),
+    return new LocalDeclaration(local.name(), local.writtenType(), local.modifierHeader(),
         Optional.of(new LocalBindingEvidence(binding.declarationKey(), binding.typeForm(), binding.context(), binding.initialized(),
             binding.annotations(), annotations)));
   }

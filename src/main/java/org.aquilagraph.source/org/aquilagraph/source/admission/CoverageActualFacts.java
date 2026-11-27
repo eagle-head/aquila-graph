@@ -1,5 +1,7 @@
 package org.aquilagraph.source.admission;
 
+import org.aquilagraph.source.api.SyntaxValue.ReceiverParameter;
+
 import static org.aquilagraph.source.internal.CoverageWrittenAttachments.Cardinality.LIST;
 import static org.aquilagraph.source.internal.CoverageWrittenAttachments.Cardinality.OPTIONAL_VALUE;
 
@@ -49,6 +51,12 @@ import org.aquilagraph.identity.api.InputSnapshot;
 import org.aquilagraph.identity.api.SourceSpan;
 import org.aquilagraph.source.api.CoverageFactReference.Kind;
 import org.aquilagraph.source.api.CoveragePropertyValue.State;
+import org.aquilagraph.source.api.JavaDeclarationModifier;
+import org.aquilagraph.source.api.SyntaxValue.ExecutableDeclaration;
+import org.aquilagraph.source.api.SyntaxValue.LocalDeclaration;
+import org.aquilagraph.source.api.SyntaxValue.ParameterDeclaration;
+import org.aquilagraph.source.api.SyntaxValue.TypeDeclaration;
+import org.aquilagraph.source.api.SyntaxValue.VariableDeclaration;
 
 /** Enumerates actual retained facts without consulting either expected inventory or producer encounter list. */
 public final class CoverageActualFacts {
@@ -131,7 +139,8 @@ public final class CoverageActualFacts {
       result.add(new CoverageFactReference(Kind.SYNTAX, node.nodeId(), node.sourceFileKey(),
           new CoverageFactValue.Source(CoverageSourceProjection.copy(view)), node.origin()));
     }));
-    return new CoverageActualFactUniverse(result, sourceValues, aggregate.map(value -> value.snapshot().sourceFiles()).orElseGet(List::of));
+    return new CoverageActualFactUniverse(result, sourceValues, aggregate.map(value -> value.snapshot().sourceFiles()).orElseGet(List::of),
+        aggregate);
   }
 
   private static void validatePackageQualifier(SyntaxNode node, InputSnapshot snapshot) {
@@ -631,7 +640,7 @@ public final class CoverageActualFacts {
               .orElse(false)
           : role.startsWith(EXECUTABLE_ELEMENT_SURFACE)
               ? executable.map(value -> semanticModifiers(expected, value.modifiers().stream().sorted().toList())).orElse(false)
-              : sourceSyntax.map(value -> writtenModifiers(expected, value.value(), actualFacts.references(), type)).orElse(false);
+              : sourceOwner.map(owner -> writtenModifiers(expected, owner, actualFacts, type)).orElse(false);
       case "getKind" -> role.startsWith(EXECUTABLE_ELEMENT_SURFACE)
           ? executable.map(value -> scalarItem(expected, value.constructor() ? "CONSTRUCTOR" : "METHOD", true)).orElse(false)
           : role.startsWith(TYPE_ELEMENT_SURFACE)
@@ -763,24 +772,16 @@ public final class CoverageActualFacts {
         .map(flag -> new CoveragePropertyValue.Item(flag, flag, CoveragePropertyValue.Provenance.COMPILER_DERIVED)).toList()));
   }
 
-  private static boolean writtenModifiers(CoveragePropertyValue expected, SyntaxValue value, List<CoverageFactReference> facts,
+  private static boolean writtenModifiers(CoveragePropertyValue expected, CoverageFactReference owner, CoverageActualFactView facts,
       Optional<JavaType> type) {
-    var flags = switch (value) {
-      case SyntaxValue.TypeDeclaration declaration -> declaration.writtenModifiers().stream()
-          .map(modifier -> modifier.name().toLowerCase(Locale.ROOT).replace('_', '-')).sorted().toList();
-      case SyntaxValue.ExecutableDeclaration declaration -> declaration.writtenModifiers().stream().map(Object::toString)
-          .map(flag -> flag.toLowerCase(Locale.ROOT).replace('_', '-')).sorted().toList();
-      case SyntaxValue.VariableDeclaration declaration -> declaration.writtenModifiers().stream().map(Object::toString)
-          .map(flag -> flag.toLowerCase(Locale.ROOT).replace('_', '-')).sorted().toList();
+    var flags = switch (facts.requiredSyntax(owner).value()) {
+      case TypeDeclaration _,ExecutableDeclaration _,VariableDeclaration _,ParameterDeclaration _,LocalDeclaration _,ReceiverParameter _ ->
+        facts.writtenModifiers(owner).map(keywords -> keywords.stream().map(JavaDeclarationModifier::spelling).sorted().toList())
+            .orElse(null);
       case SyntaxValue.RecordComponentDeclaration declaration -> facts.stream().map(CoverageFactReference::value)
           .filter(CoverageFactValue.Field.class::isInstance).map(CoverageFactValue.Field.class::cast).map(CoverageFactValue.Field::value)
           .filter(field -> field.fieldKey().equals(declaration.counterparts().backingFieldKey())).findFirst()
           .map(field -> field.modifiers().stream().sorted().toList()).orElse(null);
-      case SyntaxValue.ParameterDeclaration declaration -> declaration.writtenModifiers().stream().map(Object::toString)
-          .map(flag -> flag.toLowerCase(Locale.ROOT).replace('_', '-')).sorted().toList();
-      case SyntaxValue.ReceiverParameter declaration -> declaration.writtenModifiers().stream().map(Object::toString)
-          .map(flag -> flag.toLowerCase(Locale.ROOT).replace('_', '-')).sorted().toList();
-      case SyntaxValue.LocalDeclaration declaration -> declaration.writtenModifiers();
       case SyntaxValue.CompilationUnit unit -> unit.form() == SyntaxValue.CompilationUnitForm.COMPACT
           ? type.filter(declaration -> !declaration.sourceDeclared())
               .map(declaration -> declaration.modifiers().stream()

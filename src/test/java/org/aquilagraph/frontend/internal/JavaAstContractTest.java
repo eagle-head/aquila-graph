@@ -47,11 +47,11 @@ class JavaAstContractTest {
     var compilerKinds = Arrays.stream(Tree.Kind.values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
 
     // Act
-    var durableKinds = Arrays.stream(JavaSourceKind.values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
+    var durableKinds = Arrays.stream(JavaSourceKind.values()).filter(JavaSourceKind::isCompilerTreeKind).map(Enum::name).collect(Collectors.toUnmodifiableSet());
 
     // Assert
     assertEquals(compilerKinds, durableKinds);
-    assertEquals(Tree.Kind.values().length, JavaSourceKind.values().length);
+    assertEquals(Set.of(JavaSourceKind.MODIFIER_KEYWORD), Arrays.stream(JavaSourceKind.values()).filter(kind -> !kind.isCompilerTreeKind()).collect(Collectors.toUnmodifiableSet()));
     assertEquals(JavaSourceKind.ANNOTATED_TYPE, JavaSourceKind.values()[0]);
     assertEquals(JavaSourceKind.YIELD, JavaSourceKind.values()[JavaSourceKind.values().length - 1]);
   }

@@ -54,6 +54,8 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
+import org.aquilagraph.source.api.JavaDeclarationModifier;
+import org.aquilagraph.source.api.SyntaxValue.LocalDeclaration;
 
 class PatternAstTest {
   @TempDir Path directory;
@@ -113,7 +115,7 @@ class PatternAstTest {
               : variant.names().size() == 1 ? List.of(variant.pattern().contains("[]") ? "java.lang.String[]" : "java.lang.String")
               : List.of("java.lang.String", "int");
           assertEquals(expectedTypes, bindings.stream().map(node -> node.resolvedType().orElseThrow().erasedName()).toList());
-          if (variant.pattern().startsWith("final")) assertEquals(List.of("final"), bindings.getFirst().value(SyntaxValue.LocalDeclaration.class).writtenModifiers());
+          if (variant.pattern().startsWith("final")) assertEquals(List.of("final"), bindings.getFirst().writtenModifiers().orElseThrow().stream().map(JavaDeclarationModifier::spelling).toList());
           for (var binding : bindings) {
             var local = binding.value(SyntaxValue.LocalDeclaration.class);
             assertEquals(LocalBindingEvidence.Context.PATTERN, local.bindingEvidence().orElseThrow().context());
@@ -327,7 +329,7 @@ class PatternAstTest {
     }
     if (node.syntaxKind() == SyntaxKind.LOCAL_DECLARATION && fact.equals("name")) {
       var local = node.value(SyntaxValue.LocalDeclaration.class);
-      value = new SyntaxValue.LocalDeclaration("renamed", local.writtenType(), local.writtenModifiers(), local.bindingEvidence());
+      value = new LocalDeclaration("renamed", local.writtenType(), local.modifierHeader(), local.bindingEvidence());
     }
     var copy = node.origin().isPresent()
         ? SyntaxNode.source(node.sourceFileKey(), node.structuralPath(), node.sourceKind(), node.syntaxKind(), type, value, children, node.semanticReference(), node.origin().orElseThrow())

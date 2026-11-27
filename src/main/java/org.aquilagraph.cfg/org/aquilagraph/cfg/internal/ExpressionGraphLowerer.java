@@ -29,6 +29,7 @@ import org.aquilagraph.source.api.SyntaxValue.MemberReference;
 import org.aquilagraph.source.api.SyntaxValue.ModuleTypeReference;
 import org.aquilagraph.source.api.SyntaxValue.PatternBinding;
 import org.aquilagraph.source.api.SyntaxValue.StatementLabel;
+import org.aquilagraph.source.api.SyntaxValue.ModifierKeyword;
 
 final class ExpressionGraphLowerer {
   private static final String CONSTRUCTOR_LABEL = "<init>";
@@ -501,6 +502,7 @@ final class ExpressionGraphLowerer {
       case SyntaxValue.LocalDeclaration declaration -> declaration.name();
       case PatternBinding _,MemberReference _,Lambda _,StatementLabel _,ArrayCreation _,ModuleTypeReference _,WrittenIdentifier _ ->
         throw new IllegalArgumentException("Source syntax is outside the bounded CFG profile: " + node.syntaxKind());
+      case ModifierKeyword _ -> throw new IllegalArgumentException("A modifier keyword cannot be evaluated as an operand");
       case ImportDeclaration _ -> throw new IllegalArgumentException("An import declaration is not an executable operand");
       case SyntaxValue.NamedDeclaration _ -> node.declarationSpelling().orElse("");
       case SyntaxValue.Symbol symbol -> symbol.name();

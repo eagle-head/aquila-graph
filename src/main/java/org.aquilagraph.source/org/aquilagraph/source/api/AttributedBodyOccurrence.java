@@ -27,7 +27,7 @@ public record AttributedBodyOccurrence(String scopeKey, String nodeKey, String s
     DecisionValueValidation.requireKey(sourceFileKey, "sourceFileKey");
     Objects.requireNonNull(sourceKind, "sourceKind");
     Objects.requireNonNull(compilerPath, "compilerPath");
-    if (!sourceKind.identifiesSourceSyntax()) {
+    if (!sourceKind.identifiesSourceSyntax() || !sourceKind.isCompilerTreeKind()) {
       throw new IllegalArgumentException("An attributed occurrence requires an actual source-tree kind");
     }
   }

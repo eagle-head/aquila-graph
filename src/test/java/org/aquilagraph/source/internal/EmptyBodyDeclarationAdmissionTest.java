@@ -7,7 +7,6 @@ import org.aquilagraph.source.admission.AstValueAdmission;
 import org.aquilagraph.source.admission.CopiedAstValues;
 import org.aquilagraph.source.retention.AstCodec;
 
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -40,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
+import org.aquilagraph.source.api.SyntaxValue.TypeDeclaration;
 
 class EmptyBodyDeclarationAdmissionTest {
   @TempDir Path directory;
@@ -53,7 +53,7 @@ class EmptyBodyDeclarationAdmissionTest {
     var type = root.requiredChild(SyntaxRole.TYPE_DECLARATION);
     var declaration = type.value(SyntaxValue.TypeDeclaration.class);
     var shape = declaration.shape();
-    var changedValue = new SyntaxValue.TypeDeclaration(declaration.name(), declaration.declarationKey(), declaration.writtenModifiers(),
+    var changedValue = new TypeDeclaration(declaration.name(), declaration.declarationKey(), declaration.modifierHeader(),
         declaration.effectiveModifiers(), new SyntaxValue.TypeDeclaration.Shape(shape.annotations(), shape.typeParameters(), shape.superclass(),
             shape.interfaces(), shape.permittedSubclasses(), shape.recordComponents(), 1));
     var changedType = copy(type, changedValue, List.of(type.children().getFirst()));

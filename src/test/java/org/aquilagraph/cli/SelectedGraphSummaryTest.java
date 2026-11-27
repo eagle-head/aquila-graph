@@ -45,7 +45,7 @@ class SelectedGraphSummaryTest {
         + "Java release: 25" + System.lineSeparator()
         + "Java source files: 1" + System.lineSeparator()
         + "AST: COMPLETE" + System.lineSeparator()
-        + "AST profile: \"java-source-bounded/5\"" + System.lineSeparator()
+        + "AST profile: \"java-source-bounded/6\"" + System.lineSeparator()
         + "CFG: COMPLETE" + System.lineSeparator()
         + "CFG profile: \"java-cfg-bounded/1\"" + System.lineSeparator()
         + "CFG graph model: \"java-cfg/3\"" + System.lineSeparator()

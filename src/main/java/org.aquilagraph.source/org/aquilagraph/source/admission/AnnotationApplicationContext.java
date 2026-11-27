@@ -10,10 +10,11 @@ import org.aquilagraph.source.api.SyntaxKind;
 import org.aquilagraph.source.api.SyntaxNode;
 import org.aquilagraph.source.api.SyntaxRole;
 import org.aquilagraph.source.api.SyntaxSemanticTarget.AnnotationApplication;
+import java.util.Objects;
 
 /** Immutable source topology context for deriving annotation applications independently at each boundary. */
 public final class AnnotationApplicationContext {
-  private final Map<String, List<SyntaxNode>> sharedDeclarations;
+  private final SharedVariableDeclarations sharedDeclarations;
   private final Map<String, SyntaxNode> recordTypeOwners;
 
   /**
@@ -25,8 +26,20 @@ public final class AnnotationApplicationContext {
    *           if shared declaration headers are inconsistent
    */
   public AnnotationApplicationContext(List<SyntaxNode> occurrences) {
+    this(occurrences, new SharedVariableDeclarations(occurrences));
+  }
+
+  /**
+   * Uses the same admitted groups as written modifier navigation.
+   * 
+   * @param occurrences
+   *          admitted structural occurrences
+   * @param groups
+   *          validated split declaration groups
+   */
+  public AnnotationApplicationContext(List<SyntaxNode> occurrences, SharedVariableDeclarations groups) {
     var nodes = List.copyOf(occurrences);
-    sharedDeclarations = SharedVariableDeclarations.index(nodes);
+    sharedDeclarations = Objects.requireNonNull(groups);
     var owners = new HashMap<String, SyntaxNode>();
     nodes.stream().filter(node -> node.syntaxKind() == SyntaxKind.RECORD_COMPONENT_DECLARATION).forEach(
         component -> component.children(SyntaxRole.DECLARED_TYPE).forEach(type -> collectRecordTypeOwners(type, component, owners)));
@@ -57,7 +70,7 @@ public final class AnnotationApplicationContext {
    */
   public AnnotationApplication forAttachment(SyntaxNode parent, SyntaxNode annotation) {
     return AnnotationAttachmentAdmission.forAttachment(parent, annotation, Optional.ofNullable(recordTypeOwners.get(parent.nodeId())),
-        sharedDeclarations.getOrDefault(parent.nodeId(), List.of()));
+        sharedDeclarations.group(parent));
   }
 
   private static void collectRecordTypeOwners(SyntaxNode type, SyntaxNode component, Map<String, SyntaxNode> owners) {

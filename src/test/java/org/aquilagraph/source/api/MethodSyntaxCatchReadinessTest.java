@@ -13,6 +13,7 @@ import java.util.Optional;
 import org.aquilagraph.cfg.internal.CfgAdmission;
 import org.aquilagraph.cfg.internal.CfgReadiness;
 import org.junit.jupiter.api.Test;
+import org.aquilagraph.source.api.SyntaxValue.LocalDeclaration;
 
 class MethodSyntaxCatchReadinessTest {
   private static final JavaTypeIdentity EXCEPTION = new JavaTypeIdentity(JavaTypeCategory.DECLARED, "java.lang.Exception", "java.lang.Exception");
@@ -91,7 +92,7 @@ class MethodSyntaxCatchReadinessTest {
     var tryPath = BODY_PATH.child(SyntaxRole.STATEMENT, 0);
     var catchPath = tryPath.child(SyntaxRole.CATCH_CLAUSE, 0);
     var parameter = node(catchPath.child(SyntaxRole.PARAMETER, 0), JavaSourceKind.VARIABLE, SyntaxKind.LOCAL_DECLARATION, type,
-        new SyntaxValue.LocalDeclaration("failure", Optional.empty(), List.of(), Optional.empty()), List.of(), reference);
+        new LocalDeclaration("failure", Optional.empty(), ModifierHeader.EMPTY, Optional.empty()), List.of(), reference);
     var handler = node(catchPath, JavaSourceKind.CATCH, SyntaxKind.CATCH, SyntaxType.NotApplicable.INSTANCE, SyntaxValue.None.INSTANCE,
         List.of(new SyntaxChild(SyntaxRole.PARAMETER, 0, parameter),
             new SyntaxChild(SyntaxRole.BODY, 0, block(catchPath.child(SyntaxRole.BODY, 0), List.of()))), Optional.empty());

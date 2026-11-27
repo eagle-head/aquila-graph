@@ -51,6 +51,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.io.TempDir;
+import org.aquilagraph.source.api.JavaDeclarationModifier;
 
 class IterationAstTest {
   @TempDir Path directory;
@@ -154,7 +155,7 @@ class IterationAstTest {
     assertEquals(List.of("item", "item", "_", "_"), bindings.stream().map(node -> node.value(SyntaxValue.LocalDeclaration.class).name()).toList());
     assertEquals(List.of(LocalBindingEvidence.TypeForm.DECLARED, LocalBindingEvidence.TypeForm.INFERRED, LocalBindingEvidence.TypeForm.INFERRED, LocalBindingEvidence.TypeForm.DECLARED), bindings.stream().map(node -> node.value(SyntaxValue.LocalDeclaration.class).bindingEvidence().orElseThrow().typeForm()).toList());
     assertTrue(bindings.stream().allMatch(node -> node.value(SyntaxValue.LocalDeclaration.class).bindingEvidence().filter(binding -> binding.context() == LocalBindingEvidence.Context.ENHANCED_FOR && !binding.initialized() && binding.declarationKey().isPresent()).isPresent()));
-    assertEquals(List.of("final"), bindings.getFirst().value(SyntaxValue.LocalDeclaration.class).writtenModifiers());
+    assertEquals(List.of("final"), bindings.getFirst().writtenModifiers().orElseThrow().stream().map(JavaDeclarationModifier::spelling).toList());
     assertEquals(1, bindings.getFirst().children(SyntaxRole.ANNOTATION).size());
     assertTrue(bindings.get(1).children(SyntaxRole.DECLARED_TYPE).isEmpty());
     assertTrue(bindings.get(2).semanticReference().isEmpty());

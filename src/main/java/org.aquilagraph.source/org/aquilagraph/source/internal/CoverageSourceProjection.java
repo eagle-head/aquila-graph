@@ -25,6 +25,8 @@ import java.util.function.Function;
 import org.aquilagraph.source.api.CoverageEvidenceValue.Field;
 import org.aquilagraph.source.api.CoverageEvidenceValue.Structure;
 import org.aquilagraph.source.api.CoverageEvidenceValue.Tag;
+import org.aquilagraph.source.api.ModifierHeader;
+import org.aquilagraph.source.api.SyntaxValue.ModifierKeyword;
 
 /** Copies the source occurrence facts used by coverage into their closed neutral representation. */
 public final class CoverageSourceProjection {
@@ -44,7 +46,7 @@ public final class CoverageSourceProjection {
   private static final String TYPE_FIELD = "type";
   private static final String VALUE_FIELD = "value";
   private static final String VAR_ARGS_FIELD = "varArgs";
-  private static final String WRITTEN_MODIFIERS_FIELD = "writtenModifiers";
+  private static final String MODIFIER_HEADER_FIELD = "modifierHeader";
   private CoverageSourceProjection() {
   }
 
@@ -105,12 +107,12 @@ public final class CoverageSourceProjection {
           field("repeatableContainerKey", optional(annotation.repeatableContainerKey(), CoverageSourceProjection::text)));
       case SyntaxValue.TypeDeclaration declaration -> structure(Tag.TYPE_DECLARATION, field(NAME_FIELD, text(declaration.name())),
           field(DECLARATION_KEY_FIELD, text(declaration.declarationKey())),
-          field(WRITTEN_MODIFIERS_FIELD, enumSet(declaration.writtenModifiers())),
+          field(MODIFIER_HEADER_FIELD, modifierHeader(declaration.modifierHeader())),
           field(EFFECTIVE_MODIFIERS_FIELD, enumSet(declaration.effectiveModifiers())), field("shape", typeShape(declaration.shape())));
       case SyntaxValue.VariableDeclaration declaration -> structure(Tag.VARIABLE_DECLARATION, field(NAME_FIELD, text(declaration.name())),
           field(OWNER_KEY_FIELD, text(declaration.ownerKey())), field(DECLARATION_KEY_FIELD, text(declaration.declarationKey())),
           field("sharedDeclaratorKeys", sequence(declaration.sharedDeclaratorKeys(), CoverageSourceProjection::text)),
-          field(KIND_FIELD, named(declaration.kind())), field(WRITTEN_MODIFIERS_FIELD, enumSet(declaration.writtenModifiers())),
+          field(KIND_FIELD, named(declaration.kind())), field(MODIFIER_HEADER_FIELD, modifierHeader(declaration.modifierHeader())),
           field(EFFECTIVE_MODIFIERS_FIELD, enumSet(declaration.effectiveModifiers())),
           field("declaredType", new TypeIdentity(declaration.declaredType())),
           field(ANNOTATIONS_FIELD, integral(declaration.annotations())), field(TYPE_FIELD, flag(declaration.type())),
@@ -124,18 +126,18 @@ public final class CoverageSourceProjection {
       case SyntaxValue.ExecutableDeclaration declaration ->
         structure(Tag.EXECUTABLE_DECLARATION, field("unlocatedName", optional(declaration.unlocatedName(), CoverageSourceProjection::text)),
             field(OWNER_KEY_FIELD, text(declaration.ownerKey())), field(DECLARATION_KEY_FIELD, text(declaration.declarationKey())),
-            field(KIND_FIELD, named(declaration.kind())), field(WRITTEN_MODIFIERS_FIELD, enumSet(declaration.writtenModifiers())),
+            field(KIND_FIELD, named(declaration.kind())), field(MODIFIER_HEADER_FIELD, modifierHeader(declaration.modifierHeader())),
             field(EFFECTIVE_MODIFIERS_FIELD, enumSet(declaration.effectiveModifiers())),
             field("shape", executableShape(declaration.shape())), field("attributed", attributedHeader(declaration.attributedHeader())));
       case SyntaxValue.ParameterDeclaration parameter ->
         structure(Tag.PARAMETER, field("unlocatedName", optional(parameter.unlocatedName(), CoverageSourceProjection::text)),
             field(DECLARATION_KEY_FIELD, text(parameter.declarationKey())),
-            field(WRITTEN_MODIFIERS_FIELD, enumSet(parameter.writtenModifiers())),
+            field(MODIFIER_HEADER_FIELD, modifierHeader(parameter.modifierHeader())),
             field(EFFECTIVE_MODIFIERS_FIELD, enumSet(parameter.effectiveModifiers())),
             field(ANNOTATIONS_FIELD, integral(parameter.annotations())), field(TYPE_FIELD, flag(parameter.type())),
             field(VAR_ARGS_FIELD, flag(parameter.varArgs())));
       case SyntaxValue.ReceiverParameter receiver -> structure(Tag.RECEIVER_PARAMETER, field(NAME_FIELD, text(receiver.name())),
-          field(OWNER_KEY_FIELD, text(receiver.ownerKey())), field(WRITTEN_MODIFIERS_FIELD, enumSet(receiver.writtenModifiers())),
+          field(OWNER_KEY_FIELD, text(receiver.ownerKey())), field(MODIFIER_HEADER_FIELD, modifierHeader(receiver.modifierHeader())),
           field(EFFECTIVE_MODIFIERS_FIELD, enumSet(receiver.effectiveModifiers())),
           field(ANNOTATIONS_FIELD, integral(receiver.annotations())));
       case SyntaxValue.SourceSymbol symbol -> structure(Tag.SOURCE_SYMBOL, field(NAME_FIELD, text(symbol.name())));
@@ -156,6 +158,7 @@ public final class CoverageSourceProjection {
         structure(Tag.SELECTED_MEMBER, field(NAME_FIELD, optional(member.name(), CoverageSourceProjection::text)),
             field("packageQualifier", flag(member.packageQualifier())));
       case ImportIdentifier name -> structure(Tag.IMPORT_IDENTIFIER, field(SPELLING_FIELD, text(name.spelling())));
+      case ModifierKeyword keyword -> structure(Tag.MODIFIER_KEYWORD, field("keyword", named(keyword.keyword())));
       case MemberName name -> structure(Tag.MEMBER_NAME, field(SPELLING_FIELD, text(name.spelling())));
       case DeclarationName name -> structure(Tag.DECLARATION_NAME, field(SPELLING_FIELD, text(name.spelling())));
       case MethodName name -> structure(Tag.METHOD_NAME, field(SPELLING_FIELD, text(name.spelling())));
@@ -194,13 +197,20 @@ public final class CoverageSourceProjection {
     };
   }
 
+  private static Structure modifierHeader(ModifierHeader header) {
+    return structure(Tag.MODIFIER_HEADER, field("shared", flag(header.shared())),
+        field("extent", optional(header.extent(), CoverageEvidenceValue.Origin::new)),
+        field("slots", sequence(header.slots(), slot -> structure(Tag.MODIFIER_SLOT, field("verified", flag(slot.verified())),
+            field("unlocated", optional(slot.unlocated(), CoverageSourceProjection::named))))));
+  }
+
   private static Structure localDeclaration(SyntaxValue.LocalDeclaration local) {
     var fields = new ArrayList<Field>();
     fields.add(field(NAME_FIELD, text(local.name())));
     fields.add(field("writtenType",
         optional(local.writtenType(), written -> structure(Tag.WRITTEN_TYPE, field("sourceKind", named(written.sourceKind())),
             field("origin", new CoverageEvidenceValue.Origin(written.origin())), field(TYPE_FIELD, type(written.type()))))));
-    fields.add(field(WRITTEN_MODIFIERS_FIELD, sequence(local.writtenModifiers(), CoverageSourceProjection::text)));
+    fields.add(field(MODIFIER_HEADER_FIELD, modifierHeader(local.modifierHeader())));
     local.bindingEvidence()
         .ifPresent(binding -> fields.add(field("bindingEvidence",
             structure(Tag.LOCAL_BINDING, field("declarationKey", optional(binding.declarationKey(), CoverageSourceProjection::text)),
@@ -238,7 +248,7 @@ public final class CoverageSourceProjection {
     var counterparts = declaration.counterparts();
     return structure(Tag.RECORD_COMPONENT, field(NAME_FIELD, text(declaration.name())),
         field(OWNER_KEY_FIELD, text(declaration.ownerKey())), field(DECLARATION_KEY_FIELD, text(declaration.declarationKey())),
-        field(ORDINAL_FIELD, integral(declaration.ordinal())), field(WRITTEN_MODIFIERS_FIELD, enumSet(declaration.writtenModifiers())),
+        field(ORDINAL_FIELD, integral(declaration.ordinal())), field(MODIFIER_HEADER_FIELD, modifierHeader(declaration.modifierHeader())),
         field(EFFECTIVE_MODIFIERS_FIELD, enumSet(declaration.effectiveModifiers())),
         field("declaredType", new TypeIdentity(declaration.declaredType())), field(ANNOTATIONS_FIELD, integral(declaration.annotations())),
         field(VAR_ARGS_FIELD, flag(declaration.varArgs())),

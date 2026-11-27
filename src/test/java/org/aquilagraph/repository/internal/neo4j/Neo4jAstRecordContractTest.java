@@ -59,6 +59,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.neo4j.driver.SessionConfig;
 import org.neo4j.driver.exceptions.Neo4jException;
 import org.neo4j.driver.exceptions.value.Uncoercible;
+import org.aquilagraph.source.api.JavaDeclarationModifier;
 
 class Neo4jAstRecordContractTest {
   @TempDir Path directory;
@@ -161,6 +162,35 @@ class Neo4jAstRecordContractTest {
     assertTrue(failed.effectivePrimary().getMessage().contains("Materialized AST fields"));
   }
 
+  @Test
+  void givenStoredSharedModifiers_whenAKeywordEdgeIsRedirected_thenTheEncodedTreeAndProjectionDisagree() throws IOException {
+    // Arrange
+    var outcome = DeclarationAstRetentionFixture.produce(directory, "Stored.java", "class Stored { private static int a, b; }");
+    var original = outcome.result().orElseThrow();
+    var projection = new Neo4jAstResultCodec().map(outcome);
+    var fields = original.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.FIELD_DECLARATION).toList();
+    var keywords = fields.getFirst().children(SyntaxRole.MODIFIER_KEYWORD);
+    var edge = childLink(projection, fields.getFirst(), keywords.getFirst());
+    var second = storedOccurrence(projection, keywords.getLast());
+    var changed = supplied(projection);
+    changed.relationshipRows = rows -> changeRow(rows, edge.key(), row -> {
+      assertEquals(edge.targetKey(), row.put("targetKey", second.key()));
+      return row;
+    });
+
+    // Act
+    var read = query(original.identity(), supplied(projection));
+    var failed = assertThrows(Neo4jRepositoryOperationException.class, () -> query(original.identity(), changed));
+
+    // Assert
+    var retained = read.outcome().orElseThrow().result().orElseThrow();
+    assertEquals(original.aggregate().structuralEdges(), retained.aggregate().structuralEdges());
+    assertEquals(List.of(JavaDeclarationModifier.PRIVATE, JavaDeclarationModifier.STATIC),
+        List.copyOf(retained.aggregate().modifierOwner(fields.getLast().nodeId()).orElseThrow().writtenModifiers().orElseThrow()));
+    assertEquals(Neo4jRepositoryPhase.DECODE, failed.phase());
+    assertTrue(failed.effectivePrimary().getMessage().contains("Materialized AST fields"));
+  }
+
   private AstOutcome invocationSource() throws IOException {
     return DeclarationAstRetentionFixture.produce(directory, "Stored.java", """
         class Stored {
@@ -200,8 +230,12 @@ class Neo4jAstRecordContractTest {
   }
 
   private static Neo4jRelationship childLink(Neo4jAstProjection projection, SyntaxNode parent, SyntaxRole role) {
+    return childLink(projection, parent, parent.requiredChild(role));
+  }
+
+  private static Neo4jRelationship childLink(Neo4jAstProjection projection, SyntaxNode parent, SyntaxNode child) {
     var owner = storedOccurrence(projection, parent);
-    var leaf = storedOccurrence(projection, parent.requiredChild(role));
+    var leaf = storedOccurrence(projection, child);
     var links = projection.relationships();
     var children = links.stream().filter(link -> link.sourceKey().equals(owner.key())
         && "children".equals(link.properties().get("field"))).findFirst().orElseThrow();

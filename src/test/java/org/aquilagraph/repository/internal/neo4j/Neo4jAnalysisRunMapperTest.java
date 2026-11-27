@@ -364,7 +364,7 @@ class Neo4jAnalysisRunMapperTest {
       assertEquals(run.identity().key(), node.properties().get("runId"));
       assertEquals(component.componentKey(), node.properties().get("key"));
       assertEquals(List.of(component.name(), component.ordinal(), component.varArgs(),
-          component.writtenModifiers().stream().map(Enum::name).sorted().toList(),
+          List.of(),
           component.effectiveModifiers().stream().map(Enum::name).sorted().toList(), component.staticType().displayName(),
           component.staticType().typeKey(), component.staticType().erasedName(), component.staticType().category().name(),
           component.accessorKey().orElseThrow(), component.backingFieldKey().orElseThrow(),

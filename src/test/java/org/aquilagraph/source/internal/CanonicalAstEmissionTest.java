@@ -26,6 +26,7 @@ import org.aquilagraph.identity.api.CompilerConfiguration;
 import org.aquilagraph.identity.api.InputSnapshot;
 import org.aquilagraph.identity.api.JavaRelease;
 import org.aquilagraph.identity.api.SourceFile;
+import org.aquilagraph.identity.api.SourceSpan;
 import org.aquilagraph.source.admission.AstProductionAdmission;
 import org.aquilagraph.source.admission.CoverageAdmission;
 import org.aquilagraph.source.admission.SyntaxAnalysisInput;
@@ -38,6 +39,7 @@ import org.aquilagraph.source.api.AstResult;
 import org.aquilagraph.source.api.DiagnosticEmission;
 import org.aquilagraph.source.api.DiagnosticSeverity;
 import org.aquilagraph.source.api.DiagnosticStage;
+import org.aquilagraph.source.api.ModifierHeader.Owner;
 import org.aquilagraph.source.api.SourceQualificationReason.Category;
 import org.aquilagraph.source.api.SyntaxKind;
 import org.aquilagraph.source.api.SyntaxValue;
@@ -89,19 +91,24 @@ class CanonicalAstEmissionTest {
     assertEquals(outcome.qualification(), decoded.qualification());
     assertEquals(input.languageFeatureCoverageResult(), decoded.coverage());
     assertEquals(input.languageFeatureCoverageResult().observations(), decoded.coverage().observations());
+    var headerExtents = decoded.aggregate().roots().getFirst().descendantsAndSelf().stream()
+        .map(node -> node.value()).filter(Owner.class::isInstance).map(Owner.class::cast)
+        .map(owner -> owner.modifierHeader().extent()).toList();
+    assertEquals(List.of(Optional.of(new SourceSpan(source.sourceFileKey(), 0, 5)),
+        Optional.of(new SourceSpan(source.sourceFileKey(), 21, 34)), Optional.empty()), headerExtents);
     assertEquals(List.of("1", "1"), literals.stream().map(node -> node.value(SyntaxValue.Literal.class).text()).toList());
     assertEquals(List.of(65L, 69L), literals.stream().map(node -> node.origin().orElseThrow().startOffset()).toList());
     assertNotEquals(literals.getFirst().nodeId(), literals.getLast().nodeId());
     for (var literal : literals) {
       assertSame(literal, decoded.aggregate().node(literal.nodeId()).orElseThrow());
     }
-    assertEquals("java-source/29", result.identity().sourceModelVersion());
-    assertEquals("java-source-expanded/39", result.identity().astProfileVersion());
-    assertEquals("javac-public/22", revision);
+    assertEquals("java-source/30", result.identity().sourceModelVersion());
+    assertEquals("java-source-expanded/47", result.identity().astProfileVersion());
+    assertEquals("javac-public/23", revision);
     assertNotEquals(outcome.sourceSubjectDigest(), reorderedOutcome.sourceSubjectDigest());
     assertAll(
-        () -> assertEquals("ast-content:210c843a61e659611028ea42ec892c14da301c05697c6dd95e0438f50a978509", outcome.sourceSubjectDigest()),
-        () -> assertEquals("c86859f1f36fb55fbff6021cf8ae21244cbb0fab09e0253aaf316d03667a10bf",
+        () -> assertEquals("ast-content:0c368cd3d142885e68bfc52aff2b770e3bf773f794f5563c10e561c3853d90c7", outcome.sourceSubjectDigest()),
+        () -> assertEquals("d380fc4f5091b72406fddb2f1900430c4125f241e314ec5270f8252599f0b2fd",
             HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(retained))));
     assertArrayEquals(retained, AstCodec.encode(decoded));
   }
@@ -123,7 +130,7 @@ class CanonicalAstEmissionTest {
     assertEquals(Optional.of(CONFIGURATION), outcome.requestedConfiguration());
     assertEquals(List.of(Category.EMPTY_SOURCE), outcome.qualification().reasons().stream().map(reason -> reason.category()).toList());
     assertEquals(snapshot, outcome.coverageQualification().orElseThrow().validationEvidence().writtenInventory().snapshot());
-    assertEquals("source-subject:6639471c2ec160d8fe6c2680ca6acee2fabad2d937db0a00e58f874dcdebe72c", outcome.sourceSubjectDigest());
+    assertEquals("source-subject:6d8b963eb07371f0dc58435bfd13421875382d3536f48e98f254d6b4c9bda51c", outcome.sourceSubjectDigest());
   }
 
   @Test

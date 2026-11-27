@@ -126,7 +126,7 @@ class JavaProgramTest {
     // Arrange and act
     var exception = assertThrows(NullPointerException.class,
         () -> new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, "value",
-            new JavaTypeIdentity(JavaTypeCategory.INT, "int", "int"), Set.of(), Set.of(), false, Optional.empty(),
+            new JavaTypeIdentity(JavaTypeCategory.INT, "int", "int"), Set.of(), false, Optional.empty(),
             Optional.empty(), Optional.empty(), null));
 
     // Assert
@@ -161,7 +161,7 @@ class JavaProgramTest {
 
   private static JavaRecordComponent component(String owner, int ordinal) {
     return new JavaRecordComponent(owner + "#record-component:" + ordinal, owner, ordinal, "value",
-        new JavaTypeIdentity(JavaTypeCategory.INT, "int", "int"), Set.of(), Set.of(), false, Optional.empty(), Optional.empty(),
+        new JavaTypeIdentity(JavaTypeCategory.INT, "int", "int"), Set.of(), false, Optional.empty(), Optional.empty(),
         Optional.empty(), new SourceSpan("source", 0, 1));
   }
 

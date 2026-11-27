@@ -89,7 +89,7 @@ class MemberInitializationAdmissionTest {
         return node;
       }
       var foreign = new SyntaxValue.VariableDeclaration(declaration.name(), "type:Foreign", "type:Foreign#field:count", declaration.kind(),
-          declaration.writtenModifiers(), declaration.effectiveModifiers(), declaration.declaredType(), declaration.annotations(),
+          declaration.modifierHeader(), declaration.effectiveModifiers(), declaration.declaredType(), declaration.annotations(),
           declaration.type(), declaration.initializer(), declaration.argumentList(), declaration.arguments(), declaration.constantBody(),
           declaration.sharedDeclaratorKeys());
       var reference = node.semanticReference().map(value -> new SemanticReference(value.referenceKind(), value.status(),

@@ -35,6 +35,7 @@ import org.aquilagraph.source.api.JavaTypeModifier;
 import org.aquilagraph.source.api.SyntaxValue.TypeDeclaration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import java.util.stream.Collectors;
 
 class JavaModifierCoverageTest {
   private static final CompilerConfiguration CONFIGURATION = CompilerConfiguration.forRelease(JavaRelease.JAVA_25);
@@ -59,14 +60,13 @@ class JavaModifierCoverageTest {
         assertEquals(AstCompletion.COMPLETE, outcome.completion(), profile + ": " + outcome.diagnostics());
         assertTrue(outcome.diagnostics().isEmpty(), outcome.diagnostics().toString());
         var result = outcome.result().orElseThrow();
-        var declarations = result.aggregate().nodes().stream().map(node -> node.value())
-            .filter(TypeDeclaration.class::isInstance).map(TypeDeclaration.class::cast).toList();
-        var open = declarations.stream().filter(value -> value.name().equals("Open")).findFirst().orElseThrow();
-        var extension = declarations.stream().filter(value -> value.name().equals("Extension")).findFirst().orElseThrow();
-        assertEquals(Set.of(JavaTypeModifier.ABSTRACT, JavaTypeModifier.NON_SEALED), open.writtenModifiers());
-        assertEquals(open.writtenModifiers(), open.effectiveModifiers());
-        assertEquals(Set.of(JavaTypeModifier.NON_SEALED), extension.writtenModifiers());
-        assertEquals(Set.of(JavaTypeModifier.ABSTRACT, JavaTypeModifier.NON_SEALED), extension.effectiveModifiers());
+        var declarations = result.aggregate().nodes().stream().filter(node -> node.value() instanceof TypeDeclaration).toList();
+        var open = declarations.stream().filter(value -> value.value(TypeDeclaration.class).name().equals("Open")).findFirst().orElseThrow();
+        var extension = declarations.stream().filter(value -> value.value(TypeDeclaration.class).name().equals("Extension")).findFirst().orElseThrow();
+        assertEquals(Set.of(JavaTypeModifier.ABSTRACT, JavaTypeModifier.NON_SEALED), open.writtenModifiers().orElseThrow().stream().map(word -> JavaTypeModifier.valueOf(word.name())).collect(Collectors.toUnmodifiableSet()));
+        assertEquals(open.writtenModifiers().orElseThrow().stream().map(word -> JavaTypeModifier.valueOf(word.name())).collect(Collectors.toUnmodifiableSet()), open.value(TypeDeclaration.class).effectiveModifiers());
+        assertEquals(Set.of(JavaTypeModifier.NON_SEALED), extension.writtenModifiers().orElseThrow().stream().map(word -> JavaTypeModifier.valueOf(word.name())).collect(Collectors.toUnmodifiableSet()));
+        assertEquals(Set.of(JavaTypeModifier.ABSTRACT, JavaTypeModifier.NON_SEALED), extension.value(TypeDeclaration.class).effectiveModifiers());
         var modifiers = result.coverage().validationEvidence().outcomes().stream()
             .filter(value -> value.address().role().equals("TypeElement::Element#getModifiers()"))
             .flatMap(value -> value.encounteredValue().stream()).flatMap(value -> value.items().stream())
@@ -81,7 +81,7 @@ class JavaModifierCoverageTest {
             .flatMap(value -> value.encounteredValue().stream()).flatMap(value -> value.items().stream()).toList();
         assertEquals(List.of("CLASS", "CLASS", "INTERFACE", "INTERFACE"), kinds.stream().map(Item::identity).toList());
         assertEquals(kinds.stream().map(Item::identity).toList(), kinds.stream().map(Item::value).toList());
-        assertEquals("javac-public/22", result.identity().semanticProductionRevision());
+        assertEquals("javac-public/23", result.identity().semanticProductionRevision());
         var encoded = AstCodec.encode(result);
         var decoded = AstCodec.decode(encoded, result.identity());
         assertEquals(result.program(), decoded.program());
@@ -106,15 +106,14 @@ class JavaModifierCoverageTest {
     assertFalse(outcome.diagnostics().stream().anyMatch(value -> value.severity() == DiagnosticSeverity.ERROR));
     assertEquals(List.of("compiler.warn.strictfp"), outcome.diagnostics().stream().map(value -> value.code()).toList());
     var result = outcome.result().orElseThrow();
-    var declarations = result.aggregate().nodes().stream().map(node -> node.value())
-        .filter(TypeDeclaration.class::isInstance).map(TypeDeclaration.class::cast).toList();
-    assertEquals(Set.of(JavaTypeModifier.ABSTRACT), declarations.stream().filter(value -> value.name().equals("Base")).findFirst().orElseThrow().writtenModifiers());
+    var declarations = result.aggregate().nodes().stream().filter(node -> node.value() instanceof TypeDeclaration).toList();
+    assertEquals(Set.of(JavaTypeModifier.ABSTRACT), declarations.stream().filter(value -> value.value(TypeDeclaration.class).name().equals("Base")).findFirst().orElseThrow().writtenModifiers().orElseThrow().stream().map(word -> JavaTypeModifier.valueOf(word.name())).collect(Collectors.toUnmodifiableSet()));
     assertEquals(Set.of(JavaTypeModifier.PROTECTED, JavaTypeModifier.STATIC, JavaTypeModifier.FINAL),
-        declarations.stream().filter(value -> value.name().equals("Nested")).findFirst().orElseThrow().writtenModifiers());
-    assertEquals(Set.of(JavaTypeModifier.FINAL), declarations.stream().filter(value -> value.name().equals("Leaf")).findFirst().orElseThrow().writtenModifiers());
-    var floating = declarations.stream().filter(value -> value.name().equals("Floating")).findFirst().orElseThrow();
-    assertEquals(Set.of(JavaTypeModifier.STRICTFP), floating.writtenModifiers());
-    assertTrue(declarations.stream().filter(value -> value.name().equals("Contract")).findFirst().orElseThrow().writtenModifiers().isEmpty());
+        declarations.stream().filter(value -> value.value(TypeDeclaration.class).name().equals("Nested")).findFirst().orElseThrow().writtenModifiers().orElseThrow().stream().map(word -> JavaTypeModifier.valueOf(word.name())).collect(Collectors.toUnmodifiableSet()));
+    assertEquals(Set.of(JavaTypeModifier.FINAL), declarations.stream().filter(value -> value.value(TypeDeclaration.class).name().equals("Leaf")).findFirst().orElseThrow().writtenModifiers().orElseThrow().stream().map(word -> JavaTypeModifier.valueOf(word.name())).collect(Collectors.toUnmodifiableSet()));
+    var floating = declarations.stream().filter(value -> value.value(TypeDeclaration.class).name().equals("Floating")).findFirst().orElseThrow();
+    assertEquals(Set.of(JavaTypeModifier.STRICTFP), floating.writtenModifiers().orElseThrow().stream().map(word -> JavaTypeModifier.valueOf(word.name())).collect(Collectors.toUnmodifiableSet()));
+    assertTrue(declarations.stream().filter(value -> value.value(TypeDeclaration.class).name().equals("Contract")).findFirst().orElseThrow().writtenModifiers().orElseThrow().stream().map(word -> JavaTypeModifier.valueOf(word.name())).collect(Collectors.toUnmodifiableSet()).isEmpty());
     var semanticModifiers = result.coverage().validationEvidence().outcomes().stream()
         .filter(value -> value.address().role().equals("TypeElement::Element#getModifiers()"))
         .filter(value -> !value.encounteredValue().orElseThrow().items().isEmpty()).toList();

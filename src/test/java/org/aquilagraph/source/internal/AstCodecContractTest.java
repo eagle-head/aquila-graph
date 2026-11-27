@@ -20,13 +20,9 @@ import org.aquilagraph.source.admission.AstValueAdmission;
 import org.aquilagraph.source.admission.CopiedAstValues;
 import org.aquilagraph.source.admission.CoverageAdmission;
 
-
 import org.aquilagraph.source.retention.AstCodec;
 import org.aquilagraph.source.internal.AstValueSchema.Fields;
 import org.aquilagraph.source.retention.AstValueProjection;
-
-
-
 
 import static org.aquilagraph.testsupport.TestLocations.capturedAbsolute;
 import static org.aquilagraph.testsupport.InvocationNameFixture.withoutNameRange;
@@ -46,6 +42,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.aquilagraph.source.api.SyntaxNodeKey;
+import org.aquilagraph.source.api.SyntaxValue.Unsupported;
 import java.io.IOException;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
@@ -135,8 +133,224 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
+import org.aquilagraph.source.api.JavaDeclarationModifier;
+import org.aquilagraph.source.api.ModifierEncounter;
+import org.aquilagraph.source.api.SyntaxValue.ModifierKeyword;
+import org.aquilagraph.source.api.SyntaxType.NotApplicable;
+import org.aquilagraph.source.api.ModifierHeader;
+import org.aquilagraph.source.api.SyntaxValue.LocalDeclaration;
+import org.aquilagraph.source.api.ModifierHeader.Slot;
+import org.aquilagraph.source.api.SourceOwnerPath.Role;
+import org.aquilagraph.source.api.SyntaxValue.ExecutableDeclaration;
+import org.aquilagraph.source.api.SyntaxValue.ParameterDeclaration;
+import org.aquilagraph.source.api.SyntaxValue.VariableDeclaration;
 
 class AstCodecContractTest {
+  @Test
+  void givenAnUnlocatedSoleModifier_whenItsCompletionIsChanged_thenTheCopiedAndBinaryValuesCannotClaimComplete() throws IOException {
+    // Arrange
+    var result = referenceResult("private int a, b;");
+    var field = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.FIELD_DECLARATION).findFirst().orElseThrow();
+    var original = field.value(VariableDeclaration.class);
+    var layout = new ModifierHeader(false, original.modifierHeader().extent(), List.of(new Slot(false, Optional.of(JavaDeclarationModifier.PRIVATE))));
+    var value = new VariableDeclaration(original.name(), original.ownerKey(), original.declarationKey(), original.kind(), layout,
+        original.effectiveModifiers(), original.declaredType(), original.annotations(), original.type(), original.initializer(), original.argumentList(),
+        original.arguments(), original.constantBody(), original.sharedDeclaratorKeys());
+    var edges = field.children().stream().filter(child -> child.role() != SyntaxRole.MODIFIER_KEYWORD).toList();
+    var missing = SyntaxNode.source(field.sourceFileKey(), field.structuralPath(), field.sourceKind(), field.syntaxKind(), field.type(), value, edges,
+        field.semanticReference(), field.origin().orElseThrow());
+    var aggregate = CopiedSourceTree.replacing(result, field, missing);
+    var capture = JavaCoverageTestSupport.capture(SourceValueCapture.capture(result), result.profile());
+    var input = capture.withInventoryFacts(capture.inventory(), result.program(), Optional.of(aggregate));
+    var partial = AstProductionAdmission.outcome(input, result.profile(), result.identity().semanticProductionRevision()).result().orElseThrow();
+    var bytes = replaceExactFrame(AstCodec.encode(partial), completionHeader(partial, AstCompletion.INCOMPLETE), completionHeader(partial, AstCompletion.COMPLETE));
+
+    // Act
+    var failure = assertThrows(AstContractException.class, () -> AstCodec.decode(bytes, partial.identity()));
+    var restored = AstCodec.decode(AstCodec.encode(partial), partial.identity());
+    var copied = AstResultAdmission.admit(SourceValueCapture.capture(partial), partial.profile(), partial.identity().semanticProductionRevision());
+
+    // Assert
+    assertEquals(AstCompletion.INCOMPLETE, partial.completion());
+    assertEquals(partial.qualification(), copied.qualification());
+    assertEquals(partial.qualification(), restored.qualification());
+    assertEquals(partial.diagnostics(), restored.diagnostics());
+    var header = restored.aggregate().node(field.nodeId()).orElseThrow();
+    assertTrue(header.writtenModifiers().isEmpty());
+    assertEquals(layout, header.value(VariableDeclaration.class).modifierHeader());
+    assertTrue(header.children(SyntaxRole.MODIFIER_KEYWORD).isEmpty());
+    assertEquals("Retained AST content or source qualification differs from its admitted identity", deepestCause(failure).getMessage());
+  }
+
+  @Test
+  void givenALocatedHeader_whenItsExtentIsWidenedOrOmitted_thenIndependentCopyAndBinaryReadmissionRefuse() throws IOException, NoSuchAlgorithmException {
+    // Arrange
+    var result = referenceResult("private int a, b;");
+    var field = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.FIELD_DECLARATION).findFirst().orElseThrow();
+    var original = field.value(VariableDeclaration.class);
+    var header = original.modifierHeader();
+    var extent = header.extent().orElseThrow();
+    var wider = new SourceSpan(field.sourceFileKey(), extent.startOffset(), extent.endOffsetExclusive() + 1);
+    for (var changedExtent : List.of(Optional.of(wider), Optional.<SourceSpan>empty())) {
+      var changed = new ModifierHeader(false, changedExtent, header.slots());
+      var variable = new VariableDeclaration(original.name(), original.ownerKey(), original.declarationKey(), original.kind(), changed,
+          original.effectiveModifiers(), original.declaredType(), original.annotations(), original.type(), original.initializer(), original.argumentList(),
+          original.arguments(), original.constantBody(), original.sharedDeclaratorKeys());
+      var node = copyNode(field, field.type(), variable, field.children(), field.semanticReference());
+      var values = withReplacedNodes(result, new IdentityHashMap<>(Map.of(field, node)), Set.of());
+      var envelope = exactEnvelope(result, values);
+
+      // Act and assert
+      var copied = assertThrows(IllegalArgumentException.class, () -> new SyntaxAnalysisInput(result.snapshot(), result.environment(),
+          result.program(), Optional.of(AstValueAdmission.admit(values)), result.diagnostics(), result.coverage()));
+      var decoded = assertThrows(AstContractException.class, envelope::decode);
+      assertEquals("The physical modifier range contradicts its original parsed header", deepestCause(copied).getMessage());
+      assertEquals(deepestCause(copied).getMessage(), deepestCause(decoded).getMessage());
+    }
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenTwoSharedHeaders_whenAnOriginalModifierEncounterChanges_thenCopyAndDecodeRejectTheIndependentContradiction() throws IOException {
+    // Arrange
+    var result = referenceResult("private static int a, b; private int c; int d;");
+    var inventory = result.coverage().validationEvidence().writtenInventory();
+    var physical = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.FIELD_DECLARATION).toList();
+    var header = physical.getFirst();
+    var path = result.aggregate().writtenSourceAssociation(header.nodeId()).orElseThrow().ownerPath().child(Role.MODIFIERS, 0);
+    var parsed = inventory.contexts().stream().filter(context -> context.address().partition() == Partition.TREE && context.address().ownerPath().equals(path)).findFirst().orElseThrow();
+    var first = parsed.modifierEncounters().getFirst();
+    var last = parsed.modifierEncounters().getLast();
+    var range = first.origin().orElseThrow();
+    var displaced = physical.get(2).children(SyntaxRole.MODIFIER_KEYWORD).getFirst().origin();
+    var captured = JavaCoverageTestSupport.capture(SourceValueCapture.capture(result), result.profile());
+    record Change(String description, List<ModifierEncounter> encounters) {}
+    return Stream.of(new Change("omitted first slot", List.of(last)),
+        new Change("reversed grammatical ordinals", List.of(last, first)), new Change("duplicated physical slot", List.of(first, first)),
+        new Change("other declaration with the same keyword", List.of(new ModifierEncounter(first.keyword(), displaced), last)),
+        new Change("forged endpoint", List.of(new ModifierEncounter(first.keyword(), Optional.of(new SourceSpan(range.sourceFileKey(), range.startOffset(), range.endOffsetExclusive() - 1))), last)),
+        new Change("foreign source", List.of(new ModifierEncounter(first.keyword(), Optional.of(new SourceSpan("other", range.startOffset(), range.endOffsetExclusive()))), last)),
+        new Change("unjustified spelling", List.of(new ModifierEncounter(Optional.empty(), Optional.empty()), last)))
+        .map(change -> DynamicTest.dynamicTest(change.description(), () -> {
+          var changed = new SourceContext(parsed.address(), parsed.feature(), parsed.origins(), parsed.writtenValue(), parsed.requiresAttribution(),
+              parsed.declarationName(), parsed.memberName(), change.encounters());
+          var supplied = replacingContext(inventory, parsed, changed);
+          var bytes = replaceBothInventoryContexts(expandedPayload(result), parsed, changed);
+          // Act
+          var copying = assertThrows(IllegalArgumentException.class, () -> captured.withInventoryFacts(supplied, result.program(), Optional.of(result.aggregate())));
+          var decoding = assertThrows(AstContractException.class, () -> AstCodec.decode(bytes, result.identity()));
+          // Assert
+          var reason = deepestCause(copying).getMessage();
+          assertTrue(reason.contains("modifier") || reason.contains("Modifier"), reason);
+          assertEquals(reason, deepestCause(decoding).getMessage());
+        }));
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenRecoveredSharedAndUnprojectedModifiers_whenTheirOriginalOriginsMove_thenCopyAndDecodeReject() {
+    record Case(String label, String members, String missing, SyntaxKind kind, boolean shared) {}
+    return Stream.of(new Case("shared field", "pri\\u00vate static int a,b; private int c;", "private", SyntaxKind.FIELD_DECLARATION, true),
+        new Case("shared local", "void run(){ fi\\u00nal int a=1,b=2; final int c=3; }", "final", SyntaxKind.LOCAL_DECLARATION, true),
+        new Case("unprojected field", "private NoSuchType f; private int ok;", "private", SyntaxKind.FIELD_DECLARATION, false)).map(example -> DynamicTest.dynamicTest(example.label(), () -> {
+          // Arrange
+          var result = referenceResult(example.members());
+          var inventory = result.coverage().validationEvidence().writtenInventory();
+          var contexts = inventory.contexts().stream().filter(context -> !context.modifierEncounters().isEmpty()).toList();
+          assertEquals(example.shared() ? 3 : 2, contexts.size());
+          var original = contexts.get(example.shared() ? 1 : 0);
+          var nodes = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == example.kind()).toList();
+          var captured = JavaCoverageTestSupport.capture(SourceValueCapture.capture(result), result.profile());
+          var source = result.snapshot().sourceFiles().getFirst();
+          var first = original.modifierEncounters().getFirst();
+          assertEquals(example.missing(), first.keyword().orElseThrow().spelling());
+          if (!example.shared()) {
+            assertTrue(nodes.stream().noneMatch(node -> result.aggregate().writtenSourceAssociation(node.nodeId()).orElseThrow().ownerPath()
+                .child(Role.MODIFIERS, 0).equals(original.address().ownerPath())));
+          } else {
+            assertEquals(contexts.getFirst().modifierEncounters(), original.modifierEncounters());
+            assertTrue(first.origin().isEmpty());
+          }
+          var displaced = contexts.getLast().modifierEncounters().getFirst().origin().orElseThrow();
+          var changes = new ArrayList<>(List.of(displaced, new SourceSpan("outside-the-snapshot", 500, 510),
+              new SourceSpan(source.sourceFileKey(), source.content().length() + 1L, source.content().length() + 5L)));
+          if (original.modifierEncounters().size() > 1) {
+            changes.add(original.modifierEncounters().getLast().origin().orElseThrow());
+          }
+          for (var origin : changes) {
+            var encounters = new ArrayList<>(original.modifierEncounters());
+            encounters.set(0, new ModifierEncounter(first.keyword(), Optional.of(origin)));
+            var changed = new SourceContext(original.address(), original.feature(), original.origins(), original.writtenValue(),
+                original.requiresAttribution(), original.declarationName(), original.memberName(), encounters);
+            var supplied = replacingContext(inventory, original, changed);
+            var bytes = replaceBothInventoryContexts(expandedPayload(result), original, changed);
+            // Act
+            var copy = assertThrows(IllegalArgumentException.class, () -> captured.withInventoryFacts(supplied, result.program(), Optional.of(result.aggregate())));
+            var decode = assertThrows(AstContractException.class, () -> AstCodec.decode(bytes, result.identity()));
+            // Assert
+            assertEquals("Modifier inventory contradicts the original physical header", deepestCause(copy).getMessage());
+            assertEquals(deepestCause(copy).getMessage(), deepestCause(decode).getMessage());
+          }
+        }));
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenAnOriginlessModifierTree_whenAnUnlocatedKeywordIsInvented_thenOriginalEvidenceRefusesIt() {
+    record Case(String label, String members, List<ModifierEncounter> encounters) {}
+    var invented = new ModifierEncounter(Optional.of(JavaDeclarationModifier.PRIVATE), Optional.empty());
+    var unknown = new ModifierEncounter(Optional.empty(), Optional.empty());
+    return Stream.of(new Case("unprojected field", "NoSuchType f;", List.of(invented)),
+        new Case("implicit record field flags", "record R(int i) {}", List.of(unknown, unknown)),
+        new Case("implicit enum constant flags", "enum E { C }", List.of(unknown, unknown, unknown))).map(example -> DynamicTest.dynamicTest(example.label(), () -> {
+          // Arrange
+          var result = referenceResult(example.members());
+          var evidence = result.coverage().validationEvidence();
+          var inventory = evidence.writtenInventory();
+          var original = inventory.contexts().stream().filter(context -> context.address().partition() == Partition.TREE
+              && context.feature().filter(kind -> "MODIFIERS".equals(kind.identifier())).isPresent()).toList().getLast();
+          assertTrue(original.origins().isEmpty());
+          assertTrue(original.modifierEncounters().isEmpty());
+          var changed = new SourceContext(original.address(), original.feature(), original.origins(), original.writtenValue(),
+              original.requiresAttribution(), original.declarationName(), original.memberName(), example.encounters());
+          var supplied = replacingContext(inventory, original, changed);
+          var payload = replaceBothInventoryContexts(expandedPayload(result), original, changed);
+
+          // Act
+          var copy = assertThrows(IllegalArgumentException.class, () -> CoverageAdmission.fromEvidence(result.coverage().coverage(), supplied,
+              new AttributedCoverageExpectations(supplied, evidence.attributedExpectations().projections()), evidence.outcomes(), evidence.unmatchedFacts(), evidence.diagnosticEmissions()));
+          var decode = assertThrows(AstContractException.class, () -> AstCodec.decode(payload, result.identity()));
+
+          // Assert
+          assertEquals("Modifier inventory contradicts the original physical header", deepestCause(copy).getMessage());
+          assertEquals(deepestCause(copy).getMessage(), deepestCause(decode).getMessage());
+        }));
+  }
+
+  @Test
+  void givenAnEmptyHeaderAndASharedSibling_whenTheirIndependentEncountersChange_thenBothCopyAndReadmissionReject() throws IOException {
+    // Arrange
+    var result = referenceResult("private static int a, b; int plain;");
+    var inventory = result.coverage().validationEvidence().writtenInventory();
+    var fields = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.FIELD_DECLARATION).toList();
+    var contexts = fields.stream().map(field -> {
+      var path = result.aggregate().writtenSourceAssociation(field.nodeId()).orElseThrow().ownerPath().child(Role.MODIFIERS, 0);
+      return inventory.contexts().stream().filter(context -> context.address().partition() == Partition.TREE && context.address().ownerPath().equals(path))
+          .findFirst().orElseThrow();
+    }).toList();
+    var captured = JavaCoverageTestSupport.capture(SourceValueCapture.capture(result), result.profile());
+    for (var target : List.of(contexts.get(1), contexts.getLast())) {
+      var words = target.equals(contexts.getLast()) ? List.of(contexts.getFirst().modifierEncounters().getFirst()) : List.<ModifierEncounter>of();
+      var changed = new SourceContext(target.address(), target.feature(), target.origins(), target.writtenValue(), target.requiresAttribution(),
+          target.declarationName(), target.memberName(), words);
+      var supplied = replacingContext(inventory, target, changed);
+      var bytes = replaceBothInventoryContexts(expandedPayload(result), target, changed);
+      // Act
+      var copy = assertThrows(IllegalArgumentException.class, () -> captured.withInventoryFacts(supplied, result.program(), Optional.of(result.aggregate())));
+      var decode = assertThrows(AstContractException.class, () -> AstCodec.decode(bytes, result.identity()));
+      // Assert
+      assertEquals("Modifier inventory contradicts the original physical header", deepestCause(copy).getMessage());
+      assertEquals(deepestCause(copy).getMessage(), deepestCause(decode).getMessage());
+    }
+  }
+
   @TestFactory
   Stream<DynamicTest> givenAnUnassociatedBareField_whenItsSpellingOrGrammaticalSlotChanges_thenCopyAndDecodeRefuse() throws IOException {
     // Arrange
@@ -259,6 +473,114 @@ class AstCodecContractTest {
             assertEquals(deepestCause(copied).getMessage(), deepestCause(read).getMessage());
           }
         })));
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenAnUnsupportedCompilerBoundary_whenACopyClaimsALexicalKeyword_thenTheFactoryAndExactReadmissionRefuse() {
+    record Example(String body, String word, JavaSourceKind parentKind, JavaSourceKind controlKind, SyntaxRole role) {}
+    var examples = List.of(new Example("Object o=new Object(){};", "new", JavaSourceKind.NEW_CLASS, JavaSourceKind.NEW_CLASS, SyntaxRole.OPERAND),
+        new Example("class Local {}", "Local", JavaSourceKind.CLASS, JavaSourceKind.IDENTIFIER, SyntaxRole.ARGUMENT));
+    return examples.stream().map(example -> DynamicTest.dynamicTest(example.word(), () -> {
+      // Arrange
+      var text = "class T { private int f; void run(){ " + example.body() + " } }";
+      var file = SourceFile.fromContent(capturedPath(Path.of("T.java")), text);
+      var snapshot = InputSnapshot.fromSources(capturedAbsolute(directory), List.of(file));
+      var original = new JavaFrontend(new JavaSourceLoader()).produce(snapshot, CompilerConfiguration.forRelease(JavaRelease.JAVA_25),
+          AstProfile.JAVA_SOURCE_BOUNDED).result().orElseThrow();
+      var parent = original.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.UNSUPPORTED && node.sourceKind() == example.parentKind())
+          .findFirst().orElseThrow();
+      var offset = text.indexOf(example.word());
+      var range = new SourceSpan(file.sourceFileKey(), offset, offset + example.word().length());
+      var path = parent.structuralPath().child(example.role(), 0);
+      var control = SyntaxNode.source(file.sourceFileKey(), path, example.controlKind(), SyntaxKind.UNSUPPORTED, NotApplicable.INSTANCE,
+          new Unsupported(example.controlKind().name()), List.of(), Optional.empty(), range);
+      var children = new ArrayList<>(parent.children());
+      children.add(new SyntaxChild(example.role(), 0, control));
+      var withChild = copyNode(parent, parent.type(), parent.value(), children, parent.semanticReference());
+      var admitted = reconciledResult(original, CopiedSourceTree.replacing(original, parent, withChild));
+      assertEquals(control.rangeTuple(), AstCodec.decode(AstCodec.encode(admitted), admitted.identity()).aggregate().node(control.nodeId()).orElseThrow().rangeTuple());
+      var reserved = JavaSourceKind.MODIFIER_KEYWORD;
+      var unsupported = new Unsupported(reserved.name());
+      var frame = nodeFieldsThrough(control, control.type(), expandedFrame(control.value()));
+      var changed = replaceValueFrame(replaceValueFrame(frame, example.controlKind(), reserved), control.value(), unsupported);
+      var key = SyntaxNodeKey.from(file.sourceFileKey(), path, reserved).value();
+      var envelope = exactEnvelope(admitted, bytes -> replaceOccurrenceKey(replaceExactFrame(bytes, frame, changed), control.nodeId(), key));
+      var message = "UNSUPPORTED cannot represent Java source kind MODIFIER_KEYWORD";
+
+      // Act and assert
+      assertAll(
+          () -> assertEquals(message, assertThrows(IllegalArgumentException.class, () -> {
+            var lexical = SyntaxNode.source(file.sourceFileKey(), path, reserved, SyntaxKind.UNSUPPORTED, NotApplicable.INSTANCE,
+                unsupported, List.of(), Optional.empty(), range);
+            var copied = new ArrayList<>(parent.children());
+            copied.add(new SyntaxChild(example.role(), 0, lexical));
+            CopiedSourceTree.replacing(original, parent, copyNode(parent, parent.type(), parent.value(), copied, parent.semanticReference()));
+          }).getMessage()),
+          () -> assertEquals(message, deepestCause(assertThrows(AstContractException.class, envelope::decode)).getMessage()));
+    }));
+  }
+
+  private static byte[] replaceOccurrenceKey(byte[] bytes, String original, String replacement) {
+    var from = new CanonicalValueWriter(original).toByteArray();
+    var to = new CanonicalValueWriter(replacement).toByteArray();
+    assertEquals(from.length, to.length);
+    for (int index = 0; index <= bytes.length - from.length; index++) {
+      if (Arrays.equals(bytes, index, index + from.length, from, 0, from.length)) {
+        System.arraycopy(to, 0, bytes, index, to.length);
+        index += from.length - 1;
+      }
+    }
+    return bytes;
+  }
+
+  @TestFactory
+  Stream<DynamicTest> givenRetainedAuxiliaryLocals_whenTheirModifierEvidenceIsReplaced_thenCopyAndExactBinaryReadmissionRefuse() {
+    return Stream.of(MethodBodyOrigin.COMPILER_ATTRIBUTED_BODY, MethodBodyOrigin.UNAVAILABLE_SOURCE_POSITION).map(origin -> DynamicTest.dynamicTest(origin.name(), () -> {
+      // Arrange
+      var method = "void read(){ final int a=1,b=2; int plain=3; }";
+      var snapshot = referenceResult(method).snapshot();
+      var result = origin == MethodBodyOrigin.COMPILER_ATTRIBUTED_BODY ? referenceResult("Missing field; " + method)
+          : JavaCoverageTestSupport.withUnavailableBody(snapshot, AstProfile.JAVA_SOURCE_MODULE_SERVICES, "read");
+      var key = result.program().methods().stream().filter(value -> value.name().equals("read")).findFirst().orElseThrow().methodKey();
+      var locals = result.body(key).orElseThrow().root().descendantsAndSelf().stream().filter(node -> node.value() instanceof LocalDeclaration).toList();
+      assertEquals(Optional.of(origin), result.aggregate().methodBodyOrigin(key));
+      var first = locals.getFirst();
+      var sibling = locals.get(1);
+      var plain = locals.getLast();
+      var expected = first.value(LocalDeclaration.class).modifierHeader();
+      var other = new ModifierHeader(false, Optional.empty(), List.of(new Slot(false, Optional.of(JavaDeclarationModifier.STATIC))));
+      var inventoryError = "An auxiliary local must preserve its original unlocated modifier slots";
+      var groupError = "Auxiliary local sharing contradicts the original declaration intervals";
+      record Change(SyntaxNode target, ModifierHeader header, String refusal) {}
+      for (var change : List.of(new Change(first, ModifierHeader.EMPTY, inventoryError), new Change(first, other, inventoryError),
+          new Change(first, new ModifierHeader(false, Optional.empty(), List.of(Slot.LOCATED)), inventoryError), new Change(plain, expected, inventoryError), new Change(sibling, expected, groupError), new Change(plain, ModifierHeader.SHARED, groupError))) {
+        var target = change.target();
+        var original = target.value(LocalDeclaration.class);
+        var value = new LocalDeclaration(original.name(), original.writtenType(), change.header(), original.bindingEvidence());
+        var children = new ArrayList<>(target.children());
+        if (change.header().slots().contains(Slot.LOCATED)) {
+          var originRange = result.coverage().validationEvidence().writtenInventory().contexts().stream()
+              .flatMap(context -> context.modifierEncounters().stream()).filter(encounter -> encounter.keyword().equals(Optional.of(JavaDeclarationModifier.FINAL)))
+              .flatMap(encounter -> encounter.origin().stream()).findFirst().orElseThrow();
+          var leaf = SyntaxNode.source(target.sourceFileKey(), target.structuralPath().child(SyntaxRole.MODIFIER_KEYWORD, 0),
+              JavaSourceKind.MODIFIER_KEYWORD, SyntaxKind.MODIFIER_KEYWORD, NotApplicable.INSTANCE, new ModifierKeyword(JavaDeclarationModifier.FINAL),
+              List.of(), Optional.empty(), originRange);
+          children.add(new SyntaxChild(SyntaxRole.MODIFIER_KEYWORD, 0, leaf));
+        }
+        var replacement = copyNode(target, target.type(), value, children, target.semanticReference());
+        var values = withReplacedNodes(result, new IdentityHashMap<>(Map.of(target, replacement)), Set.of());
+        var envelope = exactEnvelope(result, values);
+
+        // Act
+        var copy = assertThrows(IllegalArgumentException.class, () -> new SyntaxAnalysisInput(result.snapshot(), result.environment(),
+            result.program(), Optional.of(AstValueAdmission.admit(values)), result.diagnostics(), result.coverage()));
+        var decode = assertThrows(AstContractException.class, envelope::decode);
+
+        // Assert
+        assertEquals(change.refusal(), deepestCause(copy).getMessage());
+        assertEquals(deepestCause(copy).getMessage(), deepestCause(decode).getMessage());
+      }
+    }));
   }
 
   @TestFactory
@@ -1151,11 +1473,11 @@ class AstCodecContractTest {
         assertThrows(IllegalArgumentException.class, () -> header.withUnlocatedSpelling(invalid));
         switch (header) {
           case SyntaxValue.ParameterDeclaration parameter -> assertThrows(IllegalArgumentException.class,
-              () -> new SyntaxValue.ParameterDeclaration(parameter.declarationKey(), Optional.of(invalid), parameter.writtenModifiers(),
+              () -> new ParameterDeclaration(parameter.declarationKey(), Optional.of(invalid), parameter.modifierHeader(),
                   parameter.effectiveModifiers(), parameter.annotations(), parameter.type(), parameter.varArgs()));
           case SyntaxValue.ExecutableDeclaration method -> assertThrows(IllegalArgumentException.class,
               () -> new SyntaxValue.ExecutableDeclaration(Optional.of(invalid), method.ownerKey(), method.declarationKey(), method.kind(),
-                  method.writtenModifiers(), method.effectiveModifiers(), method.shape(), method.attributedHeader()));
+                  method.modifierHeader(), method.effectiveModifiers(), method.shape(), method.attributedHeader()));
         }
       }
     }
@@ -1237,7 +1559,7 @@ class AstCodecContractTest {
 
     // Act
     var construction = assertThrows(IllegalArgumentException.class, () -> new SyntaxValue.ExecutableDeclaration(Optional.empty(), header.ownerKey(),
-        header.declarationKey(), header.kind(), header.writtenModifiers(), header.effectiveModifiers(), header.shape(), header.attributedHeader()));
+        header.declarationKey(), header.kind(), header.modifierHeader(), header.effectiveModifiers(), header.shape(), header.attributedHeader()));
     var decoding = assertThrows(AstContractException.class, () -> AstCodec.decode(altered, result.identity()));
 
     // Assert
@@ -1281,7 +1603,7 @@ class AstCodecContractTest {
     var result = referenceResult("void run(Example Example) {}");
     var parameter = result.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.PARAMETER_DECLARATION).findFirst().orElseThrow();
     var header = parameter.value(SyntaxValue.ParameterDeclaration.class);
-    var competing = new SyntaxValue.ParameterDeclaration(header.declarationKey(), Optional.of("Other"), header.writtenModifiers(), header.effectiveModifiers(),
+    var competing = new ParameterDeclaration(header.declarationKey(), Optional.of("Other"), header.modifierHeader(), header.effectiveModifiers(),
         header.annotations(), header.type(), header.varArgs());
     var bytes = replaceNodeValueFrame(expandedPayload(result), parameter, competing);
 
@@ -2236,7 +2558,7 @@ class AstCodecContractTest {
       var partialTypes = new ArrayList<>(header.thrownTypes());
       partialTypes.set(position, new SyntaxType.Resolved(partialTypes.get(position).knownIdentity().orElseThrow()));
       var partialHeader = new SyntaxValue.ExecutableDeclaration.AttributedHeader(header.receiverType(), header.receiverOwnerKey(), header.receiverSimpleName(), header.enclosingTypeKey(), partialTypes, header.defaultValue());
-      var partialDeclaration = new SyntaxValue.ExecutableDeclaration(executable.unlocatedName(), executable.ownerKey(), executable.declarationKey(), executable.kind(), executable.writtenModifiers(), executable.effectiveModifiers(), executable.shape(), partialHeader);
+      var partialDeclaration = new ExecutableDeclaration(executable.unlocatedName(), executable.ownerKey(), executable.declarationKey(), executable.kind(), executable.modifierHeader(), executable.effectiveModifiers(), executable.shape(), partialHeader);
       var replacements = new IdentityHashMap<SyntaxNode, SyntaxNode>();
       unavailableWrittenTypes(written, replacements);
       replacements.put(declaration, copyNode(declaration, declaration.type(), partialDeclaration,
@@ -4649,7 +4971,15 @@ class AstCodecContractTest {
     writer.text("value");
     writer.text("writtenType");
     writer.text("optional/absent");
-    writer.text("writtenModifiers");
+    writer.text("modifierHeader");
+    writer.text("modifier-header");
+    writer.count(3);
+    writer.text("shared");
+    writer.text("flag");
+    writer.flag(false);
+    writer.text("extent");
+    writer.text("optional/absent");
+    writer.text("slots");
     writer.text("list");
     writer.count(0);
     writer.text("bindingEvidence");
@@ -4667,11 +4997,11 @@ class AstCodecContractTest {
     // Assert
     assertEquals("value", local.name());
     assertTrue(local.writtenType().isEmpty());
-    assertEquals(List.of(), local.writtenModifiers());
+    assertEquals(ModifierHeader.EMPTY, local.modifierHeader());
     assertTrue(local.bindingEvidence().isEmpty());
     assertArrayEquals(bytes, encoded.toByteArray());
     assertEquals("syntax-value/local-declaration", materialized.nodes().getFirst().tag());
-    assertEquals(List.of("name", "writtenType", "writtenModifiers", "bindingEvidence"), materialized.links().stream()
+    assertEquals(List.of("name", "writtenType", "modifierHeader", "bindingEvidence"), materialized.links().stream()
         .filter(link -> link.sourceOrdinal() == 0).map(AstValueProjection.Link::field).toList());
   }
 

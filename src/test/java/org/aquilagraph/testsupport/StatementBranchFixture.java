@@ -35,6 +35,9 @@ import org.aquilagraph.source.api.SyntaxType;
 import org.aquilagraph.source.api.SyntaxValue;
 import org.aquilagraph.source.internal.RetainedValueCodec;
 import org.aquilagraph.source.internal.RetainedWireFixture;
+import org.aquilagraph.source.api.ModifierHeader;
+import org.aquilagraph.source.api.SyntaxValue.LocalDeclaration;
+import org.aquilagraph.source.api.SyntaxValue.TypeDeclaration;
 
 public final class StatementBranchFixture {
   public static final List<JavaSourceKind> DECLARATIONS = List.of(JavaSourceKind.VARIABLE, JavaSourceKind.CLASS,
@@ -48,8 +51,8 @@ public final class StatementBranchFixture {
     var syntax = unsupported ? SyntaxKind.UNSUPPORTED
         : kind == JavaSourceKind.VARIABLE ? SyntaxKind.LOCAL_DECLARATION : SyntaxKind.TYPE_DECLARATION;
     SyntaxValue value = unsupported ? new SyntaxValue.Unsupported(kind.name())
-        : kind == JavaSourceKind.VARIABLE ? new SyntaxValue.LocalDeclaration("value", Optional.empty(), List.of(), Optional.empty())
-            : new SyntaxValue.TypeDeclaration("Local", "type:Local", Set.of(), Set.of(),
+        : kind == JavaSourceKind.VARIABLE ? new LocalDeclaration("value", Optional.empty(), ModifierHeader.EMPTY, Optional.empty())
+            : new TypeDeclaration("Local", "type:Local", ModifierHeader.EMPTY, Set.of(),
                 new SyntaxValue.TypeDeclaration.Shape(0, 0, false, 0, 0, 0, 0));
     SyntaxType type = syntax.requiresType() ? SyntaxType.Unresolved.INSTANCE : SyntaxType.NotApplicable.INSTANCE;
     var reference = syntax == SyntaxKind.LOCAL_DECLARATION

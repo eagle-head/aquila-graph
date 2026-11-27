@@ -140,7 +140,7 @@ final class JavaDeclarationProjector {
       return Optional.empty();
     }
     children.addAll(members);
-    var value = headers.completeType(declaration, header, members.size());
+    var value = headers.completeType(header, members.size());
     var node = SyntaxNode.source(sourceFile.sourceFileKey(), path, JavaSourceKind.valueOf(declaration.getKind().name()),
         SyntaxKind.TYPE_DECLARATION, SyntaxType.NotApplicable.INSTANCE, value, children, Optional.empty(), identity.orElseThrow().range());
     sourceAssociations.created(node, classPath);
@@ -282,15 +282,14 @@ final class JavaDeclarationProjector {
       }
       return Optional.empty();
     }
-    var value = headers.completeExecutable(sourceFile, header, defaultValue, diagnostics);
-    if (value.isEmpty()) {
+    var projected = headers.completeExecutable(sourceFile, path, header, children, defaultValue, diagnostics);
+    if (projected.isEmpty()) {
       if (body != null) {
         publication.unavailable(body.methodKey());
       }
       return Optional.empty();
     }
-    var node = SyntaxNode.source(sourceFile.sourceFileKey(), path, JavaSourceKind.METHOD, SyntaxKind.METHOD_DECLARATION,
-        SyntaxType.NotApplicable.INSTANCE, value.orElseThrow(), children, Optional.empty(), range.orElseThrow());
+    var node = projected.orElseThrow();
     sourceAssociations.created(node, methodPath);
     declarationEdge(methodPath, node, stagedEdges);
     return Optional.of(node);

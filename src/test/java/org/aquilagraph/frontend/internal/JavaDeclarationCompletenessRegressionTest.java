@@ -28,6 +28,7 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.aquilagraph.source.api.JavaDeclarationModifier;
 
 class JavaDeclarationCompletenessRegressionTest {
   private static final CompilerConfiguration JAVA_25_CONFIGURATION = CompilerConfiguration.forRelease(JavaRelease.JAVA_25);
@@ -148,7 +149,7 @@ class JavaDeclarationCompletenessRegressionTest {
     assertNotEquals(AnalysisCompletion.COMPLETE, run.completion());
     assertEquals(List.of(), run.diagnostics().values().stream().map(diagnostic -> diagnostic.code())
         .filter(code -> code.startsWith("frontend.unsupported-local-")).toList());
-    assertEquals(List.of("final"), local.value(SyntaxValue.LocalDeclaration.class).writtenModifiers());
+    assertEquals(List.of("final"), local.writtenModifiers().orElseThrow().stream().map(JavaDeclarationModifier::spelling).toList());
     assertEquals(1, local.children(SyntaxRole.ANNOTATION).size());
     assertTrue(run.diagnostics().values().stream()
         .noneMatch(diagnostic -> diagnostic.code().equals("frontend.unsupported-declaration-annotations")));

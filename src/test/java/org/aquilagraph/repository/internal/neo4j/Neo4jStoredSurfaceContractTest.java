@@ -370,7 +370,7 @@ class Neo4jStoredSurfaceContractTest {
       }
       for (var component : type.recordComponents()) {
         var values = expectedType(component.staticType(), "name", component.name(), "position", component.ordinal(), "varArgs", component.varArgs(),
-            "writtenModifiers", component.writtenModifiers().stream().map(Enum::name).sorted().toList(), "effectiveModifiers",
+            "writtenModifiers", List.of(), "effectiveModifiers",
             component.effectiveModifiers().stream().map(Enum::name).sorted().toList());
         component.accessorKey().ifPresent(key -> values.put("accessorKey", key));
         component.backingFieldKey().ifPresent(key -> values.put("backingFieldKey", key));

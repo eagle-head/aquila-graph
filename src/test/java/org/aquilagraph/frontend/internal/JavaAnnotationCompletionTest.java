@@ -53,6 +53,7 @@ import org.aquilagraph.source.api.SyntaxType;
 import org.aquilagraph.source.api.SyntaxValue;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.Test;
+import org.aquilagraph.source.api.SyntaxValue.TypeDeclaration;
 
 class JavaAnnotationCompletionTest {
   private static final CompilerConfiguration CONFIGURATION = CompilerConfiguration.forRelease(JavaRelease.JAVA_25);
@@ -154,7 +155,7 @@ class JavaAnnotationCompletionTest {
         }
         var facts = node.value(SyntaxValue.TypeDeclaration.class);
         var shape = facts.shape();
-        var value = new SyntaxValue.TypeDeclaration(facts.name(), facts.declarationKey(), facts.writtenModifiers(), facts.effectiveModifiers(),
+        var value = new TypeDeclaration(facts.name(), facts.declarationKey(), facts.modifierHeader(), facts.effectiveModifiers(),
             new SyntaxValue.TypeDeclaration.Shape(0, shape.typeParameters(), shape.superclass(), shape.interfaces(),
                 shape.permittedSubclasses(), shape.recordComponents(), shape.members()));
         return copy(node, value, node.children().stream().filter(child -> child.role() != SyntaxRole.ANNOTATION).toList(), node.semanticReference());
@@ -191,7 +192,7 @@ class JavaAnnotationCompletionTest {
           return node;
         }
         var value = new SyntaxValue.ExecutableDeclaration(facts.unlocatedName(), facts.ownerKey(), facts.declarationKey(), facts.kind(),
-            facts.writtenModifiers(), facts.effectiveModifiers(), facts.shape(),
+            facts.modifierHeader(), facts.effectiveModifiers(), facts.shape(),
             SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(facts.thrownTypes(), Optional.empty()));
         return copy(node, value, node.children().stream().filter(child -> child.role() != SyntaxRole.DEFAULT_VALUE).toList(), node.semanticReference());
       });
@@ -633,6 +634,10 @@ class JavaAnnotationCompletionTest {
       builder.add(new SyntaxSourceContribution(sourceRoot.sourceFileKey(), sourceRoot, ownedNodes,
           ownedNodes.stream().flatMap(node -> node.structuralEdges().stream()).toList(),
           edges.stream().filter(edge -> ownedKeys.contains(edge.sourceKey())).toList()));
+    }
+    for (var node : nodes) {
+      fixture.aggregate().node(node.nodeId()).filter(original -> original.origin().equals(node.origin()))
+          .flatMap(original -> fixture.aggregate().writtenSourceAssociation(original.nodeId())).ifPresent(builder::addWrittenSourceAssociation);
     }
     for (var key : fixture.aggregate().methodBodyKeys()) {
       var original = fixture.aggregate().methodSyntax(key).orElseThrow().root();

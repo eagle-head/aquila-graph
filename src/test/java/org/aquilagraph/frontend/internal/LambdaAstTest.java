@@ -58,6 +58,7 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
+import org.aquilagraph.source.api.JavaDeclarationModifier;
 
 class LambdaAstTest {
   @TempDir Path directory;
@@ -140,7 +141,7 @@ class LambdaAstTest {
           assertTrue(parameter.type() instanceof SyntaxType.Resolved);
           assertEquals(JavaTypeCategory.ARRAY, parameter.resolvedType().orElseThrow().category());
           assertEquals(expression.contains("@P") ? 1 : 0, parameter.children(SyntaxRole.ANNOTATION).size());
-          assertEquals(expression.contains("final") ? List.of("final") : List.of(), parameter.value(SyntaxValue.LocalDeclaration.class).writtenModifiers());
+          assertEquals(expression.contains("final") ? List.of("final") : List.of(), parameter.writtenModifiers().orElseThrow().stream().map(JavaDeclarationModifier::spelling).toList());
           assertEquals(expression, written(lambda, source));
           if (!expression.contains("var")) {
             assertTrue(parameter.requiredChild(SyntaxRole.DECLARED_TYPE).descendantsAndSelf().stream()

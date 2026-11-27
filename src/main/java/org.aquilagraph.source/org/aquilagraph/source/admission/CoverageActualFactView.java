@@ -1,5 +1,7 @@
 package org.aquilagraph.source.admission;
 
+import java.util.SequencedSet;
+
 import org.aquilagraph.identity.api.SourceSpan;
 import org.aquilagraph.source.internal.CoverageActualFactUniverse;
 import org.aquilagraph.source.api.CoverageFactReference;
@@ -13,6 +15,7 @@ import java.util.Iterator;
 import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
+import org.aquilagraph.source.api.JavaDeclarationModifier;
 
 /** Ordered immutable actual references and their exactly correlated syntax-local views. */
 public sealed interface CoverageActualFactView extends Iterable<CoverageFactReference> permits CoverageActualFactUniverse {
@@ -22,6 +25,15 @@ public sealed interface CoverageActualFactView extends Iterable<CoverageFactRefe
    * @return immutable actual reference list
    */
   List<CoverageFactReference> references();
+
+  /**
+   * Reads the verified keyword membership of this retained declaration's physical header.
+   * 
+   * @param owner
+   *          actual source declaration
+   * @return complete membership if available
+   */
+  Optional<SequencedSet<JavaDeclarationModifier>> writtenModifiers(CoverageFactReference owner);
 
   /**
    * Selects all facts in one captured source, preserving retained order.

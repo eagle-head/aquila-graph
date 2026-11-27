@@ -22,6 +22,7 @@ import org.aquilagraph.source.api.AstResult;
 import org.aquilagraph.source.api.SyntaxKind;
 import org.aquilagraph.source.api.SyntaxRole;
 import org.aquilagraph.source.api.SyntaxValue;
+import org.aquilagraph.source.api.JavaDeclarationModifier;
 
 final class ExecutableAstRetentionFixture {
   private ExecutableAstRetentionFixture() {
@@ -117,7 +118,7 @@ final class ExecutableAstRetentionFixture {
       }
       var values = nodes.stream().filter(node -> node.value() instanceof SyntaxValue.LocalDeclaration value
           && value.name().equals("values")).findFirst().orElseThrow();
-      assertEquals(List.of("final"), values.value(SyntaxValue.LocalDeclaration.class).writtenModifiers());
+      assertEquals(List.of("final"), values.writtenModifiers().orElseThrow().stream().map(JavaDeclarationModifier::spelling).toList());
       assertEquals(1, values.children(SyntaxRole.ANNOTATION).size());
       assertTrue(values.value(SyntaxValue.LocalDeclaration.class).bindingEvidence().orElseThrow().declarationKey().isPresent());
       assertEquals(2, values.requiredChild(SyntaxRole.INITIALIZER).children(SyntaxRole.ARRAY_ELEMENT).size());

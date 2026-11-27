@@ -73,6 +73,8 @@ import org.aquilagraph.source.api.SyntaxStructuralPath;
 import org.aquilagraph.source.api.SyntaxType;
 import org.aquilagraph.source.api.SyntaxValue;
 import org.jspecify.annotations.Nullable;
+import org.aquilagraph.source.api.ModifierHeader;
+import org.aquilagraph.source.api.SyntaxValue.LocalDeclaration;
 
 final class JavaExecutableSyntaxProfile extends SimpleTreeVisitor<SyntaxNodeMapping, JavaExecutableSyntaxProfile.MappingContext> {
   private static final String THIS_NAME = "this";
@@ -127,7 +129,7 @@ final class JavaExecutableSyntaxProfile extends SimpleTreeVisitor<SyntaxNodeMapp
     children.add(SyntaxRole.INITIALIZER, variable.getInitializer());
     var unnamed = variable.getName().length() == 0;
     return accepted(SyntaxKind.LOCAL_DECLARATION,
-        new SyntaxValue.LocalDeclaration(unnamed ? "_" : variable.getName().toString(), Optional.empty(), List.of(), Optional.empty()),
+        new LocalDeclaration(unnamed ? "_" : variable.getName().toString(), Optional.empty(), ModifierHeader.EMPTY, Optional.empty()),
         children, unnamed ? Optional.empty() : semantics.reference(context.treePath(), ReferenceKind.LOCAL));
   }
 

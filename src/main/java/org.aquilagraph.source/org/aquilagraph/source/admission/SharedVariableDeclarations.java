@@ -16,9 +16,34 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 /** Validates and indexes source declarators that share one written variable header. */
-final class SharedVariableDeclarations {
+public final class SharedVariableDeclarations {
   private static final int UNIQUE_SOURCE_OWNER_COUNT = 1;
-  private SharedVariableDeclarations() {
+  private final Map<String, List<SyntaxNode>> declarations;
+
+  /**
+   * Validates split declarators and records their original source ordering.
+   * 
+   * @param nodes
+   *          owned occurrences in one admitted topology
+   */
+  public SharedVariableDeclarations(List<SyntaxNode> nodes) {
+    declarations = index(nodes);
+  }
+
+  /**
+   * Resolves a declaration to the physical owner of its written header.
+   * 
+   * @param declaration
+   *          admitted declaration
+   * @return its first declarator, or the declaration itself for an individual header
+   */
+  public SyntaxNode headerOf(SyntaxNode declaration) {
+    var group = declarations.get(declaration.nodeId());
+    return group == null ? declaration : group.getFirst();
+  }
+
+  List<SyntaxNode> group(SyntaxNode node) {
+    return declarations.getOrDefault(node.nodeId(), List.of());
   }
 
   /**
@@ -28,7 +53,7 @@ final class SharedVariableDeclarations {
    *          owned source nodes
    * @return immutable source-ordered groups indexed by field and type node identities
    */
-  static Map<String, List<SyntaxNode>> index(List<SyntaxNode> nodes) {
+  private static Map<String, List<SyntaxNode>> index(List<SyntaxNode> nodes) {
     Objects.requireNonNull(nodes, "nodes");
     var groups = new HashMap<String, List<SyntaxNode>>();
     for (var parent : nodes) {
@@ -49,7 +74,7 @@ final class SharedVariableDeclarations {
         for (var field : group) {
           var facts = field.value(SyntaxValue.VariableDeclaration.class);
           if (!facts.sharedDeclaratorKeys().equals(keys) || !facts.ownerKey().equals(header.ownerKey())
-              || !facts.writtenModifiers().equals(header.writtenModifiers()) || !field.sourceFileKey().equals(first.sourceFileKey())
+              || facts.modifierHeader().shared() == field.equals(first) || !field.sourceFileKey().equals(first.sourceFileKey())
               || field.origin().orElseThrow().endOffsetExclusive() <= previousEnd
               || (!field.equals(first) && !field.children(SyntaxRole.ANNOTATION).isEmpty())) {
             throw new IllegalArgumentException("Shared field declarations disagree with their source header: " + field.nodeId());
@@ -105,8 +130,7 @@ final class SharedVariableDeclarations {
       var ordinal = index;
       var local = group.get(index);
       var facts = local.value(SyntaxValue.LocalDeclaration.class);
-      if (!facts.writtenModifiers().equals(first.value(SyntaxValue.LocalDeclaration.class).writtenModifiers())
-          || (index > 0 && !local.children(SyntaxRole.ANNOTATION).isEmpty())
+      if (facts.modifierHeader().shared() != (index > 0) || (index > 0 && !local.children(SyntaxRole.ANNOTATION).isEmpty())
           || (index > 0
               && local.origin().orElseThrow().endOffsetExclusive() <= group.get(index - 1).origin().orElseThrow().endOffsetExclusive())
           || facts.bindingEvidence()

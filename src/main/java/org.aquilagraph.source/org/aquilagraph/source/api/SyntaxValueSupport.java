@@ -7,7 +7,6 @@ import java.util.Set;
 
 /** Shared validation for scalar syntax evidence. */
 final class SyntaxValueSupport {
-  static final String WRITTEN_MODIFIERS_ARGUMENT = "writtenModifiers";
   static final String EFFECTIVE_MODIFIERS_ARGUMENT = "effectiveModifiers";
   static final String OWNER_KEY_ARGUMENT = "ownerKey";
   static final String DECLARATION_KEY_ARGUMENT = "declarationKey";
