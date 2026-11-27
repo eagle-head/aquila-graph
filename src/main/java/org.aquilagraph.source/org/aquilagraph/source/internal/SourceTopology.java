@@ -20,6 +20,7 @@ import java.util.Objects;
 import java.util.Set;
 import org.aquilagraph.identity.api.InputSnapshot;
 import org.aquilagraph.identity.api.SourceFile;
+import java.util.stream.Collectors;
 
 /** Exact source occurrences and canonical structural order of the captured graph. */
 record SourceTopology(List<SyntaxNode> roots, List<SyntaxNode> orderedNodes, Map<String, SyntaxNode> nodes,
@@ -157,6 +158,15 @@ record SourceTopology(List<SyntaxNode> roots, List<SyntaxNode> orderedNodes, Map
     for (var parentEntry : rolePositions.entrySet()) {
       for (var roleEntry : parentEntry.getValue().entrySet()) {
         var positions = roleEntry.getValue();
+        if (roleEntry.getKey() == SyntaxRole.MODIFIER_KEYWORD) {
+          var header = Objects.requireNonNull(nodes.get(parentEntry.getKey()), "Missing structural parent");
+          var expected = header.structuralEdges().stream().filter(edge -> edge.role() == SyntaxRole.MODIFIER_KEYWORD)
+              .map(SyntaxStructuralEdge::position).collect(Collectors.toSet());
+          if (!positions.equals(expected)) {
+            throw new IllegalArgumentException("Modifier edges disagree with the physical header slots");
+          }
+          continue;
+        }
         for (var expected = 0; expected < positions.size(); expected++) {
           if (!positions.contains(expected)) {
             throw new IllegalArgumentException("AST role positions are not contiguous for parent " + parentEntry.getKey() + " and role "

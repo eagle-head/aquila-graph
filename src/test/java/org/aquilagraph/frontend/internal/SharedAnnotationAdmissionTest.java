@@ -13,7 +13,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import org.aquilagraph.identity.api.CompilerConfiguration;
@@ -27,7 +26,6 @@ import org.aquilagraph.source.api.AstCompletion;
 import org.aquilagraph.source.api.AstProfile;
 import org.aquilagraph.source.api.AstResult;
 import org.aquilagraph.source.api.JavaAstAggregate;
-import org.aquilagraph.source.api.JavaDeclarationModifier;
 import org.aquilagraph.source.api.MethodBodyOrigin;
 import org.aquilagraph.source.api.ReferenceKind;
 import org.aquilagraph.source.api.SyntaxChild;
@@ -45,6 +43,8 @@ import org.aquilagraph.source.api.WrittenSourceAssociation;
 import org.aquilagraph.source.internal.SourceValueCapture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.aquilagraph.source.api.ModifierHeader;
+import org.aquilagraph.source.api.SyntaxValue.LocalDeclaration;
 
 class SharedAnnotationAdmissionTest {
   @TempDir Path directory;
@@ -90,8 +90,8 @@ class SharedAnnotationAdmissionTest {
     var second = fields.getLast();
     var facts = second.value(SyntaxValue.VariableDeclaration.class);
     var reversed = facts.sharedDeclaratorKeys().reversed();
-    var changedIdentity = field(facts, facts.writtenModifiers(), reversed);
-    var changedModifiers = field(facts, Set.of(JavaDeclarationModifier.PUBLIC), facts.sharedDeclaratorKeys());
+    var changedIdentity = field(facts, facts.modifierHeader(), reversed);
+    var changedModifiers = field(facts, ModifierHeader.EMPTY, facts.sharedDeclaratorKeys());
     var firstRange = fields.getFirst().origin().orElseThrow();
     var changes = List.<UnaryOperator<SyntaxNode>>of(
         node -> copy(node, changedIdentity, node.origin().orElseThrow()),
@@ -120,7 +120,7 @@ class SharedAnnotationAdmissionTest {
     var locals = ast.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.LOCAL_DECLARATION).toList();
     var second = locals.getLast();
     var facts = second.value(SyntaxValue.LocalDeclaration.class);
-    var changedModifiers = new SyntaxValue.LocalDeclaration(facts.name(), facts.writtenType(), List.of("final"), facts.bindingEvidence());
+    var changedModifiers = new LocalDeclaration(facts.name(), facts.writtenType(), ModifierHeader.EMPTY, facts.bindingEvidence());
     var firstRange = locals.getFirst().origin().orElseThrow();
     var changes = List.<UnaryOperator<SyntaxNode>>of(
         node -> copy(node, changedModifiers, node.origin().orElseThrow()),
@@ -228,7 +228,7 @@ class SharedAnnotationAdmissionTest {
   }
 
   private static SyntaxValue.VariableDeclaration field(SyntaxValue.VariableDeclaration original,
-      Set<JavaDeclarationModifier> modifiers, List<String> keys) {
+      ModifierHeader modifiers, List<String> keys) {
     return new SyntaxValue.VariableDeclaration(original.name(), original.ownerKey(), original.declarationKey(), original.kind(),
         modifiers, original.effectiveModifiers(), original.declaredType(), original.annotations(), original.type(), original.initializer(),
         original.argumentList(), original.arguments(), original.constantBody(), keys);

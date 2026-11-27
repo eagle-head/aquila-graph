@@ -65,8 +65,8 @@ class IntrinsicInvocationCodecTest {
     var applicability = execution.invocationArity(clone.nodeId()).orElseThrow();
 
     // Assert
-    assertEquals("java-source/29", decoded.identity().sourceModelVersion());
-    assertEquals("javac-public/22", decoded.identity().semanticProductionRevision());
+    assertEquals("java-source/30", decoded.identity().sourceModelVersion());
+    assertEquals("javac-public/23", decoded.identity().semanticProductionRevision());
     assertEquals(AstCompletion.COMPLETE, decoded.completion());
     assertEquals(new InvocationSemantics(InvocationMode.VIRTUAL, new JavaTypeReference(expectedType.identity(), Optional.empty()),
         InvocationForm.INSTANCE_EXPRESSION, InvocationSelection.ARRAY_CLONE), clone.value(SyntaxValue.Invocation.class).semantics().orElseThrow());
@@ -105,7 +105,7 @@ class IntrinsicInvocationCodecTest {
     // Arrange
     var current = produce("class Example { int[] copy(int[] values) { return values.clone(); } }");
     var identity = current.identity();
-    for (var retiredVersion : List.of("java-source/23", "java-source/26", "java-source/27", "java-source/28")) {
+    for (var retiredVersion : List.of("java-source/23", "java-source/26", "java-source/27", "java-source/28", "java-source/29")) {
       var retired = AstIdentity.fromContent(identity.softwareSignature(), retiredVersion, identity.astProfileVersion(),
           identity.semanticProductionRevision(), identity.canonicalContentDigest());
 

@@ -256,6 +256,12 @@ public sealed interface CoverageEvidenceValue {
     SELECTED_MEMBER,
     /** Written member identifier. */
     MEMBER_NAME,
+    /** One physical declaration modifier keyword. */
+    MODIFIER_KEYWORD,
+    /** Physical modifier header. */
+    MODIFIER_HEADER,
+    /** One grammatical modifier slot. */
+    MODIFIER_SLOT,
     /** Written import identifier. */
     IMPORT_IDENTIFIER,
     /** Receiver keyword. */

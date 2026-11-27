@@ -21,6 +21,9 @@ import org.aquilagraph.source.api.SyntaxValue;
 import org.aquilagraph.source.api.WrittenExpressionConstants;
 import org.aquilagraph.source.api.WrittenSourceAssociation;
 import java.util.Comparator;
+import java.util.HashMap;
+import org.aquilagraph.source.api.SourceExecutionTraversal;
+import org.aquilagraph.source.api.SyntaxValue.LocalDeclaration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -29,6 +32,8 @@ import java.util.Optional;
 import java.util.Set;
 import org.aquilagraph.identity.api.InputSnapshot;
 import org.aquilagraph.identity.api.SourceSpan;
+import org.aquilagraph.source.admission.SharedVariableDeclarations;
+import org.aquilagraph.source.api.ModifierHeader.Owner;
 
 /** Immutable, compiler-neutral source AST for one captured input snapshot. */
 public final class AdmittedJavaAstAggregate implements JavaAstAggregate {
@@ -36,6 +41,8 @@ public final class AdmittedJavaAstAggregate implements JavaAstAggregate {
   private final List<SyntaxNode> sourceRoots;
   private final List<SyntaxNode> orderedOccurrences;
   private final Map<String, SyntaxNode> occurrencesByKey;
+  private final SharedVariableDeclarations sharedDeclarations;
+  private final Map<String, SyntaxNode> auxiliaryLocalHeaders;
   private final List<SyntaxNodeTuple> orderedIdentities;
   private final List<SyntaxRangeTuple> orderedRanges;
   private final List<SyntaxStructuralEdge> orderedStructuralRelations;
@@ -70,6 +77,8 @@ public final class AdmittedJavaAstAggregate implements JavaAstAggregate {
    *          decisions
    * @param associations
    *          associations
+   * @param groups
+   *          admitted shared declaration groups
    * @param types
    *          types
    */
@@ -77,21 +86,68 @@ public final class AdmittedJavaAstAggregate implements JavaAstAggregate {
       Map<String, SyntaxNode> ownedNodes, List<SyntaxStructuralEdge> orderedStructuralEdges, List<SyntaxSemanticEdge> orderedSemanticEdges,
       Map<String, SourceExecutionFacts> bodies, Map<String, DeclarationMemberOrder> memberOrders,
       Map<String, ExecutionDecisionIndex> decisions, Map<String, WrittenSourceAssociation> associations,
-      Map<String, DeclarationTypeEvidence> types) {
+      Map<String, DeclarationTypeEvidence> types, SharedVariableDeclarations groups) {
     capturedInput = Objects.requireNonNull(inputSnapshot, "inputSnapshot");
     this.sourceRoots = List.copyOf(sourceRoots);
     orderedOccurrences = List.copyOf(orderedNodes);
     occurrencesByKey = Map.copyOf(ownedNodes);
+    sharedDeclarations = Objects.requireNonNull(groups);
     orderedStructuralRelations = List.copyOf(orderedStructuralEdges);
     orderedSemanticRelations = List.copyOf(orderedSemanticEdges);
     orderedIdentities = List.copyOf(orderedOccurrences.stream().map(SyntaxNode::nodeTuple).toList());
     orderedRanges = List.copyOf(orderedOccurrences.stream().map(node -> node.rangeTuple().orElseThrow()).toList());
     orderedFacts = orderedOccurrences.stream().map(NodeFacts::from).toList();
     executionsByKey = Map.copyOf(bodies);
+    auxiliaryLocalHeaders = indexAuxiliaryHeaders(executionsByKey);
     memberOrdersByType = Map.copyOf(memberOrders);
     executionDecisions = Map.copyOf(decisions);
     sourceAssociationsByNode = Map.copyOf(associations);
     declarationTypes = Map.copyOf(types);
+  }
+
+  private static Map<String, SyntaxNode> indexAuxiliaryHeaders(Map<String, SourceExecutionFacts> bodies) {
+    var headers = new HashMap<String, SyntaxNode>();
+    for (var body : bodies.values()) {
+      if (body.methodOrigin().filter(origin -> origin != MethodBodyOrigin.SOURCE_AST).isPresent()) {
+        SourceExecutionTraversal.nodes(body.root()).forEach(parent -> indexAuxiliaryLocals(parent, headers));
+      }
+    }
+    return Map.copyOf(headers);
+  }
+
+  private static void indexAuxiliaryLocals(SyntaxNode parent, Map<String, SyntaxNode> headers) {
+    SyntaxNode previous = null;
+    for (var edge : parent.children()) {
+      var node = edge.node();
+      if (node.value() instanceof LocalDeclaration local) {
+        if (previous != null && previous.value() instanceof LocalDeclaration && previous.origin().isPresent()
+            && node.origin().isPresent()) {
+          var earlier = previous.origin().orElseThrow();
+          var current = node.origin().orElseThrow();
+          var sameStart = earlier.startOffset() == current.startOffset();
+          if (sameStart != local.modifierHeader().shared() || (sameStart && earlier.endOffsetExclusive() >= current.endOffsetExclusive())) {
+            throw new IllegalArgumentException("Auxiliary local sharing contradicts the original declaration intervals");
+          }
+        }
+        var first = node;
+        if (local.modifierHeader().shared()) {
+          if (previous == null) {
+            throw new IllegalArgumentException("A shared auxiliary local requires a preceding declarator");
+          }
+          first = headers.get(previous.nodeId());
+        }
+        if (first == null || !first.sourceFileKey().equals(node.sourceFileKey()) || headers.putIfAbsent(node.nodeId(), first) != null) {
+          throw new IllegalArgumentException("An auxiliary local must identify one header in its own declaration group");
+        }
+      }
+      previous = node;
+    }
+  }
+
+  @Override
+  public Optional<SyntaxNode> modifierOwner(String key) {
+    return node(key).filter(node -> node.value() instanceof Owner).map(sharedDeclarations::headerOf)
+        .or(() -> Optional.ofNullable(auxiliaryLocalHeaders.get(key)));
   }
 
   /**

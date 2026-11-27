@@ -32,8 +32,7 @@ class DeclarationValueContractTest {
     var parameter = new JavaTypeParameter("type:Owner#type-parameter:0", "type:Owner", "T", bounds, true, origins);
     var field = new JavaField("type:Owner#field:value", "type:Owner", "value", INT, fieldModifiers, false, true, origins);
     var formal = new JavaParameter("caller-formal", "input", INT, true, origins);
-    var recordComponent = new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, "value", INT, recordModifiers,
-        recordModifiers, false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN);
+    var recordComponent = new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, "value", INT, recordModifiers, false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN);
     var fields = new ArrayList<>(List.of(field));
     var parameters = new ArrayList<>(List.of(parameter));
     var references = new ArrayList<>(List.of(secondBound, firstBound));
@@ -58,7 +57,6 @@ class DeclarationValueContractTest {
     assertEquals(List.of("final", "private"), List.copyOf(field.modifiers()));
     assertEquals(List.of(ORIGIN), field.origins());
     assertEquals(List.of(ORIGIN), formal.origins());
-    assertEquals(Set.of(JavaTypeModifier.PUBLIC), recordComponent.writtenModifiers());
     assertEquals(Set.of(JavaTypeModifier.PUBLIC), recordComponent.effectiveModifiers());
     assertEquals(List.of(secondBound, firstBound), type.directInterfaces());
     assertEquals(List.of(secondBound, firstBound), type.permittedSubclasses());
@@ -69,7 +67,7 @@ class DeclarationValueContractTest {
     assertThrows(UnsupportedOperationException.class, parameter.bounds()::clear);
     assertThrows(UnsupportedOperationException.class, field.modifiers()::clear);
     assertThrows(UnsupportedOperationException.class, formal.origins()::clear);
-    assertThrows(UnsupportedOperationException.class, recordComponent.writtenModifiers()::clear);
+    assertThrows(UnsupportedOperationException.class, recordComponent.effectiveModifiers()::clear);
     assertThrows(UnsupportedOperationException.class, type.fields()::clear);
   }
 
@@ -156,9 +154,9 @@ class DeclarationValueContractTest {
     var wrongPosition = assertThrows(IllegalArgumentException.class,
         () -> aggregate("type:Record", JavaTypeKind.RECORD, List.of(), List.of(), List.of(secondPosition), List.of(), List.of()));
     var wrongIdentity = assertThrows(IllegalArgumentException.class,
-        () -> new JavaRecordComponent("caller-key", "type:Record", 0, "value", INT, Set.of(), Set.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN));
+        () -> new JavaRecordComponent("caller-key", "type:Record", 0, "value", INT, Set.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN));
     var negative = assertThrows(IllegalArgumentException.class,
-        () -> new JavaRecordComponent("type:Record#record-component:-1", "type:Record", -1, "value", INT, Set.of(), Set.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN));
+        () -> new JavaRecordComponent("type:Record#record-component:-1", "type:Record", -1, "value", INT, Set.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN));
 
     // Assert
     assertEquals(List.of(component), record.recordComponents());
@@ -372,18 +370,18 @@ class DeclarationValueContractTest {
     // Arrange
     var bound = reference("type:Bound", "Bound");
     var failures = List.<Executable>of(
-        () -> new JavaRecordComponent(null, "type:Record", 0, "value", INT, Set.of(), Set.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN),
-        () -> new JavaRecordComponent("type:Record#record-component:0", null, 0, "value", INT, Set.of(), Set.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN),
-        () -> new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, null, INT, Set.of(), Set.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN),
-        () -> new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, "value", null, Set.of(), Set.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN),
-        () -> new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, "value", INT, null, Set.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN),
-        () -> new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, "value", INT, Set.of(), null, false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN),
-        () -> new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, "value", INT, Set.of(), Set.of(), false, null, Optional.empty(), Optional.empty(), ORIGIN),
-        () -> new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, "value", INT, Set.of(), Set.of(), false, Optional.empty(), null, Optional.empty(), ORIGIN),
-        () -> new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, "value", INT, Set.of(), Set.of(), false, Optional.empty(), Optional.empty(), null, ORIGIN),
-        () -> new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, "value", INT, Set.of(), Set.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), null),
-        () -> new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, "value", INT, Collections.singleton(null), Set.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN),
-        () -> new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, "value", INT, Set.of(), Collections.singleton(null), false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN),
+        () -> new JavaRecordComponent(null, "type:Record", 0, "value", INT, Set.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN),
+        () -> new JavaRecordComponent("type:Record#record-component:0", null, 0, "value", INT, Set.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN),
+        () -> new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, null, INT, Set.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN),
+        () -> new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, "value", null, Set.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN),
+        () -> new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, "value", INT, null, false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN),
+        () -> new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, "value", INT, Set.of(), false, null, Optional.empty(), Optional.empty(), ORIGIN),
+        () -> new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, "value", INT, Set.of(), false, Optional.empty(), null, Optional.empty(), ORIGIN),
+        () -> new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, "value", INT, Set.of(), false, Optional.empty(), Optional.empty(), null, ORIGIN),
+        () -> new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, "value", INT, Set.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), null),
+        () -> new JavaRecordComponent("type:Record#record-component:0", "type:Record", 0, "value", INT, Collections.singleton(null), false, Optional.empty(), Optional.empty(), Optional.empty(), ORIGIN),
+        () -> new ModifierHeader(false, Optional.empty(), null),
+        () -> new ModifierHeader(false, Optional.empty(), Collections.singletonList(null)),
         () -> new SemanticReference(null, ResolutionStatus.UNRESOLVED, Optional.empty(), Optional.empty(), List.of(), List.of(), Optional.empty()),
         () -> new SemanticReference(ReferenceKind.TYPE, null, Optional.empty(), Optional.empty(), List.of(), List.of(), Optional.empty()),
         () -> new SemanticReference(ReferenceKind.TYPE, ResolutionStatus.UNRESOLVED, null, Optional.empty(), List.of(), List.of(), Optional.empty()),
@@ -422,6 +420,7 @@ class DeclarationValueContractTest {
     assertEquals(40, rejected.size());
     assertEquals("componentKey", rejected.getFirst().getMessage());
     assertEquals("referenceKind", rejected.get(12).getMessage());
+    assertEquals("extent", assertThrows(NullPointerException.class, () -> new ModifierHeader(false, null, List.of())).getMessage());
     assertEquals(List.of(emptyFormal), suppliedMethod.parameters());
     assertThrows(IllegalArgumentException.class, () -> component("type:Record", 0, Optional.of(" "), Optional.empty(), Optional.empty()));
     assertThrows(IllegalArgumentException.class, () -> component("type:Record", 0, Optional.empty(), Optional.of(" "), Optional.empty()));
@@ -454,7 +453,7 @@ class DeclarationValueContractTest {
   }
 
   private static JavaRecordComponent component(String owner, int position, Optional<String> accessor, Optional<String> field, Optional<String> formal) {
-    return new JavaRecordComponent(owner + "#record-component:" + position, owner, position, "value", INT, Set.of(), Set.of(), false,
+    return new JavaRecordComponent(owner + "#record-component:" + position, owner, position, "value", INT, Set.of(), false,
         accessor, field, formal, ORIGIN);
   }
 }

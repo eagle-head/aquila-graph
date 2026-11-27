@@ -1,5 +1,11 @@
 package org.aquilagraph.source.api;
 
+import java.util.LinkedHashSet;
+
+import java.util.Collections;
+
+import java.util.SequencedSet;
+
 import org.aquilagraph.source.api.SyntaxValue.DiamondType;
 import org.aquilagraph.source.api.SyntaxValue.SharedTypeAnnotations;
 
@@ -17,6 +23,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.aquilagraph.identity.api.SourceSpan;
+import java.util.Comparator;
+import org.aquilagraph.source.api.ModifierHeader.Owner;
+import org.aquilagraph.source.api.ModifierHeader.Slot;
+import org.aquilagraph.source.api.SyntaxType.NotApplicable;
+import org.aquilagraph.source.api.SyntaxValue.ExecutableDeclaration;
+import org.aquilagraph.source.api.SyntaxValue.ModifierKeyword;
 
 /** Immutable, compiler-neutral facts for one durable Java source occurrence. */
 public final class SyntaxNode {
@@ -57,8 +69,9 @@ public final class SyntaxNode {
     validateType(syntaxKind, type, value);
     validateReference(syntaxKind, syntaxValue, semanticReference);
     validateChildPositions(childNodes);
+    validateModifierKeywords();
     validateAnnotationChildLocations(childNodes);
-    var grammaticalChildren = childNodes;
+    var grammaticalChildren = childNodes.stream().filter(child -> child.role() != SyntaxRole.MODIFIER_KEYWORD).toList();
     if (childNodes.stream()
         .anyMatch(child -> child.role() == SyntaxRole.MEMBER_NAME || child.node().syntaxKind() == SyntaxKind.MEMBER_NAME)) {
       var selected = children(SyntaxRole.MEMBER_NAME);
@@ -177,9 +190,9 @@ public final class SyntaxNode {
       throw new IllegalArgumentException("Only an anonymous creation body can have a nameless type declaration");
     }
     var shape = declaration.shape();
-    if (anonymous && ((sourceKind != JavaSourceKind.CLASS && sourceKind != JavaSourceKind.ENUM) || !declaration.writtenModifiers().isEmpty()
-        || shape.annotations() != 0 || shape.typeParameters() != 0 || shape.superclass() || shape.interfaces() != 0
-        || shape.permittedSubclasses() != 0 || shape.recordComponents() != 0)) {
+    if (anonymous && ((sourceKind != JavaSourceKind.CLASS && sourceKind != JavaSourceKind.ENUM)
+        || !declaration.modifierHeader().equals(ModifierHeader.EMPTY) || shape.annotations() != 0 || shape.typeParameters() != 0
+        || shape.superclass() || shape.interfaces() != 0 || shape.permittedSubclasses() != 0 || shape.recordComponents() != 0)) {
       throw new IllegalArgumentException("An anonymous creation body cannot invent a written type header");
     }
   }
@@ -625,12 +638,99 @@ public final class SyntaxNode {
     }
   }
 
+  /**
+   * Returns the complete written membership on a physical declaration header.
+   * 
+   * @return distinct verified keywords in order of first occurrence, absent for a shared, inapplicable or incomplete header
+   */
+  public Optional<SequencedSet<JavaDeclarationModifier>> writtenModifiers() {
+    var header = physicalModifierHeader();
+    if (header.isEmpty() || header.orElseThrow().slots().stream().anyMatch(slot -> !slot.verified())
+        || childNodes.stream().filter(child -> child.role() == SyntaxRole.MODIFIER_KEYWORD)
+            .anyMatch(child -> !hasPhysicalHeaderLocation(header.orElseThrow(), child))) {
+      return Optional.empty();
+    }
+    var keywords = children(SyntaxRole.MODIFIER_KEYWORD).stream().map(node -> node.value(ModifierKeyword.class).keyword())
+        .collect(Collectors.toCollection(LinkedHashSet::new));
+    return Optional.of(Collections.unmodifiableSequencedSet(keywords));
+  }
+
+  /**
+   * Returns physical annotations and verified keywords in their original source order.
+   * 
+   * @return physically present constituents of this header, or an empty list when this node owns no physical header
+   */
+  public List<SyntaxNode> modifierOccurrences() {
+    var header = physicalModifierHeader();
+    if (header.isEmpty()) {
+      return List.of();
+    }
+    return childNodes.stream().filter(child -> child.role() == SyntaxRole.MODIFIER_KEYWORD || child.role() == SyntaxRole.ANNOTATION)
+        .filter(child -> hasPhysicalHeaderLocation(header.orElseThrow(), child)).map(SyntaxChild::node)
+        .sorted(Comparator.comparingLong(node -> node.origin().orElseThrow().startOffset())).toList();
+  }
+
+  private boolean hasPhysicalHeaderLocation(ModifierHeader header, SyntaxChild child) {
+    var constituent = child.node();
+    return sourceOwner.equals(constituent.sourceFileKey())
+        && path.child(child.role(), child.position()).equals(constituent.structuralPath())
+        && constituent.origin().filter(header::contains).isPresent();
+  }
+
+  private Optional<ModifierHeader> physicalModifierHeader() {
+    return syntaxValue instanceof Owner owner && !owner.modifierHeader().shared() ? Optional.of(owner.modifierHeader()) : Optional.empty();
+  }
+
+  private void validateModifierKeywords() {
+    if (kind == SyntaxKind.MODIFIER_KEYWORD && (sourceOrigin.isEmpty() || sourceOrigin.orElseThrow().length() == 0
+        || path.steps().getLast().role() != SyntaxRole.MODIFIER_KEYWORD || syntaxType != NotApplicable.INSTANCE || reference.isPresent())) {
+      throw new IllegalArgumentException("A modifier keyword requires an exact source-only lexical slot");
+    }
+    if (syntaxValue instanceof Owner declaration
+        && declaration.modifierHeader().extent().filter(range -> !sourceOwner.equals(range.sourceFileKey())).isPresent()) {
+      throw new IllegalArgumentException("A declaration requires a modifier range in its own source");
+    }
+    if (syntaxValue instanceof Owner declaration && declaration.modifierHeader().shared() && kind != SyntaxKind.FIELD_DECLARATION
+        && kind != SyntaxKind.LOCAL_DECLARATION) {
+      throw new IllegalArgumentException("Only a split variable declaration can share a physical modifier header");
+    }
+    var slots = syntaxValue instanceof Owner owner ? owner.modifierHeader().slots() : List.<Slot>of();
+    var ordinal = 0;
+    for (var child : childNodes) {
+      if (child.role() != SyntaxRole.MODIFIER_KEYWORD && child.node().syntaxKind() != SyntaxKind.MODIFIER_KEYWORD) {
+        continue;
+      }
+      while (ordinal < slots.size() && !slots.get(ordinal).verified()) {
+        ordinal++;
+      }
+      if (ordinal >= slots.size() || child.role() != SyntaxRole.MODIFIER_KEYWORD || child.position() != ordinal
+          || child.node().syntaxKind() != SyntaxKind.MODIFIER_KEYWORD || !child.node().sourceFileKey().equals(sourceOwner)
+          || !path.child(child.role(), ordinal).equals(child.node().structuralPath())) {
+        throw new IllegalArgumentException("A modifier keyword must match its original file, owner and grammatical ordinal");
+      }
+      ordinal++;
+    }
+    if (slots.subList(ordinal, slots.size()).stream().anyMatch(Slot::verified)) {
+      throw new IllegalArgumentException("A verified modifier slot requires its keyword child");
+    }
+    if (syntaxValue instanceof ExecutableDeclaration executable && executable.receiverType() != NotApplicable.INSTANCE
+        && hasWrittenStatic(slots)) {
+      throw new IllegalArgumentException("A static executable cannot have a receiver parameter or receiver type");
+    }
+  }
+
+  private boolean hasWrittenStatic(List<Slot> slots) {
+    return slots.stream().flatMap(slot -> slot.unlocated().stream()).anyMatch(keyword -> keyword == JavaDeclarationModifier.STATIC)
+        || children(SyntaxRole.MODIFIER_KEYWORD).stream()
+            .anyMatch(node -> node.value(ModifierKeyword.class).keyword() == JavaDeclarationModifier.STATIC);
+  }
+
   private static void validateChildPositions(List<SyntaxChild> children) {
     var nextPositions = new EnumMap<SyntaxRole, Integer>(SyntaxRole.class);
     for (var child : children) {
       Objects.requireNonNull(child, "child");
       var expected = nextPositions.getOrDefault(child.role(), 0);
-      if (child.position() != expected) {
+      if (child.role() != SyntaxRole.MODIFIER_KEYWORD && child.position() != expected) {
         throw new IllegalArgumentException("Syntax child positions must be contiguous within each role");
       }
       nextPositions.put(child.role(), expected + 1);
@@ -928,6 +1028,7 @@ public final class SyntaxNode {
       case VARIABLE_ACCESS -> SyntaxValue.SourceSymbol.class;
       case ARRAY_LENGTH -> SyntaxValue.SelectedMember.class;
       case QUALIFIED_IMPORT_NAME -> None.class;
+      case MODIFIER_KEYWORD -> ModifierKeyword.class;
       case IMPORT_IDENTIFIER -> ImportIdentifier.class;
       case MEMBER_NAME -> SyntaxValue.MemberName.class;
       case FIELD_ACCESS -> SyntaxValue.FieldAccess.class;
@@ -1284,8 +1385,8 @@ public final class SyntaxNode {
             receiver == SyntaxValue.ReceiverKind.QUALIFIED_THIS || receiver == SyntaxValue.ReceiverKind.QUALIFIED_SUPER ? 1 : 0);
       }
       case QUALIFIED_IMPORT_NAME -> validateImportChildren(children, Set.of(SyntaxRole.IMPORT_PREFIX, SyntaxRole.IMPORT_COMPONENT));
-      case IMPORT_IDENTIFIER, BREAK, CONTINUE, MEMBER_NAME, DECLARATION_NAME, METHOD_NAME, ANNOTATION_ELEMENT_NAME, VARIABLE_ACCESS,
-          LITERAL, EMPTY, ANY_PATTERN ->
+      case MODIFIER_KEYWORD, IMPORT_IDENTIFIER, BREAK, CONTINUE, MEMBER_NAME, DECLARATION_NAME, METHOD_NAME, ANNOTATION_ELEMENT_NAME,
+          VARIABLE_ACCESS, LITERAL, EMPTY, ANY_PATTERN ->
         requireShape(children, Set.of());
       case RECEIVER_NAME -> {
         requireShape(children, Set.of());

@@ -56,6 +56,7 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
+import org.aquilagraph.source.api.SyntaxValue.LocalDeclaration;
 
 class LocalBindingAdmissionTest {
   @TempDir Path directory;
@@ -1167,7 +1168,7 @@ class LocalBindingAdmissionTest {
         return node;
       }
       var local = node.value(SyntaxValue.LocalDeclaration.class);
-      return replace(node, new SyntaxValue.LocalDeclaration(local.name(), local.writtenType(), local.writtenModifiers(),
+      return replace(node, new LocalDeclaration(local.name(), local.writtenType(), local.modifierHeader(),
           Optional.of(new LocalBindingEvidence(evidence.declarationKey(), evidence.typeForm(), contradictory,
               evidence.initialized(), evidence.annotations(), evidence.sharedAnnotationKeys()))));
     });
@@ -1428,7 +1429,7 @@ class LocalBindingAdmissionTest {
     var local = declaration.value(SyntaxValue.LocalDeclaration.class);
     var evidence = local.bindingEvidence().orElseThrow();
     var supplied = copy(original, node -> node.nodeId().equals(declaration.nodeId())
-        ? replace(node, new SyntaxValue.LocalDeclaration(local.name(), local.writtenType(), local.writtenModifiers(),
+        ? replace(node, new LocalDeclaration(local.name(), local.writtenType(), local.modifierHeader(),
             Optional.of(new LocalBindingEvidence(evidence.declarationKey(), evidence.typeForm(), LocalBindingEvidence.Context.LOCAL,
                 evidence.initialized(), evidence.annotations(), evidence.sharedAnnotationKeys())))) : node);
     // Act
@@ -1635,7 +1636,7 @@ class LocalBindingAdmissionTest {
 
   private static SyntaxNode legacy(SyntaxNode node, String name) {
     if (node.value() instanceof SyntaxValue.LocalDeclaration local && local.name().equals(name)) {
-      return replace(node, new SyntaxValue.LocalDeclaration(local.name(), local.writtenType(), local.writtenModifiers(), Optional.empty()));
+      return replace(node, new LocalDeclaration(local.name(), local.writtenType(), local.modifierHeader(), Optional.empty()));
     }
     return node;
   }

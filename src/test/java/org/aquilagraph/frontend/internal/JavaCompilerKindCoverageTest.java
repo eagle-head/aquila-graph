@@ -435,7 +435,7 @@ class JavaCompilerKindCoverageTest {
 
   private static EnumSet<Tree.Kind> retainedKindsIn(SyntaxAnalysisInput result) {
     var retainedKinds = EnumSet.noneOf(Tree.Kind.class);
-    result.aggregate().orElseThrow().nodes()
+    result.aggregate().orElseThrow().nodes().stream().filter(node -> node.sourceKind().isCompilerTreeKind())
         .forEach(node -> retainedKinds.add(Tree.Kind.valueOf(node.sourceKind().name())));
     var typedAnnotationRanges = result.aggregate().orElseThrow().nodes().stream()
         .filter(node -> node.value() instanceof SyntaxValue.Annotation).flatMap(node -> node.origin().stream()).toList();
@@ -470,7 +470,7 @@ class JavaCompilerKindCoverageTest {
         }
       }
     }
-    result.methodSyntax().stream().flatMap(syntax -> syntax.root().descendantsAndSelf().stream()).forEach(node -> {
+    result.methodSyntax().stream().flatMap(syntax -> syntax.root().descendantsAndSelf().stream()).filter(node -> node.sourceKind().isCompilerTreeKind()).forEach(node -> {
       retainedKinds.add(Tree.Kind.valueOf(node.sourceKind().name()));
       if (node.syntaxKind() == SyntaxKind.CASE) {
         addSwitchLabelEvidence(retainedKinds, node.value(SyntaxValue.SwitchCase.class));

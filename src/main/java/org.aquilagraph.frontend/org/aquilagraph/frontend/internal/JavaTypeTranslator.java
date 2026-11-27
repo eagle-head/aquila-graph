@@ -342,9 +342,9 @@ final class JavaTypeTranslator {
         continue;
       }
       var varArgs = constructor.orElseThrow().isVarArgs() && ordinal == elements.size() - 1;
-      translated.add(new JavaRecordComponent(expectedKey, typeKey, ordinal, component.getSimpleName().toString(),
-          type.orElseThrow().identity(), Set.of(), typeModifiers(component.getModifiers()), varArgs, accessorKey, backingFieldKey,
-          parameterKey, origin.orElseThrow()));
+      translated
+          .add(new JavaRecordComponent(expectedKey, typeKey, ordinal, component.getSimpleName().toString(), type.orElseThrow().identity(),
+              typeModifiers(component.getModifiers()), varArgs, accessorKey, backingFieldKey, parameterKey, origin.orElseThrow()));
     }
     return List.copyOf(translated);
   }

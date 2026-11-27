@@ -19,8 +19,6 @@ import org.aquilagraph.identity.api.SourceSpan;
  *          written component name
  * @param staticType
  *          attributed component type
- * @param writtenModifiers
- *          source-written modifier flags
  * @param effectiveModifiers
  *          attributed modifier flags
  * @param varArgs
@@ -35,8 +33,8 @@ import org.aquilagraph.identity.api.SourceSpan;
  *          written source range
  */
 public record JavaRecordComponent(String componentKey, String ownerTypeKey, int ordinal, String name, JavaTypeIdentity staticType,
-    Set<JavaTypeModifier> writtenModifiers, Set<JavaTypeModifier> effectiveModifiers, boolean varArgs, Optional<String> accessorKey,
-    Optional<String> backingFieldKey, Optional<String> canonicalParameterKey, SourceSpan origin) {
+    Set<JavaTypeModifier> effectiveModifiers, boolean varArgs, Optional<String> accessorKey, Optional<String> backingFieldKey,
+    Optional<String> canonicalParameterKey, SourceSpan origin) {
   /** Validates component identity, ownership, and compiler-derived relationships. */
   public JavaRecordComponent {
     requireText(componentKey, "componentKey");
@@ -46,7 +44,6 @@ public record JavaRecordComponent(String componentKey, String ownerTypeKey, int 
       throw new IllegalArgumentException("A record component requires its owner-and-ordinal identity");
     }
     Objects.requireNonNull(staticType, "staticType");
-    writtenModifiers = Set.copyOf(Objects.requireNonNull(writtenModifiers, "writtenModifiers"));
     effectiveModifiers = Set.copyOf(Objects.requireNonNull(effectiveModifiers, "effectiveModifiers"));
     Objects.requireNonNull(accessorKey, "accessorKey");
     Objects.requireNonNull(backingFieldKey, "backingFieldKey");

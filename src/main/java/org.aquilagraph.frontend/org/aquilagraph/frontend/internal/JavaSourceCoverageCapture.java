@@ -75,7 +75,7 @@ final class JavaSourceCoverageCapture {
       contexts.add(new SourceContext(address(owner, Partition.TREE, "tree", 0),
           Optional.of(new LanguageFeature(LanguageFeatureCategory.COMPILER_TREE_KIND, owner.tree().getKind().name())),
           owner.origin().stream().toList(), originalTreeValue(parsed, owner), false, parsed.treeInventory().declarationName(owner.tree()),
-          parsed.treeInventory().memberName(owner.tree())));
+          parsed.treeInventory().memberName(owner.tree()), parsed.treeInventory().modifierHeaders().encounters(owner.tree())));
     }
     var descriptors = new LinkedHashMap<SourceContext.Address, SemanticDescriptor>();
     if (policy.profile().supportsModuleServices()) {

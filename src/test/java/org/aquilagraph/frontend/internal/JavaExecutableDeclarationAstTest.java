@@ -71,7 +71,7 @@ class JavaExecutableDeclarationAstTest {
     assertFalse(constructor.value(SyntaxValue.ExecutableDeclaration.class).shape().returnType());
     assertEquals(List.of(), constructor.children(SyntaxRole.RETURN_TYPE));
     assertEquals(Set.of(JavaDeclarationModifier.PUBLIC),
-        constructor.value(SyntaxValue.ExecutableDeclaration.class).writtenModifiers());
+        Set.copyOf(constructor.writtenModifiers().orElseThrow()));
     assertEquals(Set.of(JavaDeclarationModifier.PUBLIC),
         constructor.value(SyntaxValue.ExecutableDeclaration.class).effectiveModifiers());
     assertEquals(SyntaxValue.ExecutableDeclaration.ExecutableKind.METHOD, genericValue.kind());
@@ -164,7 +164,7 @@ class JavaExecutableDeclarationAstTest {
     assertEquals(List.of(), constructor.children(SyntaxRole.PARAMETER));
     assertFalse(method.value(SyntaxValue.ExecutableDeclaration.class).shape().body());
     assertTrue(method.value(SyntaxValue.ExecutableDeclaration.class).shape().returnType());
-    assertEquals(Set.of(), method.value(SyntaxValue.ExecutableDeclaration.class).writtenModifiers());
+    assertEquals(Set.of(), Set.copyOf(method.writtenModifiers().orElseThrow()));
     assertEquals(Set.of(JavaDeclarationModifier.PUBLIC, JavaDeclarationModifier.ABSTRACT),
         method.value(SyntaxValue.ExecutableDeclaration.class).effectiveModifiers());
   }
@@ -307,7 +307,7 @@ class JavaExecutableDeclarationAstTest {
     assertEquals(List.of(true, false, false), members.stream()
         .map(member -> member.value(SyntaxValue.ExecutableDeclaration.class).shape().body()).toList());
     assertEquals(List.of(Set.of(), Set.of(JavaDeclarationModifier.ABSTRACT), Set.of(JavaDeclarationModifier.NATIVE)), members.stream()
-        .map(member -> member.value(SyntaxValue.ExecutableDeclaration.class).writtenModifiers()).toList());
+        .map(member -> Set.copyOf(member.writtenModifiers().orElseThrow())).toList());
     assertEquals(List.of(Set.of(), Set.of(JavaDeclarationModifier.ABSTRACT), Set.of(JavaDeclarationModifier.NATIVE)), members.stream()
         .map(member -> member.value(SyntaxValue.ExecutableDeclaration.class).effectiveModifiers()).toList());
   }

@@ -172,9 +172,9 @@ class SourceContractCompositionTest {
     assertEquals(AstLookupStatus.FOUND, lookup.status());
     assertEquals(original.identity(), lookup.requestedIdentity());
     assertEquals(original.identity(), retained.identity());
-    assertEquals("java-source/29", retained.identity().sourceModelVersion());
-    assertEquals("java-source-expanded/40", retained.identity().astProfileVersion());
-    assertEquals("javac-public/22", retained.identity().semanticProductionRevision());
+    assertEquals("java-source/30", retained.identity().sourceModelVersion());
+    assertEquals("java-source-expanded/48", retained.identity().astProfileVersion());
+    assertEquals("javac-public/23", retained.identity().semanticProductionRevision());
     assertEquals(original.aggregate(), retained.aggregate());
     assertEquals(original.coverage(), retained.coverage());
     assertEquals(original.qualification(), retained.qualification());
@@ -278,7 +278,7 @@ class SourceContractCompositionTest {
     assertEquals(CommitKnowledge.KNOWN_COMMIT, publication.knowledge());
     assertEquals(AstLookupStatus.FOUND, lookup.status());
     assertEquals(original.identity(), retained.identity());
-    assertEquals("javac-public/22", retained.identity().semanticProductionRevision());
+    assertEquals("javac-public/23", retained.identity().semanticProductionRevision());
     assertEquals(original.aggregate(), retained.aggregate());
     assertEquals(original.coverage(), retained.coverage());
     assertArrayEquals(AstCodec.encode(original), AstCodec.encode(retained));
@@ -582,9 +582,9 @@ class SourceContractCompositionTest {
     assertEquals(AstCompletion.COMPLETE, ast.completion(), ast.diagnostics().toString());
     assertTrue(ast.diagnostics().isEmpty(), ast.diagnostics().toString());
     assertEquals(AstProfile.JAVA_SOURCE_MODULE_SERVICES, ast.profile());
-    assertEquals("java-source-expanded/40", ast.identity().astProfileVersion());
-    assertEquals("javac-public/22", ast.identity().semanticProductionRevision());
-    assertEquals("java-source/29", ast.identity().sourceModelVersion());
+    assertEquals("java-source-expanded/48", ast.identity().astProfileVersion());
+    assertEquals("javac-public/23", ast.identity().semanticProductionRevision());
+    assertEquals("java-source/30", ast.identity().sourceModelVersion());
     assertNeighborFacts(ast);
   }
 

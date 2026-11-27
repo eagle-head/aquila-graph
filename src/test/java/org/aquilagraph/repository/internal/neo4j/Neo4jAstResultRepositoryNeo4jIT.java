@@ -13,7 +13,6 @@ import org.aquilagraph.repository.neo4j.Neo4jRepositories;
 import org.aquilagraph.application.RepositoryOperationContext;
 import org.aquilagraph.repository.neo4j.Neo4jConnectionSettings;
 
-
 import org.aquilagraph.cfg.CfgDerivers;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -82,6 +81,7 @@ import org.neo4j.driver.GraphDatabase;
 import org.neo4j.driver.Session;
 import org.neo4j.driver.SessionConfig;
 import org.neo4j.driver.Values;
+import org.aquilagraph.source.api.JavaDeclarationModifier;
 
 @ExtendWith(Neo4jIntegration.class)
 @Tag("persistence")
@@ -442,7 +442,7 @@ class Neo4jAstResultRepositoryNeo4jIT {
       // Assert
       assertEquals(PublicationStatus.SAVED, publication.status());
       assertEquals(AstLookupStatus.FOUND, lookup.status());
-      assertEquals("java-source/29", retrieved.identity().sourceModelVersion());
+      assertEquals("java-source/30", retrieved.identity().sourceModelVersion());
       assertEquals(current.identity(), retrieved.identity());
       assertEquals(current.aggregate(), retrieved.aggregate());
       assertArrayEquals(AstCodec.encode(current), AstCodec.encode(retrieved));
@@ -509,7 +509,7 @@ class Neo4jAstResultRepositoryNeo4jIT {
       var queried = query(settings).findAst(current.identity()).outcome().orElseThrow().result().orElseThrow();
       // Assert
       assertEquals(PublicationStatus.SAVED, publication.status());
-      assertEquals("java-source/29", queried.identity().sourceModelVersion());
+      assertEquals("java-source/30", queried.identity().sourceModelVersion());
       assertEquals(current.identity(), queried.identity());
       assertEquals(current.aggregate(), queried.aggregate());
       assertArrayEquals(AstCodec.encode(current), AstCodec.encode(queried));
@@ -636,7 +636,7 @@ class Neo4jAstResultRepositoryNeo4jIT {
       // Assert
       assertEquals(PublicationStatus.SAVED, publication.status());
       assertEquals(AstLookupStatus.FOUND, lookup.status());
-      assertEquals("java-source/29", retrieved.identity().sourceModelVersion());
+      assertEquals("java-source/30", retrieved.identity().sourceModelVersion());
       assertEquals(current.identity(), retrieved.identity());
       assertEquals(current.aggregate(), retrieved.aggregate());
       assertEquals(current.coverage(), retrieved.coverage());
@@ -755,7 +755,7 @@ class Neo4jAstResultRepositoryNeo4jIT {
       // Assert
       assertEquals(PublicationStatus.SAVED, publication.status());
       assertEquals(AstLookupStatus.FOUND, lookup.status());
-      assertEquals("java-source/29", retrieved.identity().sourceModelVersion());
+      assertEquals("java-source/30", retrieved.identity().sourceModelVersion());
       assertEquals(current.coverage(), retrieved.coverage());
       assertEquals(current.aggregate(), retrieved.aggregate());
       assertArrayEquals(AstCodec.encode(current), AstCodec.encode(retrieved));
@@ -853,7 +853,7 @@ class Neo4jAstResultRepositoryNeo4jIT {
       assertEquals(List.of(Optional.of("outer"), Optional.of("inner")), nodes.stream().filter(node -> node.syntaxKind() == SyntaxKind.LABELED_STATEMENT).map(node -> node.value(SyntaxValue.StatementLabel.class).name()).toList());
       var loops = nodes.stream().filter(node -> node.syntaxKind() == SyntaxKind.FOR_LOOP).toList();
       assertEquals(List.of("i", "j"), loops.getFirst().children(SyntaxRole.INITIALIZER).stream().map(node -> node.value(SyntaxValue.LocalDeclaration.class).name()).toList());
-      assertEquals(List.of("final"), loops.getFirst().children(SyntaxRole.INITIALIZER).getFirst().value(SyntaxValue.LocalDeclaration.class).writtenModifiers());
+      assertEquals(List.of("final"), loops.getFirst().children(SyntaxRole.INITIALIZER).getFirst().writtenModifiers().orElseThrow().stream().map(JavaDeclarationModifier::spelling).toList());
       assertEquals(1, loops.getFirst().children(SyntaxRole.INITIALIZER).getFirst().children(SyntaxRole.ANNOTATION).size());
       assertEquals(List.of(SyntaxRole.BODY), loops.getLast().children().stream().map(child -> child.role()).toList());
       var enhanced = nodes.stream().filter(node -> node.syntaxKind() == SyntaxKind.ENHANCED_FOR_LOOP).toList();

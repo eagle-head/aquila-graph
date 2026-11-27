@@ -1,5 +1,11 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.api.SyntaxValue.ReceiverParameter;
+
+import org.aquilagraph.source.api.SyntaxValue.RecordComponentDeclaration;
+
+import org.aquilagraph.source.api.SyntaxValue.TypeDeclaration.Shape;
+
 import com.sun.source.tree.AnnotationTree;
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.CompilationUnitTree;
@@ -54,6 +60,8 @@ import org.aquilagraph.source.api.SyntaxType;
 import org.aquilagraph.source.api.SyntaxValue;
 
 import java.util.function.Function;
+import org.aquilagraph.source.api.ModifierHeader;
+import org.aquilagraph.source.api.SyntaxValue.TypeDeclaration;
 
 /** Projects qualified written headers without owning bodies or lexical publication. */
 final class JavaDeclarationHeaderProjector {
@@ -97,7 +105,7 @@ final class JavaDeclarationHeaderProjector {
   }
   record TypeIdentity(TypeElement element, String name, boolean anonymous, SourceSpan range) {
   }
-  record TypeHeader(TypeIdentity identity, Contributions contributions, SyntaxValue.TypeDeclaration.Shape shape) {
+  record TypeHeader(TypeIdentity identity, Contributions contributions, Shape shape, ModifierHeader modifierHeader) {
   }
   record ExecutableIdentity(ExecutableElement element, String ownerKey, String key, String name,
       SyntaxValue.ExecutableDeclaration.ExecutableKind kind, boolean constructor, boolean compactConstructor, SourceSpan range) {
@@ -109,10 +117,10 @@ final class JavaDeclarationHeaderProjector {
     }
   }
   record ExecutableHeader(ExecutableIdentity identity, Contributions contributions, SyntaxValue.ExecutableDeclaration.HeaderShape shape,
-      AttributedSignature attributed, Optional<String> unlocatedName, Set<JavaDeclarationModifier> writtenModifiers,
+      AttributedSignature attributed, Optional<String> unlocatedName, ModifierHeader modifierHeader,
       Set<JavaDeclarationModifier> effectiveModifiers) {
     ExecutableHeader {
-      writtenModifiers = Set.copyOf(writtenModifiers);
+      Objects.requireNonNull(modifierHeader);
       effectiveModifiers = Set.copyOf(effectiveModifiers);
     }
   }
@@ -243,14 +251,14 @@ final class JavaDeclarationHeaderProjector {
     var shape = new SyntaxValue.TypeDeclaration.Shape(annotations.size(), declaration.getTypeParameters().size(),
         !anonymous && declaration.getExtendsClause() != null, anonymous ? 0 : declaration.getImplementsClause().size(),
         declaration.getPermitsClause().size(), modeledType == null ? 0 : modeledType.recordComponents().size(), 0);
-    return new TypeHeader(identity, new Contributions(children, stagedEdges, complete), shape);
+    var modifiers = treeInventory.modifierHeaders().project(declaration, declaration.getModifiers(), path, children);
+    return new TypeHeader(identity, new Contributions(children, stagedEdges, complete), shape, modifiers);
   }
 
-  SyntaxValue.TypeDeclaration completeType(ClassTree declaration, TypeHeader header, int memberCount) {
+  TypeDeclaration completeType(TypeHeader header, int memberCount) {
     var shape = header.shape();
     return new SyntaxValue.TypeDeclaration(header.identity().name(), semantics.declarationKey(header.identity().element()).orElseThrow(),
-        JavaTypeTranslator.typeModifiers(treeInventory.writtenModifiers(declaration.getModifiers())),
-        JavaTypeTranslator.typeModifiers(header.identity().element().getModifiers()),
+        header.modifierHeader(), JavaTypeTranslator.typeModifiers(header.identity().element().getModifiers()),
         new SyntaxValue.TypeDeclaration.Shape(shape.annotations(), shape.typeParameters(), shape.superclass(), shape.interfaces(),
             shape.permittedSubclasses(), shape.recordComponents(), memberCount));
   }
@@ -332,9 +340,9 @@ final class JavaDeclarationHeaderProjector {
               "A record component annotation has no matching compiler-propagated counterpart mirror", Optional.of(component.origin())));
       return Optional.empty();
     }
-    var value = new SyntaxValue.RecordComponentDeclaration(component.name(), component.ownerTypeKey(), component.ordinal(), Set.of(),
-        effectiveModifiers, component.staticType(), annotations.orElseThrow().size(), component.varArgs(),
-        counterparts.orElseThrow().counterparts());
+    var header = treeInventory.modifierHeaders().project(tree, tree.getModifiers(), path, children);
+    var value = new RecordComponentDeclaration(component.name(), component.ownerTypeKey(), component.ordinal(), header, effectiveModifiers,
+        component.staticType(), annotations.orElseThrow().size(), component.varArgs(), counterparts.orElseThrow().counterparts());
     var node = SyntaxNode.source(sourceFile.sourceFileKey(), path, JavaSourceKind.VARIABLE, SyntaxKind.RECORD_COMPONENT_DECLARATION,
         SyntaxType.NotApplicable.INSTANCE, value, children, Optional.empty(), component.origin());
     sourceAssociations.created(node, tree);
@@ -660,24 +668,26 @@ final class JavaDeclarationHeaderProjector {
     var shape = new SyntaxValue.ExecutableDeclaration.HeaderShape(declaration.getModifiers().getAnnotations().size(),
         declaration.getTypeParameters().size(), receiverTree != null, writtenParameters.size(), declaration.getReturnType() != null,
         declaration.getThrows().size(), declaration.getBody() != null, executable.isVarArgs());
+    var modifierHeader = treeInventory.modifierHeaders().project(declaration, declaration.getModifiers(), path, children);
     return Optional.of(new ExecutableHeader(identity, new Contributions(children, stagedEdges, complete), shape,
         new AttributedSignature(receiverType, receiverOwnerKey, receiverSimpleName, enclosingTypeKey, thrownTypes),
-        unlocatedName(declaration, children), declarationModifiers(treeInventory.writtenModifiers(declaration.getModifiers())),
-        declarationModifiers(executable.getModifiers())));
+        unlocatedName(declaration, children), modifierHeader, declarationModifiers(executable.getModifiers())));
   }
 
-  Optional<SyntaxValue.ExecutableDeclaration> completeExecutable(SourceFile sourceFile, ExecutableHeader header,
-      Optional<AnnotationElementValue> defaultValue, DiagnosticEmissionCollector diagnostics) {
+  Optional<SyntaxNode> completeExecutable(SourceFile sourceFile, SyntaxStructuralPath path, ExecutableHeader header,
+      List<SyntaxChild> children, Optional<AnnotationElementValue> defaultValue, DiagnosticEmissionCollector diagnostics) {
     var identity = header.identity();
     var attributed = header.attributed();
     try {
-      return Optional.of(new SyntaxValue.ExecutableDeclaration(
+      var value = new SyntaxValue.ExecutableDeclaration(
           identity.kind() == SyntaxValue.ExecutableDeclaration.ExecutableKind.ANNOTATION_ELEMENT
               ? Optional.of(identity.name())
               : header.unlocatedName(),
-          identity.ownerKey(), identity.key(), identity.kind(), header.writtenModifiers(), header.effectiveModifiers(), header.shape(),
+          identity.ownerKey(), identity.key(), identity.kind(), header.modifierHeader(), header.effectiveModifiers(), header.shape(),
           new SyntaxValue.ExecutableDeclaration.AttributedHeader(attributed.receiverType(), attributed.receiverOwnerKey(),
-              attributed.receiverSimpleName(), attributed.enclosingTypeKey(), attributed.thrownTypes(), defaultValue)));
+              attributed.receiverSimpleName(), attributed.enclosingTypeKey(), attributed.thrownTypes(), defaultValue));
+      return Optional.of(SyntaxNode.source(sourceFile.sourceFileKey(), path, JavaSourceKind.METHOD, SyntaxKind.METHOD_DECLARATION,
+          SyntaxType.NotApplicable.INSTANCE, value, children, Optional.empty(), identity.range()));
     } catch (IllegalArgumentException exception) {
       diagnostics.emit(DIAGNOSTIC_PRODUCER,
           FrontendDiagnosticFactory.otherError(sourceFile.sourceFileKey(), "frontend.invalid-executable-header",
@@ -775,11 +785,10 @@ final class JavaDeclarationHeaderProjector {
       return Optional.empty();
     }
     var effective = element instanceof VariableElement variable ? variable.getModifiers() : declaration.getModifiers().getFlags();
+    var header = treeInventory.modifierHeaders().project(declaration, declaration.getModifiers(), path, children);
     SyntaxValue value = receiver
-        ? new SyntaxValue.ReceiverParameter(identityKey, declarationModifiers(treeInventory.writtenModifiers(declaration.getModifiers())),
-            declarationModifiers(effective), declaration.getModifiers().getAnnotations().size())
-        : new SyntaxValue.ParameterDeclaration(identityKey, unlocatedName(declaration, children),
-            declarationModifiers(treeInventory.writtenModifiers(declaration.getModifiers())), declarationModifiers(effective),
+        ? new ReceiverParameter(identityKey, header, declarationModifiers(effective), declaration.getModifiers().getAnnotations().size())
+        : new SyntaxValue.ParameterDeclaration(identityKey, unlocatedName(declaration, children), header, declarationModifiers(effective),
             declaration.getModifiers().getAnnotations().size(), true, varArgs);
     var syntaxKind = receiver ? SyntaxKind.RECEIVER_PARAMETER : SyntaxKind.PARAMETER_DECLARATION;
     var node = SyntaxNode.source(sourceFile.sourceFileKey(), path, JavaSourceKind.VARIABLE, syntaxKind, SyntaxType.NotApplicable.INSTANCE,
@@ -847,9 +856,7 @@ final class JavaDeclarationHeaderProjector {
     if (!complete) {
       return Optional.empty();
     }
-    var writtenModifiers = enumConstant
-        ? Set.<JavaDeclarationModifier>of()
-        : declarationModifiers(treeInventory.writtenModifiers(declaration.getModifiers()));
+    var modifierHeader = treeInventory.modifierHeaders().project(declaration, declaration.getModifiers(), path, children);
     var kind = enumConstant ? SyntaxValue.VariableDeclaration.Kind.ENUM_CONSTANT : SyntaxValue.VariableDeclaration.Kind.FIELD;
     var creation = enumConstant && initializer instanceof NewClassTree newClass ? newClass : null;
     var argumentList = creation == null
@@ -864,7 +871,7 @@ final class JavaDeclarationHeaderProjector {
       return Optional.empty();
     }
     var value = new SyntaxValue.VariableDeclaration(declaration.getName().toString(), semantics.declarationKey(ownerType).orElseThrow(),
-        semantics.declarationKey(variable).orElseThrow(), kind, writtenModifiers, declarationModifiers(variable.getModifiers()),
+        semantics.declarationKey(variable).orElseThrow(), kind, modifierHeader, declarationModifiers(variable.getModifiers()),
         resolved.identity(), modifierAnnotations.size(), !enumConstant, initializer != null, argumentList.orElseThrow(),
         creation == null ? 0 : creation.getArguments().size(), creation != null && creation.getClassBody() != null, sharedKeys);
     return Optional.of(new FieldHeader(value, children, range.orElseThrow()));

@@ -235,7 +235,7 @@ class DeclarationOwnershipContractTest {
       var fieldKey = typeKey("Example") + "#field:VALUE";
       assertEquals(fieldKey, value.declarationKey());
       assertEquals(typeKey("Example"), value.ownerKey());
-      assertEquals(Set.of(), value.writtenModifiers());
+      assertEquals(Set.of(), field.writtenModifiers().orElseThrow());
       assertEquals(Set.of(JavaDeclarationModifier.PUBLIC, JavaDeclarationModifier.STATIC, JavaDeclarationModifier.FINAL), value.effectiveModifiers());
       var execution = ast.aggregate().executionSyntax(fieldKey).orElseThrow();
       assertEquals(new ExecutionScope.Field(fieldKey, typeKey("Example")), execution.scope());
@@ -280,7 +280,7 @@ class DeclarationOwnershipContractTest {
       for (var index = 0; index < names.size(); index++) {
         var node = member(ast, "Example", names.get(index));
         var value = node.value(SyntaxValue.VariableDeclaration.class);
-        assertEquals(expected.get(index), value.writtenModifiers());
+        assertEquals(expected.get(index), node.writtenModifiers().orElseThrow());
         assertEquals(expected.get(index), value.effectiveModifiers());
         assertEquals(typeKey("Example") + "#field:" + names.get(index), value.declarationKey());
         assertEquals(typeKey("Example"), value.ownerKey());
@@ -313,7 +313,7 @@ class DeclarationOwnershipContractTest {
         var node = member(ast, "Example", names.get(index));
         var value = node.value(SyntaxValue.ExecutableDeclaration.class);
         var body = index != 3 && index != 4;
-        assertEquals(expected.get(index), value.writtenModifiers());
+        assertEquals(expected.get(index), node.writtenModifiers().orElseThrow());
         assertEquals(expected.get(index), value.effectiveModifiers());
         assertEquals(typeKey("Example"), value.ownerKey());
         assertEquals(typeKey("Example") + "#" + names.get(index) + (index == 0 ? "(int)" : "()"), value.declarationKey());
@@ -384,7 +384,7 @@ class DeclarationOwnershipContractTest {
         var key = typeKey("Example") + "#" + names.get(index) + "(int)";
         assertEquals(key, value.declarationKey());
         assertEquals(typeKey("Example"), value.ownerKey());
-        assertEquals(expected.get(index), value.writtenModifiers());
+        assertEquals(expected.get(index), node.writtenModifiers().orElseThrow());
         assertEquals(expected.get(index), value.effectiveModifiers());
         assertEquals(index == 1, value.shape().receiver());
         assertEquals(index == 1 ? 1 : 0, node.children(SyntaxRole.RECEIVER_PARAMETER).size());
@@ -423,7 +423,7 @@ class DeclarationOwnershipContractTest {
       var node = member(ast, "Example", "instance");
       var value = node.value(SyntaxValue.ExecutableDeclaration.class);
       assertEquals(typeKey("Example") + "#instance(int)", value.declarationKey());
-      assertEquals(Set.of(JavaDeclarationModifier.PRIVATE), value.writtenModifiers());
+      assertEquals(Set.of(JavaDeclarationModifier.PRIVATE), node.writtenModifiers().orElseThrow());
       assertEquals(Set.of(JavaDeclarationModifier.PRIVATE), value.effectiveModifiers());
       assertFalse(value.shape().receiver());
       assertTrue(node.children(SyntaxRole.RECEIVER_PARAMETER).isEmpty());
@@ -573,7 +573,7 @@ class DeclarationOwnershipContractTest {
         assertEquals(SyntaxValue.ExecutableDeclaration.ExecutableKind.ANNOTATION_ELEMENT, value.kind());
         assertEquals(typeKey("Example") + "#" + names.get(index) + "()", value.declarationKey());
         assertEquals(typeKey("Example"), value.ownerKey());
-        assertEquals(written.get(index), value.writtenModifiers());
+        assertEquals(written.get(index), node.writtenModifiers().orElseThrow());
         assertEquals(Set.of(JavaDeclarationModifier.PUBLIC, JavaDeclarationModifier.ABSTRACT), value.effectiveModifiers());
         assertFalse(value.shape().body());
         assertTrue(node.children(SyntaxRole.BODY).isEmpty());
@@ -623,7 +623,7 @@ class DeclarationOwnershipContractTest {
   private static void assertTypeModifiers(AstResult ast, String binaryName, Set<JavaTypeModifier> written, Set<JavaTypeModifier> effective) {
     var value = typeNode(ast, binaryName).value(SyntaxValue.TypeDeclaration.class);
     assertEquals(typeKey(binaryName), value.declarationKey());
-    assertEquals(written, value.writtenModifiers());
+    assertEquals(written.stream().map(Enum::name).sorted().toList(), typeNode(ast, binaryName).writtenModifiers().orElseThrow().stream().map(Enum::name).sorted().toList());
     assertEquals(effective, value.effectiveModifiers());
     assertEquals(effective, semanticType(ast, binaryName).modifiers());
   }

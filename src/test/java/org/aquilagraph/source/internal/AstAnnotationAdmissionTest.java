@@ -264,7 +264,7 @@ class AstAnnotationAdmissionTest {
       SyntaxNode misplaced) {
     var value = declaration.value(SyntaxValue.VariableDeclaration.class);
     var header = new SyntaxValue.VariableDeclaration(value.name(), value.ownerKey(), value.declarationKey(), value.kind(),
-        value.writtenModifiers(), value.effectiveModifiers(), value.declaredType(), 0, value.type(), true,
+        value.modifierHeader(), value.effectiveModifiers(), value.declaredType(), 0, value.type(), true,
         value.argumentList(), value.arguments(), value.constantBody(), value.sharedDeclaratorKeys());
     var children = declaration.children().stream().map(child -> child.node() == annotation
         ? new SyntaxChild(SyntaxRole.INITIALIZER, 0, misplaced) : child).toList();

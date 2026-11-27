@@ -58,7 +58,7 @@ class JavaAnalysisObservationTest {
         completed.stream().map(event -> event.getString("stage")).collect(Collectors.toSet()));
     assertEquals(completed.size() * 2, events.size());
     assertTrue(events.stream().allMatch(event -> event.getString("inputDigest").equals(snapshot.snapshotDigest())
-        && event.getInt("sourceFiles") == 1 && event.getString("profile").equals("java-source-expanded/40")));
+        && event.getInt("sourceFiles") == 1 && event.getString("profile").equals("java-source-expanded/48")));
     var total = completed.stream().filter(event -> event.getString("stage").equals("production")).findFirst().orElseThrow();
     assertEquals(expected.result().orElseThrow().aggregate().nodes().size(), total.getInt("sourceNodes"));
     assertEquals("COMPLETE", total.getString("completion"));

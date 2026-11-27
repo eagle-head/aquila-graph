@@ -1,5 +1,7 @@
 package org.aquilagraph.source.api;
 
+import org.aquilagraph.source.api.SyntaxValue.ExecutableDeclaration.ExecutableKind;
+
 import static org.aquilagraph.testsupport.TestLocations.capturedAbsolute;
 import static org.aquilagraph.testsupport.TestLocations.capturedPath;
 
@@ -18,6 +20,7 @@ import org.aquilagraph.identity.api.InputSnapshot;
 import org.aquilagraph.identity.api.SourceFile;
 import org.aquilagraph.identity.api.SourceSpan;
 import org.junit.jupiter.api.Test;
+import org.aquilagraph.source.api.SyntaxValue.TypeDeclaration;
 
 class JavaAstBodyAdmissionTest {
   private static final String CONTENT = "0123456789";
@@ -252,7 +255,7 @@ class JavaAstBodyAdmissionTest {
     var methods = new ArrayList<SyntaxChild>();
     for (var index = 0; index < bodies.size(); index++) {
       var value = new SyntaxValue.ExecutableDeclaration(Optional.of("Type"), "type:Type", METHOD_KEY,
-          SyntaxValue.ExecutableDeclaration.ExecutableKind.CONSTRUCTOR, Set.of(), Set.of(),
+          ExecutableKind.CONSTRUCTOR, ModifierHeader.EMPTY, Set.of(),
           new SyntaxValue.ExecutableDeclaration.HeaderShape(0, 0, false, 0, false, 0, true, false),
           SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(List.of(), Optional.empty()));
       var method = SyntaxNode.source("a", typePath.child(SyntaxRole.MEMBER, index), JavaSourceKind.METHOD, SyntaxKind.METHOD_DECLARATION,
@@ -260,7 +263,7 @@ class JavaAstBodyAdmissionTest {
           new SourceSpan("a", 1, 2));
       methods.add(new SyntaxChild(SyntaxRole.MEMBER, index, method));
     }
-    var typeValue = new SyntaxValue.TypeDeclaration("Type", "type:Type", Set.of(), Set.of(),
+    var typeValue = new TypeDeclaration("Type", "type:Type", ModifierHeader.EMPTY, Set.of(),
         new SyntaxValue.TypeDeclaration.Shape(0, 0, false, 0, 0, 0, methods.size()));
     var type = SyntaxNode.source("a", typePath, JavaSourceKind.CLASS, SyntaxKind.TYPE_DECLARATION, SyntaxType.NotApplicable.INSTANCE,
         typeValue, methods, Optional.empty(), new SourceSpan("a", 1, 2));

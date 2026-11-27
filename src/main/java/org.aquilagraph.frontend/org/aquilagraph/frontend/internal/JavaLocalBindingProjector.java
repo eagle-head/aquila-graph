@@ -1,5 +1,7 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.api.SyntaxValue.LocalDeclaration;
+
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.util.TreePath;
@@ -35,8 +37,7 @@ final class JavaLocalBindingProjector {
     var element = Optional.ofNullable(semantics.element(path));
     var context = context(path);
     var name = variable.getName().length() == 0 ? "_" : variable.getName().toString();
-    return new SyntaxValue.LocalDeclaration(name, typeEvidence,
-        inventory.writtenModifiers(variable.getModifiers()).stream().map(Object::toString).sorted().toList(),
+    return new LocalDeclaration(name, typeEvidence, inventory.modifierHeaders().auxiliary(variable),
         Optional.of(new LocalBindingEvidence(element.flatMap(semantics::declarationKey), typeForm, context,
             variable.getInitializer() != null, 0, List.of())));
   }

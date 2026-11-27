@@ -22,6 +22,8 @@ import org.aquilagraph.source.api.SyntaxValue;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.aquilagraph.source.api.ModifierHeader;
+import org.aquilagraph.source.api.SyntaxValue.LocalDeclaration;
 
 class SourceExecutionRequirementsTest {
   @Test
@@ -151,7 +153,7 @@ class SourceExecutionRequirementsTest {
 
   private static SyntaxNode pattern(SyntaxType type, LocalBindingEvidence.TypeForm form) {
     var binding = node(JavaSourceKind.VARIABLE, SyntaxKind.LOCAL_DECLARATION, type,
-        new SyntaxValue.LocalDeclaration("_", Optional.empty(), List.of(), Optional.of(new LocalBindingEvidence(Optional.empty(), form,
+        new LocalDeclaration("_", Optional.empty(), ModifierHeader.EMPTY, Optional.of(new LocalBindingEvidence(Optional.empty(), form,
             LocalBindingEvidence.Context.PATTERN, false, 0, List.of()))), List.of());
     return node(JavaSourceKind.BINDING_PATTERN, SyntaxKind.BINDING_PATTERN, SyntaxType.NotApplicable.INSTANCE,
         new SyntaxValue.PatternBinding(Optional.empty()), List.of(new SyntaxChild(SyntaxRole.PARAMETER, 0, binding)));

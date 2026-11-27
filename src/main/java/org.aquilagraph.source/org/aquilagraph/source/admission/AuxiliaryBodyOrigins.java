@@ -23,31 +23,34 @@ import org.aquilagraph.source.api.SourceOwnerPath.Role;
 import org.aquilagraph.source.api.SyntaxKind;
 import org.aquilagraph.source.api.SyntaxNode;
 import org.aquilagraph.source.api.SyntaxRole;
+import org.aquilagraph.source.api.ModifierHeader;
+import org.aquilagraph.source.api.SyntaxValue.LocalDeclaration;
 import org.aquilagraph.source.api.SourceOwnerPath;
 
 /** Correlates an unpublished execution body with the original method's parsed child slots. */
-final class AuxiliaryWrittenSelectors {
+final class AuxiliaryBodyOrigins {
   private static final int EXPECTED_OCCURRENCES = 1;
 
-  record Member(SourceContext original, SyntaxNode node) {
+  record Occurrence(SourceContext original, SyntaxNode node) {
   }
-  record Index(Map<SourceContext.Address, SyntaxNode> calls, List<Member> members) {
-    static final Index EMPTY = new Index(Map.of(), List.of());
+  record Index(Map<SourceContext.Address, SyntaxNode> calls, List<Occurrence> members, List<Occurrence> locals) {
+    static final Index EMPTY = new Index(Map.of(), List.of(), List.of());
   }
 
   private final CoverageContextIndex contexts;
-  private final Map<String, List<SourceContext>> selectorsByMethod;
+  private final Map<String, List<SourceContext>> originalsByMethod;
 
-  private AuxiliaryWrittenSelectors(SourceCoverageInventory inventory, CoverageContextIndex contexts, Set<String> methodKeys) {
+  private AuxiliaryBodyOrigins(SourceCoverageInventory inventory, CoverageContextIndex contexts, Set<String> methodKeys) {
     this.contexts = contexts;
-    selectorsByMethod = methodKeys.stream().collect(Collectors.toMap(Function.identity(), ignored -> new ArrayList<>()));
+    originalsByMethod = methodKeys.stream().collect(Collectors.toMap(Function.identity(), ignored -> new ArrayList<>()));
     for (var selector : inventory.contexts()) {
       if (selector.address().partition() != SourceContext.Partition.TREE
-          || (!methodSelector(selector) && !kind(selector, JavaSourceKind.MEMBER_SELECT) && !kind(selector, JavaSourceKind.IDENTIFIER))) {
+          || (!methodSelector(selector) && !kind(selector, JavaSourceKind.MEMBER_SELECT) && !kind(selector, JavaSourceKind.IDENTIFIER)
+              && !kind(selector, JavaSourceKind.VARIABLE))) {
         continue;
       }
       contexts.ancestors(selector).stream().filter(context -> kind(context, JavaSourceKind.METHOD))
-          .flatMap(context -> contexts.attributedDeclarationOwner(context).stream()).distinct().map(selectorsByMethod::get)
+          .flatMap(context -> contexts.attributedDeclarationOwner(context).stream()).distinct().map(originalsByMethod::get)
           .filter(Objects::nonNull).forEach(selectors -> selectors.add(selector));
     }
   }
@@ -58,10 +61,12 @@ final class AuxiliaryWrittenSelectors {
       if (aggregate.methodBodyOrigin(key).orElseThrow() != MethodBodyOrigin.SOURCE_AST) {
         var body = aggregate.methodSyntax(key).orElseThrow();
         var members = body.root().descendantsAndSelf().stream().filter(MemberSelectorAdmission::owner);
-        var calls = SourceExecutionTraversal.nodes(body.root()).stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION)
+        var execution = SourceExecutionTraversal.nodes(body.root());
+        var locals = execution.stream().filter(node -> node.syntaxKind() == SyntaxKind.LOCAL_DECLARATION);
+        var calls = execution.stream().filter(node -> node.syntaxKind() == SyntaxKind.INVOCATION)
             .filter(node -> body.constructorEvidence(node.nodeId()).flatMap(value -> value.corroboration().knownValue())
                 .flatMap(ConstructorContext::insertedInvocation).isEmpty());
-        var nodes = Stream.concat(members, calls).toList();
+        var nodes = Stream.concat(Stream.concat(members, locals), calls).toList();
         if (!nodes.isEmpty()) {
           nodesByMethod.put(key, nodes);
         }
@@ -71,32 +76,35 @@ final class AuxiliaryWrittenSelectors {
       return Index.EMPTY;
     }
     var calls = new HashMap<SourceContext.Address, SyntaxNode>();
-    var members = new ArrayList<Member>();
-    var auxiliary = new AuxiliaryWrittenSelectors(inventory, contexts, nodesByMethod.keySet());
-    nodesByMethod.forEach((key, nodes) -> auxiliary.indexBody(aggregate.methodSyntax(key).orElseThrow(), nodes, calls, members));
-    return new Index(Map.copyOf(calls), List.copyOf(members));
+    var members = new ArrayList<Occurrence>();
+    var locals = new ArrayList<Occurrence>();
+    var auxiliary = new AuxiliaryBodyOrigins(inventory, contexts, nodesByMethod.keySet());
+    nodesByMethod.forEach((key, nodes) -> auxiliary.indexBody(aggregate.methodSyntax(key).orElseThrow(), nodes, calls, members, locals));
+    return new Index(Map.copyOf(calls), List.copyOf(members), List.copyOf(locals));
   }
 
-  private void indexBody(MethodSyntax body, List<SyntaxNode> nodes, Map<SourceContext.Address, SyntaxNode> calls, List<Member> members) {
-    var claimedMembers = new HashSet<SourceContext.Address>();
+  private void indexBody(MethodSyntax body, List<SyntaxNode> nodes, Map<SourceContext.Address, SyntaxNode> calls, List<Occurrence> members,
+      List<Occurrence> locals) {
+    var claimedOccurrences = new HashSet<SourceContext.Address>();
     var parents = new HashMap<String, SyntaxNode>();
     body.root().descendantsAndSelf().forEach(node -> node.children().forEach(child -> parents.put(child.node().nodeId(), node)));
     var inserted = body.evidence().constructors().stream().flatMap(value -> value.corroboration().knownValue().stream())
         .map(ConstructorContext::insertedInvocation).anyMatch(Optional::isPresent);
     for (var node : nodes) {
       if (node.syntaxKind() != SyntaxKind.INVOCATION) {
-        indexMember(body, parents, inserted, node).ifPresent(member -> {
-          if (!claimedMembers.add(member.original().address())) {
-            throw new IllegalArgumentException("An original member cannot occur twice in the same auxiliary body");
+        var destination = node.syntaxKind() == SyntaxKind.LOCAL_DECLARATION ? locals : members;
+        indexOccurrence(body, parents, inserted, node).ifPresent(member -> {
+          if (!claimedOccurrences.add(member.original().address())) {
+            throw new IllegalArgumentException("An original occurrence cannot occur twice in the same auxiliary body");
           }
-          members.add(member);
+          destination.add(member);
         });
         continue;
       }
       if (node.optionalChild(SyntaxRole.METHOD_NAME).isPresent()) {
         throw new IllegalArgumentException("A verified method name requires its published written source occurrence");
       }
-      var candidates = selectorsByMethod.getOrDefault(body.methodKey(), List.of()).stream()
+      var candidates = originalsByMethod.getOrDefault(body.methodKey(), List.of()).stream()
           .filter(selector -> methodSelector(selector) && selector.address().ownerPath().parent()
               .filter(path -> contexts.at(SourceContext.Partition.TREE, node.sourceFileKey(), path).stream()
                   .anyMatch(context -> kind(context, JavaSourceKind.METHOD_INVOCATION)))
@@ -115,18 +123,22 @@ final class AuxiliaryWrittenSelectors {
     }
   }
 
-  private Optional<Member> indexMember(MethodSyntax body, Map<String, SyntaxNode> parents, boolean inserted, SyntaxNode node) {
-    var candidates = selectorsByMethod.getOrDefault(body.methodKey(), List.of()).stream()
+  private Optional<Occurrence> indexOccurrence(MethodSyntax body, Map<String, SyntaxNode> parents, boolean inserted, SyntaxNode node) {
+    var candidates = originalsByMethod.getOrDefault(body.methodKey(), List.of()).stream()
         .filter(context -> kind(context, node.sourceKind()) && !methodSelector(context))
         .filter(context -> matches(body, parents, inserted, node, context.address().sourceFileKey(), context.address().ownerPath()))
         .toList();
-    if (candidates.isEmpty() && node.memberName().isEmpty()) {
+    if (candidates.isEmpty() && node.memberName().isEmpty()
+        && (!(node.value() instanceof LocalDeclaration local) || (local.modifierHeader().equals(ModifierHeader.EMPTY)
+            && contexts.at(SourceContext.Partition.TREE, node.sourceFileKey(), SourceOwnerPath.root()).isEmpty()))) {
       return Optional.empty();
     }
     if (candidates.size() != EXPECTED_OCCURRENCES) {
-      throw new IllegalArgumentException("An auxiliary member requires its exact original parsed occurrence");
+      throw new IllegalArgumentException(node.syntaxKind() == SyntaxKind.LOCAL_DECLARATION
+          ? "An auxiliary local requires its exact original parsed declaration"
+          : "An auxiliary member requires its exact original parsed occurrence");
     }
-    return Optional.of(new Member(candidates.getFirst(), node));
+    return Optional.of(new Occurrence(candidates.getFirst(), node));
   }
 
   private static boolean methodSelector(SourceContext context) {

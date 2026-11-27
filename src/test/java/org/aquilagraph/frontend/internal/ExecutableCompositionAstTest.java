@@ -55,6 +55,7 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
+import org.aquilagraph.source.api.JavaDeclarationModifier;
 
 class ExecutableCompositionAstTest {
   @TempDir Path directory;
@@ -95,7 +96,7 @@ class ExecutableCompositionAstTest {
         assertTrue(nodes.stream().anyMatch(node -> node.syntaxKind() == kind), kind.toString());
       }
       var values = local(nodes, "values");
-      assertEquals(List.of("final"), values.value(SyntaxValue.LocalDeclaration.class).writtenModifiers());
+      assertEquals(List.of("final"), values.writtenModifiers().orElseThrow().stream().map(JavaDeclarationModifier::spelling).toList());
       assertEquals("@Mark", written(values.children(SyntaxRole.ANNOTATION).getFirst(), source));
       var array = values.requiredChild(SyntaxRole.INITIALIZER);
       assertEquals(List.of("seed", "seed + 1"), array.children(SyntaxRole.ARRAY_ELEMENT).stream()
@@ -186,7 +187,7 @@ class ExecutableCompositionAstTest {
       assertEquals(1, delegation.children(SyntaxRole.ARGUMENT).size());
       if (hasArray) {
         var values = statements.getFirst();
-        assertEquals(List.of("final"), values.value(SyntaxValue.LocalDeclaration.class).writtenModifiers());
+        assertEquals(List.of("final"), values.writtenModifiers().orElseThrow().stream().map(JavaDeclarationModifier::spelling).toList());
         assertEquals("@Mark", written(values.requiredChild(SyntaxRole.ANNOTATION), source));
         assertEquals(List.of("seed", "seed + 1"), values.requiredChild(SyntaxRole.INITIALIZER)
             .children(SyntaxRole.ARRAY_ELEMENT).stream().map(node -> written(node, source)).toList());

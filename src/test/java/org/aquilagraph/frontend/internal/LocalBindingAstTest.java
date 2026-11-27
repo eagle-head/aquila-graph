@@ -39,6 +39,8 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
+import org.aquilagraph.source.api.JavaDeclarationModifier;
+import org.aquilagraph.source.api.SyntaxValue.LocalDeclaration;
 
 class LocalBindingAstTest {
   @TempDir Path directory;
@@ -82,8 +84,8 @@ class LocalBindingAstTest {
     assertArrayEquals(AstCodec.encode(result), AstCodec.encode(decoded));
     assertEquals(List.of("first", "second", "later", "inferred", "_", "_", "shared", "shared"),
         locals.stream().map(node -> node.value(SyntaxValue.LocalDeclaration.class).name()).toList());
-    assertEquals(List.of("final"), first.value(SyntaxValue.LocalDeclaration.class).writtenModifiers());
-    assertEquals(List.of(SyntaxRole.ANNOTATION, SyntaxRole.DECLARED_TYPE, SyntaxRole.INITIALIZER),
+    assertEquals(List.of("final"), first.writtenModifiers().orElseThrow().stream().map(JavaDeclarationModifier::spelling).toList());
+    assertEquals(List.of(SyntaxRole.ANNOTATION, SyntaxRole.DECLARED_TYPE, SyntaxRole.INITIALIZER, SyntaxRole.MODIFIER_KEYWORD),
         first.children().stream().map(child -> child.role()).toList());
     assertEquals(JavaTypeCategory.INT, ((SyntaxType.Resolved) first.type()).identity().category());
     assertEquals(JavaTypeCategory.ARRAY, ((SyntaxType.Resolved) second.type()).identity().category());
@@ -157,7 +159,7 @@ class LocalBindingAstTest {
     assertEquals(3, decoded.aggregate().nodes().stream().filter(node -> node.syntaxKind() == SyntaxKind.ANNOTATION)
         .filter(node -> node.semanticReference().orElseThrow().symbolKey().orElseThrow().equals("type:Use")
             || node.semanticReference().orElseThrow().symbolKey().orElseThrow().equals("type:Local")).count());
-    assertEquals(List.of("final"), inferred.value(SyntaxValue.LocalDeclaration.class).writtenModifiers());
+    assertEquals(List.of("final"), inferred.writtenModifiers().orElseThrow().stream().map(JavaDeclarationModifier::spelling).toList());
     assertEquals(SyntaxValue.AnnotationLocation.DECLARATION, inferred.requiredChild(SyntaxRole.ANNOTATION)
         .value(SyntaxValue.Annotation.class).location());
     assertTrue(inferred.children(SyntaxRole.DECLARED_TYPE).isEmpty());
@@ -173,7 +175,7 @@ class LocalBindingAstTest {
     var node = locals(original).getFirst();
     var local = node.value(SyntaxValue.LocalDeclaration.class);
     var binding = local.bindingEvidence().orElseThrow();
-    var foreign = new SyntaxValue.LocalDeclaration(local.name(), local.writtenType(), local.writtenModifiers(),
+    var foreign = new LocalDeclaration(local.name(), local.writtenType(), local.modifierHeader(),
         Optional.of(new LocalBindingEvidence(Optional.of("type:Other#subject():local_variable:0:1"), binding.typeForm(), binding.context(),
             binding.initialized(), binding.annotations(), binding.sharedAnnotationKeys())));
 

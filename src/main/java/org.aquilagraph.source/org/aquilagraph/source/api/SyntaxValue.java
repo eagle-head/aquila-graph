@@ -6,6 +6,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.aquilagraph.identity.api.SourceSpan;
+import org.aquilagraph.source.api.ModifierHeader.Owner;
 
 /** Copied written syntax and attributed facts queried after compiler closure. */
 public sealed interface SyntaxValue {
@@ -618,20 +619,20 @@ public sealed interface SyntaxValue {
    *          source declaration name
    * @param writtenType
    *          independently copied written type source and compiler semantics, when available
-   * @param writtenModifiers
-   *          copied written flags in sorted public modifier-name order
+   * @param modifierHeader
+   *          grammatical layout of the written modifiers
    * @param bindingEvidence
    *          copied binding identity and source shape, when independently available
    */
-  record LocalDeclaration(String name, Optional<WrittenTypeEvidence> writtenType, List<String> writtenModifiers,
-      Optional<LocalBindingEvidence> bindingEvidence) implements SyntaxValue {
+  record LocalDeclaration(String name, Optional<WrittenTypeEvidence> writtenType, ModifierHeader modifierHeader,
+      Optional<LocalBindingEvidence> bindingEvidence) implements SyntaxValue, Owner {
     /** Validates the declaration name and copied written type. */
     public LocalDeclaration {
       if (!"_".equals(name)) {
         SyntaxValueSupport.requireName(name);
       }
       Objects.requireNonNull(writtenType, "writtenType");
-      writtenModifiers = List.copyOf(Objects.requireNonNull(writtenModifiers, "writtenModifiers"));
+      Objects.requireNonNull(modifierHeader, ModifierHeader.FIELD_NAME);
       Objects.requireNonNull(bindingEvidence, "bindingEvidence");
       if (bindingEvidence.filter(binding -> binding.typeForm() != LocalBindingEvidence.TypeForm.DECLARED).isPresent()
           && writtenType.isPresent()) {
@@ -975,7 +976,7 @@ public sealed interface SyntaxValue {
   }
 
   /** Written type declaration facts and the required shape of its direct source children. */
-  final class TypeDeclaration extends Symbol {
+  final class TypeDeclaration extends Symbol implements Owner {
     /**
      * Expected direct attachments and semantic members.
      *
@@ -1004,11 +1005,10 @@ public sealed interface SyntaxValue {
       }
     }
 
-    private record Details(String declarationKey, Set<JavaTypeModifier> writtenModifiers, Set<JavaTypeModifier> effectiveModifiers,
-        Shape shape) {
+    private record Details(String declarationKey, ModifierHeader modifierHeader, Set<JavaTypeModifier> effectiveModifiers, Shape shape) {
       private Details {
         SyntaxValueSupport.requireText(declarationKey, SyntaxValueSupport.DECLARATION_KEY_ARGUMENT);
-        writtenModifiers = Set.copyOf(Objects.requireNonNull(writtenModifiers, SyntaxValueSupport.WRITTEN_MODIFIERS_ARGUMENT));
+        Objects.requireNonNull(modifierHeader, ModifierHeader.FIELD_NAME);
         effectiveModifiers = Set.copyOf(Objects.requireNonNull(effectiveModifiers, SyntaxValueSupport.EFFECTIVE_MODIFIERS_ARGUMENT));
         Objects.requireNonNull(shape, "shape");
       }
@@ -1023,16 +1023,16 @@ public sealed interface SyntaxValue {
      *          written simple name
      * @param declarationKey
      *          canonical declaration identity
-     * @param writtenModifiers
+     * @param modifierHeader
      *          modifiers on the source tree
      * @param effectiveModifiers
      *          modifiers reported by the declaration element
      * @param shape
      *          required direct child shape
      */
-    public TypeDeclaration(String name, String declarationKey, Set<JavaTypeModifier> writtenModifiers,
-        Set<JavaTypeModifier> effectiveModifiers, Shape shape) {
-      this(name, new Details(declarationKey, writtenModifiers, effectiveModifiers, shape));
+    public TypeDeclaration(String name, String declarationKey, ModifierHeader modifierHeader, Set<JavaTypeModifier> effectiveModifiers,
+        Shape shape) {
+      this(name, new Details(declarationKey, modifierHeader, effectiveModifiers, shape));
     }
 
     /**
@@ -1057,8 +1057,9 @@ public sealed interface SyntaxValue {
      *
      * @return source-written modifiers
      */
-    public Set<JavaTypeModifier> writtenModifiers() {
-      return details.writtenModifiers();
+    @Override
+    public ModifierHeader modifierHeader() {
+      return details.modifierHeader();
     }
 
     /**
@@ -1081,7 +1082,7 @@ public sealed interface SyntaxValue {
   }
 
   /** Written field or enum constant with its declaration header and source-only initialization shape. */
-  final class VariableDeclaration extends Symbol {
+  final class VariableDeclaration extends Symbol implements Owner {
     /** Source declaration form. */
     public enum Kind {
       /** Ordinary field. */
@@ -1090,10 +1091,9 @@ public sealed interface SyntaxValue {
       ENUM_CONSTANT
     }
 
-    private record VariableDeclarationFacts(String ownerKey, String declarationKey, Kind kind,
-        Set<JavaDeclarationModifier> writtenModifiers, Set<JavaDeclarationModifier> effectiveModifiers, JavaTypeIdentity declaredType,
-        int annotations, boolean type, boolean initializer, boolean argumentList, int arguments, boolean constantBody,
-        List<String> sharedDeclaratorKeys) {
+    private record VariableDeclarationFacts(String ownerKey, String declarationKey, Kind kind, ModifierHeader modifierHeader,
+        Set<JavaDeclarationModifier> effectiveModifiers, JavaTypeIdentity declaredType, int annotations, boolean type, boolean initializer,
+        boolean argumentList, int arguments, boolean constantBody, List<String> sharedDeclaratorKeys) {
       private VariableDeclarationFacts {
         SyntaxValueSupport.requireText(ownerKey, SyntaxValueSupport.OWNER_KEY_ARGUMENT);
         SyntaxValueSupport.requireText(declarationKey, SyntaxValueSupport.DECLARATION_KEY_ARGUMENT);
@@ -1108,7 +1108,7 @@ public sealed interface SyntaxValue {
         if (!declarationKey.startsWith(prefix) || declarationKey.length() == prefix.length()) {
           throw new IllegalArgumentException("A variable declaration key must belong to its type owner and kind");
         }
-        writtenModifiers = Set.copyOf(Objects.requireNonNull(writtenModifiers, SyntaxValueSupport.WRITTEN_MODIFIERS_ARGUMENT));
+        Objects.requireNonNull(modifierHeader, ModifierHeader.FIELD_NAME);
         effectiveModifiers = Set.copyOf(Objects.requireNonNull(effectiveModifiers, SyntaxValueSupport.EFFECTIVE_MODIFIERS_ARGUMENT));
         Objects.requireNonNull(declaredType, "declaredType");
         if (annotations < 0 || arguments < 0 || (kind == Kind.FIELD && (!type || argumentList || arguments != 0 || constantBody))
@@ -1131,7 +1131,7 @@ public sealed interface SyntaxValue {
      *          canonical declaration identity
      * @param kind
      *          source declaration form
-     * @param writtenModifiers
+     * @param modifierHeader
      *          source-written modifiers
      * @param effectiveModifiers
      *          attributed modifiers
@@ -1152,12 +1152,11 @@ public sealed interface SyntaxValue {
      * @param sharedDeclaratorKeys
      *          ordered declarations sharing this source header, empty for a single declaration
      */
-    public VariableDeclaration(String name, String ownerKey, String declarationKey, Kind kind,
-        Set<JavaDeclarationModifier> writtenModifiers, Set<JavaDeclarationModifier> effectiveModifiers, JavaTypeIdentity declaredType,
-        int annotations, boolean type, boolean initializer, boolean argumentList, int arguments, boolean constantBody,
-        List<String> sharedDeclaratorKeys) {
-      this(name, new VariableDeclarationFacts(ownerKey, declarationKey, kind, writtenModifiers, effectiveModifiers, declaredType,
-          annotations, type, initializer, argumentList, arguments, constantBody, sharedDeclaratorKeys));
+    public VariableDeclaration(String name, String ownerKey, String declarationKey, Kind kind, ModifierHeader modifierHeader,
+        Set<JavaDeclarationModifier> effectiveModifiers, JavaTypeIdentity declaredType, int annotations, boolean type, boolean initializer,
+        boolean argumentList, int arguments, boolean constantBody, List<String> sharedDeclaratorKeys) {
+      this(name, new VariableDeclarationFacts(ownerKey, declarationKey, kind, modifierHeader, effectiveModifiers, declaredType, annotations,
+          type, initializer, argumentList, arguments, constantBody, sharedDeclaratorKeys));
     }
 
     private VariableDeclaration(String name, VariableDeclarationFacts details) {
@@ -1207,8 +1206,9 @@ public sealed interface SyntaxValue {
      *
      * @return source-written modifiers
      */
-    public Set<JavaDeclarationModifier> writtenModifiers() {
-      return details.writtenModifiers();
+    @Override
+    public ModifierHeader modifierHeader() {
+      return details.modifierHeader();
     }
 
     /**
@@ -1285,7 +1285,7 @@ public sealed interface SyntaxValue {
   }
 
   /** Written record-header component with an identity independent of generated members. */
-  final class RecordComponentDeclaration extends Symbol {
+  final class RecordComponentDeclaration extends Symbol implements Owner {
     /**
      * Compiler-correlated declarations that can receive applicable record annotations.
      *
@@ -1310,7 +1310,7 @@ public sealed interface SyntaxValue {
       }
     }
 
-    private record RecordComponentFacts(String ownerKey, int ordinal, Set<JavaDeclarationModifier> writtenModifiers,
+    private record RecordComponentFacts(String ownerKey, int ordinal, ModifierHeader modifierHeader,
         Set<JavaDeclarationModifier> effectiveModifiers, JavaTypeIdentity declaredType, int annotations, boolean varArgs,
         Counterparts counterparts) {
       private RecordComponentFacts {
@@ -1318,7 +1318,7 @@ public sealed interface SyntaxValue {
         if (ordinal < 0 || annotations < 0) {
           throw new IllegalArgumentException("A record component requires non-negative ordinal and annotation count");
         }
-        writtenModifiers = Set.copyOf(Objects.requireNonNull(writtenModifiers, SyntaxValueSupport.WRITTEN_MODIFIERS_ARGUMENT));
+        Objects.requireNonNull(modifierHeader, ModifierHeader.FIELD_NAME);
         effectiveModifiers = Set.copyOf(Objects.requireNonNull(effectiveModifiers, SyntaxValueSupport.EFFECTIVE_MODIFIERS_ARGUMENT));
         Objects.requireNonNull(declaredType, "declaredType");
         Objects.requireNonNull(counterparts, "counterparts");
@@ -1336,8 +1336,8 @@ public sealed interface SyntaxValue {
      *          canonical record identity
      * @param ordinal
      *          header position
-     * @param writtenModifiers
-     *          source-written modifiers
+     * @param modifierHeader
+     *          physical modifier header layout
      * @param effectiveModifiers
      *          attributed modifiers
      * @param declaredType
@@ -1349,10 +1349,10 @@ public sealed interface SyntaxValue {
      * @param counterparts
      *          correlated compiler declarations eligible for annotation propagation
      */
-    public RecordComponentDeclaration(String name, String ownerKey, int ordinal, Set<JavaDeclarationModifier> writtenModifiers,
+    public RecordComponentDeclaration(String name, String ownerKey, int ordinal, ModifierHeader modifierHeader,
         Set<JavaDeclarationModifier> effectiveModifiers, JavaTypeIdentity declaredType, int annotations, boolean varArgs,
         Counterparts counterparts) {
-      this(name, new RecordComponentFacts(ownerKey, ordinal, writtenModifiers, effectiveModifiers, declaredType, annotations, varArgs,
+      this(name, new RecordComponentFacts(ownerKey, ordinal, modifierHeader, effectiveModifiers, declaredType, annotations, varArgs,
           counterparts));
     }
 
@@ -1390,12 +1390,13 @@ public sealed interface SyntaxValue {
     }
 
     /**
-     * Returns source-written modifiers.
+     * Returns the physical modifier header layout.
      *
-     * @return source-written modifiers
+     * @return physical modifier header layout
      */
-    public Set<JavaDeclarationModifier> writtenModifiers() {
-      return details.writtenModifiers();
+    @Override
+    public ModifierHeader modifierHeader() {
+      return details.modifierHeader();
     }
 
     /**
@@ -1540,7 +1541,7 @@ public sealed interface SyntaxValue {
   }
 
   /** Written method, constructor, or annotation-interface element and its direct header shape. */
-  final class ExecutableDeclaration extends NamedDeclaration {
+  final class ExecutableDeclaration extends NamedDeclaration implements Owner {
     /** Source executable form. */
     public enum ExecutableKind {
       /** Ordinary method. */
@@ -1677,9 +1678,8 @@ public sealed interface SyntaxValue {
       }
     }
 
-    private record ExecutableDetails(String ownerKey, String declarationKey, ExecutableKind kind,
-        Set<JavaDeclarationModifier> writtenModifiers, Set<JavaDeclarationModifier> effectiveModifiers, HeaderShape shape,
-        AttributedHeader attributed) {
+    private record ExecutableDetails(String ownerKey, String declarationKey, ExecutableKind kind, ModifierHeader modifierHeader,
+        Set<JavaDeclarationModifier> effectiveModifiers, HeaderShape shape, AttributedHeader attributed) {
       private ExecutableDetails {
         SyntaxValueSupport.requireText(ownerKey, SyntaxValueSupport.OWNER_KEY_ARGUMENT);
         SyntaxValueSupport.requireText(declarationKey, SyntaxValueSupport.DECLARATION_KEY_ARGUMENT);
@@ -1687,7 +1687,7 @@ public sealed interface SyntaxValue {
           throw new IllegalArgumentException("An executable declaration key must belong to its type owner");
         }
         Objects.requireNonNull(kind, "kind");
-        writtenModifiers = Set.copyOf(Objects.requireNonNull(writtenModifiers, SyntaxValueSupport.WRITTEN_MODIFIERS_ARGUMENT));
+        Objects.requireNonNull(modifierHeader, ModifierHeader.FIELD_NAME);
         effectiveModifiers = Set.copyOf(Objects.requireNonNull(effectiveModifiers, SyntaxValueSupport.EFFECTIVE_MODIFIERS_ARGUMENT));
         Objects.requireNonNull(shape, "shape");
         Objects.requireNonNull(attributed, "attributed");
@@ -1697,7 +1697,7 @@ public sealed interface SyntaxValue {
         if (shape.thrownTypes() != attributed.thrownTypes().size()) {
           throw new IllegalArgumentException("Written and attributed thrown-type counts must agree");
         }
-        if ((writtenModifiers.contains(JavaDeclarationModifier.STATIC) || effectiveModifiers.contains(JavaDeclarationModifier.STATIC))
+        if (effectiveModifiers.contains(JavaDeclarationModifier.STATIC)
             && (shape.receiver() || attributed.receiverType() != SyntaxType.NotApplicable.INSTANCE)) {
           throw new IllegalArgumentException("A static executable cannot have a receiver parameter or receiver type");
         }
@@ -1753,7 +1753,7 @@ public sealed interface SyntaxValue {
      *          canonical declaration identity
      * @param kind
      *          source executable form
-     * @param writtenModifiers
+     * @param modifierHeader
      *          modifiers written on the source tree
      * @param effectiveModifiers
      *          compiler-attributed modifiers
@@ -1763,9 +1763,8 @@ public sealed interface SyntaxValue {
      *          compiler-attributed receiver, thrown-type, and annotation default outcomes
      */
     public ExecutableDeclaration(Optional<String> name, String ownerKey, String declarationKey, ExecutableKind kind,
-        Set<JavaDeclarationModifier> writtenModifiers, Set<JavaDeclarationModifier> effectiveModifiers, HeaderShape shape,
-        AttributedHeader attributed) {
-      this(name, new ExecutableDetails(ownerKey, declarationKey, kind, writtenModifiers, effectiveModifiers, shape, attributed));
+        ModifierHeader modifierHeader, Set<JavaDeclarationModifier> effectiveModifiers, HeaderShape shape, AttributedHeader attributed) {
+      this(name, new ExecutableDetails(ownerKey, declarationKey, kind, modifierHeader, effectiveModifiers, shape, attributed));
     }
 
     private ExecutableDeclaration(Optional<String> name, ExecutableDetails details) {
@@ -1817,8 +1816,9 @@ public sealed interface SyntaxValue {
      *
      * @return source-written modifiers
      */
-    public Set<JavaDeclarationModifier> writtenModifiers() {
-      return details.writtenModifiers();
+    @Override
+    public ModifierHeader modifierHeader() {
+      return details.modifierHeader();
     }
 
     /**
@@ -1947,12 +1947,12 @@ public sealed interface SyntaxValue {
   }
 
   /** Source formal parameter declaration with a compiler-correlated identity. */
-  final class ParameterDeclaration extends NamedDeclaration {
-    private record ParameterDetails(String declarationKey, Set<JavaDeclarationModifier> writtenModifiers,
-        Set<JavaDeclarationModifier> effectiveModifiers, int annotations, boolean type, boolean varArgs) {
+  final class ParameterDeclaration extends NamedDeclaration implements Owner {
+    private record ParameterDetails(String declarationKey, ModifierHeader modifierHeader, Set<JavaDeclarationModifier> effectiveModifiers,
+        int annotations, boolean type, boolean varArgs) {
       private ParameterDetails {
         SyntaxValueSupport.requireText(declarationKey, SyntaxValueSupport.DECLARATION_KEY_ARGUMENT);
-        writtenModifiers = Set.copyOf(Objects.requireNonNull(writtenModifiers, SyntaxValueSupport.WRITTEN_MODIFIERS_ARGUMENT));
+        Objects.requireNonNull(modifierHeader, ModifierHeader.FIELD_NAME);
         effectiveModifiers = Set.copyOf(Objects.requireNonNull(effectiveModifiers, SyntaxValueSupport.EFFECTIVE_MODIFIERS_ARGUMENT));
         if (annotations < 0 || !type) {
           throw new IllegalArgumentException("Invalid formal parameter declaration shape");
@@ -1969,7 +1969,7 @@ public sealed interface SyntaxValue {
      *          canonical declaration identity
      * @param name
      *          written source name
-     * @param writtenModifiers
+     * @param modifierHeader
      *          source-written modifiers
      * @param effectiveModifiers
      *          compiler-attributed modifiers
@@ -1980,9 +1980,9 @@ public sealed interface SyntaxValue {
      * @param varArgs
      *          attributed variable-arity state
      */
-    public ParameterDeclaration(String declarationKey, Optional<String> name, Set<JavaDeclarationModifier> writtenModifiers,
+    public ParameterDeclaration(String declarationKey, Optional<String> name, ModifierHeader modifierHeader,
         Set<JavaDeclarationModifier> effectiveModifiers, int annotations, boolean type, boolean varArgs) {
-      this(name, new ParameterDetails(declarationKey, writtenModifiers, effectiveModifiers, annotations, type, varArgs));
+      this(name, new ParameterDetails(declarationKey, modifierHeader, effectiveModifiers, annotations, type, varArgs));
     }
 
     private ParameterDeclaration(Optional<String> name, ParameterDetails details) {
@@ -2004,8 +2004,9 @@ public sealed interface SyntaxValue {
      *
      * @return source-written modifiers
      */
-    public Set<JavaDeclarationModifier> writtenModifiers() {
-      return details.writtenModifiers();
+    @Override
+    public ModifierHeader modifierHeader() {
+      return details.modifierHeader();
     }
 
     /**
@@ -2046,12 +2047,12 @@ public sealed interface SyntaxValue {
   }
 
   /** Explicit receiver syntax owned by an executable; it does not declare a variable. */
-  final class ReceiverParameter extends Symbol {
-    private record ReceiverDetails(String ownerKey, Set<JavaDeclarationModifier> writtenModifiers,
-        Set<JavaDeclarationModifier> effectiveModifiers, int annotations) {
+  final class ReceiverParameter extends Symbol implements Owner {
+    private record ReceiverDetails(String ownerKey, ModifierHeader modifierHeader, Set<JavaDeclarationModifier> effectiveModifiers,
+        int annotations) {
       private ReceiverDetails {
         SyntaxValueSupport.requireText(ownerKey, SyntaxValueSupport.OWNER_KEY_ARGUMENT);
-        writtenModifiers = Set.copyOf(Objects.requireNonNull(writtenModifiers, SyntaxValueSupport.WRITTEN_MODIFIERS_ARGUMENT));
+        Objects.requireNonNull(modifierHeader, ModifierHeader.FIELD_NAME);
         effectiveModifiers = Set.copyOf(Objects.requireNonNull(effectiveModifiers, SyntaxValueSupport.EFFECTIVE_MODIFIERS_ARGUMENT));
         if (annotations < 0) {
           throw new IllegalArgumentException("Receiver annotation count cannot be negative");
@@ -2066,16 +2067,16 @@ public sealed interface SyntaxValue {
      *
      * @param ownerKey
      *          canonical owner executable identity
-     * @param writtenModifiers
-     *          source-written modifiers
+     * @param modifierHeader
+     *          physical modifier header layout
      * @param effectiveModifiers
      *          compiler-attributed modifiers
      * @param annotations
      *          written annotation count
      */
-    public ReceiverParameter(String ownerKey, Set<JavaDeclarationModifier> writtenModifiers,
-        Set<JavaDeclarationModifier> effectiveModifiers, int annotations) {
-      this(new ReceiverDetails(ownerKey, writtenModifiers, effectiveModifiers, annotations));
+    public ReceiverParameter(String ownerKey, ModifierHeader modifierHeader, Set<JavaDeclarationModifier> effectiveModifiers,
+        int annotations) {
+      this(new ReceiverDetails(ownerKey, modifierHeader, effectiveModifiers, annotations));
     }
 
     private ReceiverParameter(ReceiverDetails details) {
@@ -2093,12 +2094,13 @@ public sealed interface SyntaxValue {
     }
 
     /**
-     * Returns source-written modifiers.
+     * Returns the physical modifier header layout.
      *
-     * @return source-written modifiers
+     * @return physical modifier header layout
      */
-    public Set<JavaDeclarationModifier> writtenModifiers() {
-      return details.writtenModifiers();
+    @Override
+    public ModifierHeader modifierHeader() {
+      return details.modifierHeader();
     }
 
     /**
@@ -2314,6 +2316,19 @@ public sealed interface SyntaxValue {
     /** Validates the interpreted identifier. */
     public MemberName {
       SyntaxValueSupport.requireWrittenIdentifier(spelling);
+    }
+  }
+
+  /**
+   * A physical keyword, independently of the attributed declaration flags.
+   * 
+   * @param keyword
+   *          interpreted modifier
+   */
+  record ModifierKeyword(JavaDeclarationModifier keyword) implements SyntaxValue {
+    /** Requires a grammatical keyword. */
+    public ModifierKeyword {
+      Objects.requireNonNull(keyword, "keyword");
     }
   }
 

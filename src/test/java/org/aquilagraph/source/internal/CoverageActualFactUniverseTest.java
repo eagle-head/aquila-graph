@@ -41,7 +41,7 @@ class CoverageActualFactUniverseTest {
     var firstChild = reference(FIRST, source, first, Optional.of(span(source, 0, 1)));
     var secondChild = reference(SECOND, source, second, Optional.of(span(source, 2, 3)));
     var facts = new CoverageActualFactUniverse(List.of(firstChild, owner, secondChild),
-        Map.of(PARENT, parent, FIRST, first, SECOND, second), List.of(source));
+        Map.of(PARENT, parent, FIRST, first, SECOND, second), List.of(source), Optional.empty());
 
     // Act
     var members = facts.children(owner, List.of(MEMBER));
@@ -69,9 +69,9 @@ class CoverageActualFactUniverseTest {
     var owner = reference(PARENT, source, parent, Optional.empty());
     var wrongPath = reference(FIRST, source, sameSourceSibling, Optional.of(span(source, 0, 1)));
     var wrongSource = reference(SECOND, foreignSource, foreign, Optional.of(span(foreignSource, 0, 1)));
-    var dangling = new CoverageActualFactUniverse(List.of(owner), Map.of(PARENT, parent), List.of(source));
+    var dangling = new CoverageActualFactUniverse(List.of(owner), Map.of(PARENT, parent), List.of(source), Optional.empty());
     var inconsistent = new CoverageActualFactUniverse(List.of(owner, wrongPath, wrongSource),
-        Map.of(PARENT, parent, FIRST, sameSourceSibling, SECOND, foreign), List.of(source, foreignSource));
+        Map.of(PARENT, parent, FIRST, sameSourceSibling, SECOND, foreign), List.of(source, foreignSource), Optional.empty());
 
     // Act
     var missing = assertThrows(IllegalArgumentException.class, () -> dangling.children(owner, List.of(MEMBER)));
@@ -93,7 +93,7 @@ class CoverageActualFactUniverseTest {
     var child = syntax(ROOT.child(MEMBER, 0), List.of());
     var owner = reference(PARENT, source, parent, Optional.empty());
     var member = reference(FIRST, source, child, Optional.of(span(source, 0, 1)));
-    var facts = new CoverageActualFactUniverse(List.of(owner, member), Map.of(PARENT, parent, FIRST, child), List.of(source));
+    var facts = new CoverageActualFactUniverse(List.of(owner, member), Map.of(PARENT, parent, FIRST, child), List.of(source), Optional.empty());
 
     // Act
     var single = assertThrows(IllegalArgumentException.class, () -> facts.child(owner, MEMBER, 0));
@@ -112,7 +112,7 @@ class CoverageActualFactUniverseTest {
     var forged = syntax(ROOT, List.of(new Child(MEMBER, 0, FIRST)));
     var owner = reference(PARENT, source, parent, Optional.empty());
     var claimed = reference(PARENT, source, forged, Optional.empty());
-    var facts = new CoverageActualFactUniverse(List.of(owner), Map.of(PARENT, parent), List.of(source));
+    var facts = new CoverageActualFactUniverse(List.of(owner), Map.of(PARENT, parent), List.of(source), Optional.empty());
 
     // Act
     var actual = facts.reference(owner);
@@ -137,8 +137,8 @@ class CoverageActualFactUniverseTest {
     var absent = reference(FIRST, source, parent, Optional.empty());
     var invalid = reference(SECOND, source, parent, Optional.of(span(source, 0, 2)));
     var facts = new CoverageActualFactUniverse(List.of(empty, absent, invalid), Map.of(PARENT, parent, FIRST, parent, SECOND, parent),
-        List.of(source, foreign));
-    var uncaptured = new CoverageActualFactUniverse(List.of(empty), Map.of(PARENT, parent), List.of(foreign));
+        List.of(source, foreign), Optional.empty());
+    var uncaptured = new CoverageActualFactUniverse(List.of(empty), Map.of(PARENT, parent), List.of(foreign), Optional.empty());
 
     // Act
     var boundaryText = facts.capturedText(empty);

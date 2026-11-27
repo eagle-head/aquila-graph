@@ -1,5 +1,7 @@
 package org.aquilagraph.source.internal;
 
+import java.util.SequencedSet;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -21,6 +23,10 @@ import org.aquilagraph.source.api.SourceContext;
 import org.aquilagraph.source.api.SourceOwnerPath;
 import org.aquilagraph.source.api.SyntaxStructuralPath;
 import org.aquilagraph.source.api.SyntaxStructuralPath.Step;
+import java.util.Objects;
+import org.aquilagraph.source.api.JavaAstAggregate;
+import org.aquilagraph.source.api.JavaDeclarationModifier;
+import org.aquilagraph.source.api.SyntaxNode;
 
 /** Immutable actual references and syntax-local typed views, independently read from actual retained values. */
 public final class CoverageActualFactUniverse implements CoverageActualFactView {
@@ -30,6 +36,8 @@ public final class CoverageActualFactUniverse implements CoverageActualFactView 
   private final Map<String, String> capturedSources;
   private final CoverageFactIndex index;
 
+  private final Optional<JavaAstAggregate> aggregate;
+
   /**
    * Owns the copied nodes and declaration lookup used by coverage admission.
    *
@@ -37,11 +45,14 @@ public final class CoverageActualFactUniverse implements CoverageActualFactView 
    *          references
    * @param syntaxValues
    *          syntax values
+   * @param aggregate
+   *          admitted source tree for resolving shared physical headers
    * @param sources
    *          source files captured in the same input snapshot
    */
   public CoverageActualFactUniverse(List<CoverageFactReference> references, Map<String, CoverageSyntaxFactValue> syntaxValues,
-      List<SourceFile> sources) {
+      List<SourceFile> sources, Optional<JavaAstAggregate> aggregate) {
+    this.aggregate = Objects.requireNonNull(aggregate);
     orderedReferences = List.copyOf(references);
     var copiedSyntax = Map.copyOf(syntaxValues);
     var entries = new HashMap<String, SourceEntry>();
@@ -56,6 +67,11 @@ public final class CoverageActualFactUniverse implements CoverageActualFactView 
     sourceValues = Map.copyOf(entries);
     capturedSources = sources.stream().collect(Collectors.toUnmodifiableMap(SourceFile::sourceFileKey, SourceFile::content));
     index = new CoverageFactIndex(orderedReferences, copiedSyntax);
+  }
+
+  @Override
+  public Optional<SequencedSet<JavaDeclarationModifier>> writtenModifiers(CoverageFactReference owner) {
+    return aggregate.flatMap(tree -> tree.modifierOwner(owner.identity())).flatMap(SyntaxNode::writtenModifiers);
   }
 
   @Override

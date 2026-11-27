@@ -34,6 +34,8 @@ public enum SyntaxRole {
   METHOD_NAME("method-name"),
   /** Terminal identifier of a written member selection. */
   MEMBER_NAME("member-name"),
+  /** One physical declaration modifier keyword. */
+  MODIFIER_KEYWORD("modifier-keyword"),
   /** Written name of a method or constructor declaration. */
   EXECUTABLE_NAME("executable-name"),
   /** Written name of an explicit formal parameter. */

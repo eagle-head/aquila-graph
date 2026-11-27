@@ -35,11 +35,11 @@ final class SourceSemanticValidation {
   }
 
   static List<SyntaxSemanticEdge> validate(List<SyntaxSemanticEdge> edges, Map<String, SyntaxNode> nodes,
-      OccurrenceIndex<SyntaxNode> parents, Map<String, List<SyntaxNode>> executables, LexicalBindings bindings) {
+      OccurrenceIndex<SyntaxNode> parents, Map<String, List<SyntaxNode>> executables, LexicalBindings bindings,
+      AnnotationApplicationContext annotations) {
     var seen = new HashSet<SyntaxSemanticEdge>();
     var declarationEdges = new HashMap<String, List<SyntaxSemanticEdge>>();
     var annotationTargets = new HashMap<String, List<SyntaxSemanticEdge>>();
-    var annotations = new AnnotationApplicationContext(List.copyOf(nodes.values()));
     for (var edge : edges) {
       Objects.requireNonNull(edge, "semanticEdge");
       if (!seen.add(edge)) {

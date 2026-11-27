@@ -1,5 +1,7 @@
 package org.aquilagraph.source.internal;
 
+import org.jspecify.annotations.Nullable;
+
 import org.aquilagraph.source.api.SyntaxValue.ImportDeclaration;
 
 import org.aquilagraph.source.api.MemberNameEvidence;
@@ -28,6 +30,10 @@ import java.util.Optional;
 import org.aquilagraph.identity.api.SourceFile;
 import org.aquilagraph.identity.api.SourceSpan;
 import java.util.Collection;
+import java.util.List;
+import org.aquilagraph.source.admission.ModifierKeywordTokens;
+import org.aquilagraph.source.api.ModifierEncounter;
+import org.aquilagraph.source.api.SyntaxValue.ModifierKeyword;
 
 /** Proofs linking retained written facts to their exact captured occurrences and ranges. */
 final class WrittenSourceValidation {
@@ -51,7 +57,14 @@ final class WrittenSourceValidation {
     var ownedNames = new HashSet<SourceSpan>();
     for (var node : nodes) {
       var association = associations.get(node.nodeId());
-      if (node.value() instanceof ImportDeclaration) {
+      if (node.value() instanceof ModifierKeyword keyword) {
+        var range = node.origin().orElseThrow();
+        var tokens = tokenViews.computeIfAbsent(node.sourceFileKey(),
+            key -> JavaSourceTokens.capture(Objects.requireNonNull(sources.get(key)).content()));
+        if (!ownedNames.add(range) || !isOriginalModifier(node, keyword, tokens, parents.get(node))) {
+          throw new IllegalArgumentException("A written modifier must uniquely occupy its complete original keyword");
+        }
+      } else if (node.value() instanceof ImportDeclaration) {
         var tokens = tokenViews.computeIfAbsent(node.sourceFileKey(),
             key -> JavaSourceTokens.capture(Objects.requireNonNull(sources.get(key)).content()));
         ImportNameTokens.validateProjection(node, tokens);
@@ -133,6 +146,15 @@ final class WrittenSourceValidation {
         throw new IllegalArgumentException("Only a written method name can have terminal-selector provenance");
       }
     }
+  }
+
+  private static boolean isOriginalModifier(SyntaxNode node, ModifierKeyword keyword, JavaSourceTokens tokens,
+      @Nullable SyntaxNode parent) {
+    var range = node.origin().orElseThrow();
+    var expected = new ModifierEncounter(Optional.of(keyword.keyword()), Optional.of(range));
+    return ModifierKeywordTokens.encounters(tokens, range, List.of()).equals(List.of(expected))
+        || Optional.ofNullable(parent).flatMap(SyntaxNode::origin).map(tokens::forParsedRange)
+            .filter(view -> ModifierKeywordTokens.encounters(view, range, List.of()).equals(List.of(expected))).isPresent();
   }
 
   private static void validateMethodToken(SyntaxValue.MethodName name, WrittenSourceAssociation association, SyntaxNode call,

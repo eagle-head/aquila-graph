@@ -49,6 +49,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
+import org.aquilagraph.source.api.SyntaxValue.TypeDeclaration;
 
 class TranslationDiagnosticTransportTest {
   private static final CompilerConfiguration CONFIGURATION = CompilerConfiguration.forRelease(JavaRelease.JAVA_25);
@@ -433,7 +434,7 @@ class TranslationDiagnosticTransportTest {
         return node;
       }
       var shape = type.shape();
-      var value = new SyntaxValue.TypeDeclaration(type.name(), type.declarationKey(), type.writtenModifiers(), type.effectiveModifiers(),
+      var value = new TypeDeclaration(type.name(), type.declarationKey(), type.modifierHeader(), type.effectiveModifiers(),
           new SyntaxValue.TypeDeclaration.Shape(0, shape.typeParameters(), shape.superclass(), shape.interfaces(), shape.permittedSubclasses(),
               shape.recordComponents(), shape.members()));
       return copy(node, value, node.children().stream().filter(child -> child.role() != SyntaxRole.ANNOTATION).toList());

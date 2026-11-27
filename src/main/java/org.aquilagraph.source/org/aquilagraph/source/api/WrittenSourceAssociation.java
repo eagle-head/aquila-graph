@@ -105,7 +105,7 @@ public record WrittenSourceAssociation(String nodeKey, String sourceFileKey, Sou
     Objects.requireNonNull(nodeKey, "nodeKey");
     Objects.requireNonNull(sourceFileKey, "sourceFileKey");
     Objects.requireNonNull(ownerPath, "ownerPath");
-    Objects.requireNonNull(sourceKind, "sourceKind");
+    Objects.requireNonNull(sourceKind, "sourceKind").requireCompilerTreeKind();
     Objects.requireNonNull(origin, "origin");
     Objects.requireNonNull(normalizedExpression, "normalizedExpression");
     Objects.requireNonNull(methodSelector, "methodSelector");

@@ -94,6 +94,8 @@ public enum SyntaxKind {
   DECLARATION_NAME,
   /** Terminal identifier of a selected member. */
   MEMBER_NAME,
+  /** One physical declaration modifier keyword. */
+  MODIFIER_KEYWORD,
   /** Source-only composite of a prefix and a final import identifier. */
   QUALIFIED_IMPORT_NAME,
   /** Single written identifier of an import name. */
@@ -170,9 +172,6 @@ public enum SyntaxKind {
   }
 
   boolean supports(JavaSourceKind sourceKind) {
-    if (this == UNSUPPORTED) {
-      return sourceKind.identifiesSourceSyntax();
-    }
     return switch (this) {
       case COMPILATION_UNIT -> switch (sourceKind) {
         case COMPILATION_UNIT, PACKAGE, IMPORT, MODULE, REQUIRES, EXPORTS, OPENS, USES, PROVIDES -> true;
@@ -226,6 +225,7 @@ public enum SyntaxKind {
       case YIELD -> sourceKind == JavaSourceKind.YIELD;
       case INVOCATION -> sourceKind == JavaSourceKind.METHOD_INVOCATION;
       case QUALIFIED_IMPORT_NAME -> sourceKind == JavaSourceKind.MEMBER_SELECT;
+      case MODIFIER_KEYWORD -> sourceKind == JavaSourceKind.MODIFIER_KEYWORD;
       case IMPORT_IDENTIFIER, METHOD_NAME, DECLARATION_NAME, MEMBER_NAME -> sourceKind == JavaSourceKind.IDENTIFIER;
       case OBJECT_CREATION -> sourceKind == JavaSourceKind.NEW_CLASS;
       case FIELD_ACCESS, RECEIVER, RECEIVER_NAME -> sourceKind == JavaSourceKind.IDENTIFIER || sourceKind == JavaSourceKind.MEMBER_SELECT;
@@ -263,7 +263,7 @@ public enum SyntaxKind {
       case TYPE_CAST -> sourceKind == JavaSourceKind.TYPE_CAST;
       case CONDITIONAL_EXPRESSION -> sourceKind == JavaSourceKind.CONDITIONAL_EXPRESSION;
       case EMPTY -> sourceKind == JavaSourceKind.EMPTY_STATEMENT;
-      case UNSUPPORTED -> throw new IllegalStateException("UNSUPPORTED source-kind validation is handled separately");
+      case UNSUPPORTED -> sourceKind.identifiesSourceSyntax() && sourceKind.isCompilerTreeKind();
     };
   }
 

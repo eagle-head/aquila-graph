@@ -164,17 +164,15 @@ public final class JavaSourceTokens {
   public JavaSourceTokens forParsedRange(SourceSpan extent) {
     var recovered = recoveredTokens.map(view -> view.forParsedRange(extent));
     var next = firstIndexStartingAtOrAfter(extent.startOffset());
-    if (next > 0) {
-      var previous = tokens.get(next - 1);
-      if (previous.kind() == Kind.IDENTIFIER && previous.end() > extent.startOffset()) {
-        return new JavaSourceTokens(List.of(), capturedSource, recovered);
-      }
-    }
+    var previous = next == 0 ? Optional.<Token>empty() : Optional.of(tokens.get(next - 1));
+    var clippedIdentifier = previous.filter(token -> token.kind() == Kind.IDENTIFIER && token.end() > extent.startOffset()).isPresent();
     var start = capturedSource.translatedOffset(extent.startOffset());
     var end = capturedSource.translatedOffset(extent.endOffsetExclusive());
-    return start.isPresent() && end.isPresent()
-        ? scan(capturedSource, start.orElseThrow(), end.orElseThrow(), recovered)
-        : new JavaSourceTokens(List.of(), capturedSource, recovered);
+    if (!clippedIdentifier && start.isPresent() && end.isPresent()) {
+      return scan(capturedSource, start.orElseThrow(), end.orElseThrow(), recovered);
+    }
+    // A clipped boundary cannot start a new token. Complete neighboring tokens retain their original endpoints.
+    return new JavaSourceTokens(within(extent.startOffset(), extent.endOffsetExclusive()), capturedSource, recovered);
   }
 
   private static JavaSourceTokens scan(JavaTranslatedSource decoded, int from, int limit, Optional<JavaSourceTokens> recovered) {
@@ -263,7 +261,12 @@ public final class JavaSourceTokens {
    * @return tokens in source order
    */
   public List<Token> within(long start, long end) {
-    return tokens.stream().filter(token -> token.start() >= start && token.end() <= end).toList();
+    var first = firstIndexStartingAtOrAfter(start);
+    var limit = first;
+    while (limit < tokens.size() && tokens.get(limit).end() <= end) {
+      limit++;
+    }
+    return tokens.subList(first, limit);
   }
 
   /**

@@ -1,5 +1,22 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.api.SyntaxValue.RecordComponentDeclaration;
+
+import org.aquilagraph.source.api.ModifierHeader;
+
+import org.aquilagraph.source.api.CoverageEvidenceValue.Tag;
+
+import org.aquilagraph.source.api.CoverageEvidenceValue.Structure;
+
+import org.aquilagraph.source.api.CoverageEvidenceValue.Sequence;
+
+import org.aquilagraph.source.api.CoverageEvidenceValue.OptionalValue;
+
+import org.aquilagraph.source.api.CoverageEvidenceValue.Flag;
+import org.aquilagraph.source.api.CoverageEvidenceValue.Origin;
+
+import org.aquilagraph.source.api.CoverageEvidenceValue.Field;
+
 import static org.aquilagraph.testsupport.TestLocations.capturedAbsolute;
 import static org.aquilagraph.testsupport.TestLocations.capturedPath;
 
@@ -78,14 +95,7 @@ import org.junit.jupiter.api.TestFactory;
 class JavaCoverageAdmissionTest {
   private static final CompilerConfiguration CONFIGURATION = CompilerConfiguration.forRelease(JavaRelease.JAVA_25);
 
-  @TestFactory
-  Stream<DynamicTest> givenIndependentlyStatedSourceFields_whenOneNeutralFieldChangesWithTheSameReference_thenInputRejectsTheFalseValue() {
-    return sourceFieldContrasts().map(contrast -> DynamicTest.dynamicTest(contrast.tag() + "." + contrast.field(), () -> assertSourceFieldRejected(contrast)));
-  }
-
-  private static void assertSourceFieldRejected(SourceFieldContrast contrast) throws IOException {
-    // Arrange
-    var original = analyze("""
+  private static final String FIELD_CONTRAST_SOURCE = """
         public class Example<T> {
           private static int count;
           public int value(final int parameter) {
@@ -93,11 +103,20 @@ class JavaCoverageAdmissionTest {
             return parameter + local;
           }
         }
-        """);
+        """;
+
+  @TestFactory
+  Stream<DynamicTest> givenIndependentlyStatedSourceFields_whenOneNeutralFieldChangesWithTheSameReference_thenInputRejectsTheFalseValue() {
+    return sourceFieldContrasts().map(contrast -> DynamicTest.dynamicTest(contrast.tag() + "." + contrast.field(), () -> assertSourceFieldRejected(contrast)));
+  }
+
+  private static void assertSourceFieldRejected(SourceFieldContrast contrast) throws IOException {
+    // Arrange
+    var original = analyze(FIELD_CONTRAST_SOURCE);
     var evidence = original.languageFeatureCoverageResult().validationEvidence();
     var actual = CoverageActualFacts.capture(original.program(), original.aggregate()).stream()
         .filter(fact -> fact.value() instanceof CoverageFactValue.Source source && source.value().value().tag() == contrast.tag()
-            && (contrast.tag() != CoverageEvidenceValue.Tag.DECLARATION_NAME || source.value().value().fields()
+            && ((contrast.tag() != Tag.DECLARATION_NAME && contrast.tag() != Tag.MODIFIER_KEYWORD) || source.value().value().fields()
                 .contains(new CoverageEvidenceValue.Field(contrast.field(), contrast.expected()))))
         .findFirst().orElseThrow();
     var source = ((CoverageFactValue.Source) actual.value()).value();
@@ -130,13 +149,23 @@ class JavaCoverageAdmissionTest {
     var publicFlags = new CoverageEvidenceValue.Sequence(List.of(new CoverageEvidenceValue.Named("PUBLIC")));
     var finalFlags = new CoverageEvidenceValue.Sequence(List.of(new CoverageEvidenceValue.Named("FINAL")));
     var emptyFlags = new CoverageEvidenceValue.Sequence(List.of());
+    var located = new Structure(Tag.MODIFIER_SLOT, List.of(new Field("verified", new Flag(true)), new Field("unlocated", new OptionalValue(Optional.empty()))));
+    var typeRange = modifierRange("public class", "public");
+    var fieldRange = modifierRange("private static int", "private static");
+    var methodRange = modifierRange("public int value", "public");
+    var parameterRange = modifierRange("final int parameter", "final");
+    var localRange = modifierRange("final int local", "final");
     var intType = new CoverageEvidenceValue.TypeIdentity(new JavaTypeIdentity(JavaTypeCategory.INT, "int", "int"));
     var longType = new CoverageEvidenceValue.TypeIdentity(new JavaTypeIdentity(JavaTypeCategory.LONG, "long", "long"));
     return Stream.of(
         textContrast(CoverageEvidenceValue.Tag.TYPE_DECLARATION, "name", "Example", "Other"),
-        new SourceFieldContrast(CoverageEvidenceValue.Tag.TYPE_DECLARATION, "writtenModifiers", publicFlags, emptyFlags),
+        new SourceFieldContrast(Tag.TYPE_DECLARATION, "modifierHeader", neutralHeader(typeRange, located), neutralHeader(typeRange)),
         new SourceFieldContrast(CoverageEvidenceValue.Tag.TYPE_DECLARATION, "effectiveModifiers", publicFlags, emptyFlags),
         textContrast(CoverageEvidenceValue.Tag.VARIABLE_DECLARATION, "name", "count", "other"),
+        new SourceFieldContrast(Tag.VARIABLE_DECLARATION, "modifierHeader", neutralHeader(fieldRange, located, located), neutralHeader(fieldRange, located)),
+        new SourceFieldContrast(Tag.VARIABLE_DECLARATION, "modifierHeader", neutralHeader(fieldRange, located, located),
+            neutralHeader(new SourceSpan(fieldRange.sourceFileKey(), fieldRange.startOffset(), fieldRange.endOffsetExclusive() + 1), located, located)),
+        namedContrast(Tag.MODIFIER_KEYWORD, "keyword", "PUBLIC", "PRIVATE"),
         new SourceFieldContrast(CoverageEvidenceValue.Tag.VARIABLE_DECLARATION, "declaredType", intType, longType),
         countContrast(CoverageEvidenceValue.Tag.VARIABLE_DECLARATION, "annotations"),
         flagContrast(CoverageEvidenceValue.Tag.VARIABLE_DECLARATION, "type", true),
@@ -144,17 +173,16 @@ class JavaCoverageAdmissionTest {
         namedContrast(CoverageEvidenceValue.Tag.VARIABLE_DECLARATION, "kind", "FIELD", "ENUM_CONSTANT"),
         textContrast(CoverageEvidenceValue.Tag.DECLARATION_NAME, "spelling", "value", "other"),
         namedContrast(CoverageEvidenceValue.Tag.EXECUTABLE_DECLARATION, "kind", "METHOD", "CONSTRUCTOR"),
-        new SourceFieldContrast(CoverageEvidenceValue.Tag.EXECUTABLE_DECLARATION, "writtenModifiers", publicFlags, emptyFlags),
+        new SourceFieldContrast(Tag.EXECUTABLE_DECLARATION, "modifierHeader", neutralHeader(methodRange, located), neutralHeader(methodRange)),
         new SourceFieldContrast(CoverageEvidenceValue.Tag.EXECUTABLE_DECLARATION, "effectiveModifiers", publicFlags, emptyFlags),
         textContrast(CoverageEvidenceValue.Tag.DECLARATION_NAME, "spelling", "parameter", "other"),
         countContrast(CoverageEvidenceValue.Tag.PARAMETER, "annotations"),
         flagContrast(CoverageEvidenceValue.Tag.PARAMETER, "type", true),
         flagContrast(CoverageEvidenceValue.Tag.PARAMETER, "varArgs", false),
-        new SourceFieldContrast(CoverageEvidenceValue.Tag.PARAMETER, "writtenModifiers", finalFlags, emptyFlags),
+        new SourceFieldContrast(Tag.PARAMETER, "modifierHeader", neutralHeader(parameterRange, located), neutralHeader(parameterRange)),
         new SourceFieldContrast(CoverageEvidenceValue.Tag.PARAMETER, "effectiveModifiers", finalFlags, emptyFlags),
         textContrast(CoverageEvidenceValue.Tag.LOCAL_DECLARATION, "name", "local", "other"),
-        new SourceFieldContrast(CoverageEvidenceValue.Tag.LOCAL_DECLARATION, "writtenModifiers",
-            new CoverageEvidenceValue.Sequence(List.of(new CoverageEvidenceValue.Text("final"))), emptyFlags),
+        new SourceFieldContrast(Tag.LOCAL_DECLARATION, "modifierHeader", neutralHeader(localRange, located), neutralHeader(localRange)),
         textContrast(CoverageEvidenceValue.Tag.TYPE_PARAMETER, "name", "T", "U"),
         countContrast(CoverageEvidenceValue.Tag.TYPE_PARAMETER, "ordinal"),
         countContrast(CoverageEvidenceValue.Tag.TYPE_PARAMETER, "bounds"),
@@ -175,6 +203,18 @@ class JavaCoverageAdmissionTest {
 
   private static SourceFieldContrast flagContrast(CoverageEvidenceValue.Tag tag, String field, boolean expected) {
     return new SourceFieldContrast(tag, field, new CoverageEvidenceValue.Flag(expected), new CoverageEvidenceValue.Flag(!expected));
+  }
+
+  private static SourceSpan modifierRange(String declaration, String keywords) {
+    var source = SourceFile.fromContent(capturedPath(Path.of("Example.java")), FIELD_CONTRAST_SOURCE);
+    var start = source.content().indexOf(declaration);
+    assertEquals(keywords, source.content().substring(start, start + keywords.length()));
+    return new SourceSpan(source.sourceFileKey(), start, start + keywords.length());
+  }
+
+  private static Structure neutralHeader(SourceSpan extent, CoverageEvidenceValue... slots) {
+    return new Structure(Tag.MODIFIER_HEADER, List.of(new Field("shared", new Flag(false)),
+        new Field("extent", new OptionalValue(Optional.of(new Origin(extent)))), new Field("slots", new Sequence(List.of(slots)))));
   }
 
   private record SourceFieldContrast(CoverageEvidenceValue.Tag tag, String field, CoverageEvidenceValue expected, CoverageEvidenceValue forged) {
@@ -623,8 +663,7 @@ class JavaCoverageAdmissionTest {
     assertTrue(input.diagnostics().isEmpty(), () -> input.diagnostics().toString());
     assertEquals(FeatureContextOutcome.Mode.FACTS, selected.support().mode());
     assertEquals(Optional.of(List.of("final", "private")), selected.encounteredValue().orElseThrow().items().getFirst().modifierFlags());
-    assertTrue(component.writtenModifiers().isEmpty());
-    assertTrue(canonical.writtenModifiers().isEmpty());
+    assertEquals(ModifierHeader.EMPTY, component.modifierHeader());
     assertEquals(canonical.backingFieldKey(), Optional.of(field.fieldKey()));
     assertEquals(List.of("final", "private"), field.modifiers().stream().sorted().toList());
   }
@@ -638,7 +677,7 @@ class JavaCoverageAdmissionTest {
     var original = owner.children(SyntaxRole.RECORD_COMPONENT).getFirst();
     var component = original.value(SyntaxValue.RecordComponentDeclaration.class);
     var counterparts = component.counterparts();
-    var changedValue = new SyntaxValue.RecordComponentDeclaration(component.name(), component.ownerKey(), component.ordinal(), component.writtenModifiers(),
+    var changedValue = new RecordComponentDeclaration(component.name(), component.ownerKey(), component.ordinal(), component.modifierHeader(),
         component.effectiveModifiers(), component.declaredType(), component.annotations(), component.varArgs(),
         new SyntaxValue.RecordComponentDeclaration.Counterparts("type:Foreign#field:component", counterparts.accessorKey(), counterparts.canonicalParameterKey(),
             counterparts.accessorImplicit(), counterparts.canonicalParameterDerived()));

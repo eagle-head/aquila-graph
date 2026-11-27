@@ -39,7 +39,7 @@ public final class CoverageContextIndex {
   private final Map<String, Map<SourceOwnerPath, WrittenExpressionRegion>> regions;
   private final Map<String, Map<SourceOwnerPath, List<SyntaxNode>>> normalizedRootCandidates;
   private final WrittenOperandPaths writtenOperands;
-  private final AuxiliaryWrittenSelectors.Index auxiliaryOccurrences;
+  private final AuxiliaryBodyOrigins.Index auxiliaryOccurrences;
 
   /**
    * Indexes immutable obligations and optional normalized root candidates for one input.
@@ -98,8 +98,8 @@ public final class CoverageContextIndex {
                 .computeIfAbsent(normalized.region().compilerOwner(), ignored -> new ArrayList<>()).add(node))));
     roots.replaceAll((source, values) -> freeze(values));
     normalizedRootCandidates = Map.copyOf(roots);
-    auxiliaryOccurrences = aggregate.map(value -> AuxiliaryWrittenSelectors.index(value, inventory, this))
-        .orElse(AuxiliaryWrittenSelectors.Index.EMPTY);
+    auxiliaryOccurrences = aggregate.map(value -> AuxiliaryBodyOrigins.index(value, inventory, this))
+        .orElse(AuxiliaryBodyOrigins.Index.EMPTY);
   }
 
   /**
@@ -133,7 +133,7 @@ public final class CoverageContextIndex {
     return Optional.of(leaf.stream().toList());
   }
 
-  AuxiliaryWrittenSelectors.Index auxiliaryWrittenSelectors() {
+  AuxiliaryBodyOrigins.Index auxiliaryBodyOrigins() {
     return auxiliaryOccurrences;
   }
 

@@ -12,6 +12,10 @@ import java.util.Set;
 import org.aquilagraph.identity.api.InputSnapshot;
 import org.aquilagraph.identity.api.SourceFile;
 import org.aquilagraph.identity.api.SourceSpan;
+import org.aquilagraph.source.api.ModifierHeader.Slot;
+import org.aquilagraph.source.api.SyntaxType.NotApplicable;
+import org.aquilagraph.source.api.SyntaxValue.ModifierKeyword;
+import org.aquilagraph.source.api.SyntaxValue.TypeDeclaration;
 
 final class MethodDecisionFixtures {
   static final String METHOD = "method";
@@ -52,10 +56,11 @@ final class MethodDecisionFixtures {
         new SyntaxValue.PrimitiveType(declaredType.category()), List.of(), Optional.empty(),
         new SourceSpan(SOURCE, 20, 23));
     var fieldValue = new SyntaxValue.VariableDeclaration("field", "owner", SOURCE_FIELD, SyntaxValue.VariableDeclaration.Kind.FIELD,
-        modifiers, modifiers, declaredType, 0, true, initializer, false, 0, false, List.of());
+        new ModifierHeader(false, Optional.of(new SourceSpan(SOURCE, 14, 20)), List.of(Slot.LOCATED)), modifiers, declaredType, 0, true, initializer, false, 0, false, List.of());
+    var keyword = SyntaxNode.source(SOURCE, fieldPath.child(SyntaxRole.MODIFIER_KEYWORD, 0), JavaSourceKind.MODIFIER_KEYWORD, SyntaxKind.MODIFIER_KEYWORD, NotApplicable.INSTANCE, new ModifierKeyword(JavaDeclarationModifier.STATIC), List.of(), Optional.empty(), new SourceSpan(SOURCE, 14, 20));
     var field = SyntaxNode.source(SOURCE, fieldPath, JavaSourceKind.VARIABLE, SyntaxKind.FIELD_DECLARATION, SyntaxType.NotApplicable.INSTANCE,
-        fieldValue, List.of(new SyntaxChild(SyntaxRole.DECLARED_TYPE, 0, typeUse)), Optional.empty(), new SourceSpan(SOURCE, 14, 31));
-    var typeValue = new SyntaxValue.TypeDeclaration("Owner", "owner", Set.of(), Set.of(),
+        fieldValue, List.of(new SyntaxChild(SyntaxRole.MODIFIER_KEYWORD, 0, keyword), new SyntaxChild(SyntaxRole.DECLARED_TYPE, 0, typeUse)), Optional.empty(), new SourceSpan(SOURCE, 14, 31));
+    var typeValue = new TypeDeclaration("Owner", "owner", ModifierHeader.EMPTY, Set.of(),
         new SyntaxValue.TypeDeclaration.Shape(0, 0, false, 0, 0, 0, 1));
     var typeNode = SyntaxNode.source(SOURCE, typePath, JavaSourceKind.CLASS, SyntaxKind.TYPE_DECLARATION, SyntaxType.NotApplicable.INSTANCE,
         typeValue, List.of(new SyntaxChild(SyntaxRole.MEMBER, 0, field)), Optional.empty(), new SourceSpan(SOURCE, 0, content.length()));

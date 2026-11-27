@@ -52,7 +52,7 @@ class SourceSubjectReportTest {
         && node.invocationName() == InvocationName.Unknown.INSTANCE).toList();
     assertEquals(1, calls.size());
     var call = calls.getFirst();
-    var expected = List.of("Qualification: SOURCE STRUCTURAL_COVERAGE_GAP", "  Profile: \"java-source-bounded/5\"",
+    var expected = List.of("Qualification: SOURCE STRUCTURAL_COVERAGE_GAP", "  Profile: \"java-source-bounded/6\"",
         "  Role: SOURCE_FORM", "  Subject: \"" + call.nodeId() + "\"", "  Subject kind: NODE",
         "  Subject source file: \"" + call.sourceFileKey() + "\"");
     assertTrue(Collections.indexOfSubList(streams.errorLines(), expected) >= 0, streams::errorText);

@@ -105,6 +105,7 @@ public record SyntaxAnalysisInput(InputSnapshot snapshot, AnalysisEnvironmentSna
       MethodSelectorAdmission.validate(value, contexts);
       DeclarationNameAdmission.validate(value, contexts);
       ImportNameAdmission.validate(value, contexts);
+      ModifierHeaderAdmission.validate(value, contexts, evidence.writtenInventory());
       MemberSelectorAdmission.validate(value, contexts, evidence.writtenInventory());
     });
     ModuleServiceFacts.validateKnownOperands(evidence, facts);

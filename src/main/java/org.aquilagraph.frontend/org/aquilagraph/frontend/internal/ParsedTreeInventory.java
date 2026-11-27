@@ -44,7 +44,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import javax.lang.model.element.Modifier;
 import org.aquilagraph.identity.api.SourceFile;
 import org.aquilagraph.source.api.NormalizedExpressionCorrespondence;
 import org.aquilagraph.identity.api.SourceSpan;
@@ -66,6 +65,7 @@ final class ParsedTreeInventory {
   private final Map<Tree, MemberNameEvidence> memberNames;
   private final Map<Tree, DeclarationNameEvidence> declarationNames;
   private final Map<Tree, List<Expression>> writtenExpressions;
+  private final ParsedModifierHeaders parsedHeaders;
   private final JavaSourceEvidence expressionEvidence;
   private final Set<Tree> writtenTrees;
   private final Map<AnnotationTree, SyntaxValue.Annotation> annotations;
@@ -74,7 +74,6 @@ final class ParsedTreeInventory {
   private final Map<AnnotationTree, List<WrittenAnnotationArgument>> capturedArguments;
   private final Map<Tree, List<AnnotationTree>> annotationsByOwner;
   private final Map<VariableTree, List<AnnotationTree>> variableAnnotationAttachments;
-  private final Map<ModifiersTree, Set<Modifier>> capturedModifiers;
   private final Map<Tree, List<ParsedSourceOwner>> capturedOwners;
   private final Map<VariableTree, Boolean> inferredVariableTypes;
   private final Map<LambdaExpressionTree, SyntaxValue.Lambda> lambdaForms;
@@ -86,13 +85,14 @@ final class ParsedTreeInventory {
   private ParsedTreeInventory(Set<Tree> writtenTrees, Map<AnnotationTree, SyntaxValue.Annotation> annotations,
       Map<AnnotationTree, TreePath> annotationTypePaths, Map<AnnotationTree, TreePath> annotationPaths,
       Map<AnnotationTree, List<WrittenAnnotationArgument>> annotationArguments, Map<Tree, List<AnnotationTree>> annotationsByOwner,
-      Map<VariableTree, List<AnnotationTree>> variableAnnotations, Map<ModifiersTree, Set<Modifier>> modifiers,
-      Map<Tree, List<ParsedSourceOwner>> owners, Map<VariableTree, Boolean> inferredTypes,
-      Map<LambdaExpressionTree, SyntaxValue.Lambda> lambdas, Map<VariableTree, LocalBindingEvidence.TypeForm> parameterTypes,
-      Map<ClassTree, List<SourceSpan>> emptyDeclarations, Map<CompilationUnitTree, List<SourceSpan>> unitEmptyDeclarations,
-      Map<CompilationUnitTree, SourceFile> sources, Map<CompilationUnitTree, JavaSourceTokens> tokens,
-      Map<MethodInvocationTree, List<ParsedInvocationSelector>> selectors, Map<Tree, DeclarationNameEvidence> declarationNames,
-      Map<Tree, MemberNameEvidence> memberNames, JavaSourceEvidence evidence) {
+      Map<VariableTree, List<AnnotationTree>> variableAnnotations, Map<Tree, List<ParsedSourceOwner>> owners,
+      Map<VariableTree, Boolean> inferredTypes, Map<LambdaExpressionTree, SyntaxValue.Lambda> lambdas,
+      Map<VariableTree, LocalBindingEvidence.TypeForm> parameterTypes, Map<ClassTree, List<SourceSpan>> emptyDeclarations,
+      Map<CompilationUnitTree, List<SourceSpan>> unitEmptyDeclarations, Map<CompilationUnitTree, SourceFile> sources,
+      Map<CompilationUnitTree, JavaSourceTokens> tokens, Map<MethodInvocationTree, List<ParsedInvocationSelector>> selectors,
+      Map<Tree, DeclarationNameEvidence> declarationNames, Map<Tree, MemberNameEvidence> memberNames, ParsedModifierHeaders modifierHeaders,
+      JavaSourceEvidence evidence) {
+    parsedHeaders = modifierHeaders;
     this.declarationNames = declarationNames;
     this.memberNames = memberNames;
     this.sourceTokens = tokens;
@@ -105,7 +105,6 @@ final class ParsedTreeInventory {
     this.capturedArguments = annotationArguments;
     this.annotationsByOwner = annotationsByOwner;
     this.variableAnnotationAttachments = variableAnnotations;
-    this.capturedModifiers = modifiers;
     this.capturedOwners = owners;
     this.inferredVariableTypes = inferredTypes;
     this.lambdaForms = lambdas;
@@ -128,7 +127,6 @@ final class ParsedTreeInventory {
     var annotationArguments = new IdentityHashMap<AnnotationTree, List<WrittenAnnotationArgument>>();
     var annotationsByOwner = new IdentityHashMap<Tree, List<AnnotationTree>>();
     var variableAnnotations = new IdentityHashMap<VariableTree, List<AnnotationTree>>();
-    var modifiers = new IdentityHashMap<ModifiersTree, Set<Modifier>>();
     var owners = new IdentityHashMap<Tree, List<ParsedSourceOwner>>();
     var inferredTypes = new IdentityHashMap<VariableTree, Boolean>();
     var lambdas = new IdentityHashMap<LambdaExpressionTree, SyntaxValue.Lambda>();
@@ -185,16 +183,16 @@ final class ParsedTreeInventory {
         unitEmptyDeclarations.put(unit, captureUnitEmptyDeclarations(unit, source, evidence, tokens));
       });
       scanUnit(unit, unitSource, evidence, writtenTrees, annotations, annotationTypePaths, annotationPaths, annotationArguments,
-          annotationsByOwner, variableAnnotations, modifiers, inferredTypes, emptyDeclarations, tokens);
+          annotationsByOwner, variableAnnotations, inferredTypes, emptyDeclarations, tokens);
     }
     return new ParsedTreeInventory(writtenTrees, Collections.unmodifiableMap(annotations), Collections.unmodifiableMap(annotationTypePaths),
         Collections.unmodifiableMap(annotationPaths), Collections.unmodifiableMap(annotationArguments),
         Collections.unmodifiableMap(annotationsByOwner), Collections.unmodifiableMap(variableAnnotations),
-        Collections.unmodifiableMap(modifiers), Collections.unmodifiableMap(owners), Collections.unmodifiableMap(inferredTypes),
-        Collections.unmodifiableMap(lambdas), Collections.unmodifiableMap(parameterTypes), Collections.unmodifiableMap(emptyDeclarations),
+        Collections.unmodifiableMap(owners), Collections.unmodifiableMap(inferredTypes), Collections.unmodifiableMap(lambdas),
+        Collections.unmodifiableMap(parameterTypes), Collections.unmodifiableMap(emptyDeclarations),
         Collections.unmodifiableMap(unitEmptyDeclarations), Collections.unmodifiableMap(capturedSources),
         Collections.unmodifiableMap(tokenViews), Collections.unmodifiableMap(selectors), Collections.unmodifiableMap(names),
-        Collections.unmodifiableMap(selectedNames), evidence);
+        Collections.unmodifiableMap(selectedNames), new ParsedModifierHeaders(topology, tokenViews, evidence), evidence);
   }
 
   private static boolean withinTypeOnlyQualifier(TreePath path) {
@@ -208,6 +206,10 @@ final class ParsedTreeInventory {
       }
     }
     return false;
+  }
+
+  ParsedModifierHeaders modifierHeaders() {
+    return parsedHeaders;
   }
 
   Optional<MemberNameEvidence> memberName(Tree tree) {
@@ -367,8 +369,7 @@ final class ParsedTreeInventory {
       Map<AnnotationTree, SyntaxValue.Annotation> annotations, Map<AnnotationTree, TreePath> annotationTypePaths,
       Map<AnnotationTree, TreePath> annotationPaths, Map<AnnotationTree, List<WrittenAnnotationArgument>> annotationArguments,
       Map<Tree, List<AnnotationTree>> annotationsByOwner, Map<VariableTree, List<AnnotationTree>> variableAnnotations,
-      Map<ModifiersTree, Set<Modifier>> modifiers, Map<VariableTree, Boolean> inferredTypes,
-      Map<ClassTree, List<SourceSpan>> emptyDeclarations, JavaSourceTokens tokenView) {
+      Map<VariableTree, Boolean> inferredTypes, Map<ClassTree, List<SourceSpan>> emptyDeclarations, JavaSourceTokens tokenView) {
     var tokens = tokenView.all();
     var scanner = new TreePathScanner<Void, Void>() {
       @Override
@@ -434,12 +435,6 @@ final class ParsedTreeInventory {
       }
 
       @Override
-      public Void visitModifiers(ModifiersTree tree, Void unused) {
-        modifiers.put(tree, Set.copyOf(tree.getFlags()));
-        return super.visitModifiers(tree, null);
-      }
-
-      @Override
       public Void visitVariable(VariableTree variable, Void unused) {
         variableAnnotations.put(variable, List.copyOf(variable.getModifiers().getAnnotations()));
         inferredTypes.put(variable, variable.getType() == null);
@@ -467,14 +462,6 @@ final class ParsedTreeInventory {
 
   List<AnnotationTree> ownerAnnotations(Tree owner) {
     return List.copyOf(annotationsByOwner.getOrDefault(Objects.requireNonNull(owner), List.of()));
-  }
-
-  Set<Modifier> writtenModifiers(ModifiersTree owner) {
-    var flags = capturedModifiers.get(Objects.requireNonNull(owner, "owner"));
-    if (flags == null) {
-      throw new IllegalArgumentException("Written modifier evidence requires an actual parsed modifier owner");
-    }
-    return flags;
   }
 
   Optional<WrittenSourceAssociation> sourceAssociation(SyntaxNode node, Tree tree) {

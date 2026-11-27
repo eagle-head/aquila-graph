@@ -1,5 +1,7 @@
 package org.aquilagraph.source.internal;
 
+import org.aquilagraph.source.api.SyntaxValue.ReceiverParameter;
+
 import org.aquilagraph.source.api.SyntaxValue.ImportDeclaration;
 import org.aquilagraph.source.api.SyntaxValue.ImportIdentifier;
 
@@ -156,6 +158,11 @@ import org.aquilagraph.source.api.MethodSelectorEvidence;
 import org.aquilagraph.source.api.DecimalMinimumOperand;
 import org.aquilagraph.source.api.CompilerExpressionAnchor;
 import org.aquilagraph.source.api.WrittenTypeEvidence;
+import org.aquilagraph.source.api.ModifierEncounter;
+import org.aquilagraph.source.api.ModifierHeader;
+import org.aquilagraph.source.api.ModifierHeader.Slot;
+import org.aquilagraph.source.api.SyntaxValue.LocalDeclaration;
+import org.aquilagraph.source.api.SyntaxValue.ModifierKeyword;
 
 /** Closed retained-value tags and ordered public components. */
 final class AstValueSchema {
@@ -200,7 +207,7 @@ final class AstValueSchema {
   private static final String TYPE_FIELD = "type";
   private static final String VALUE_FIELD = "value";
   private static final String VAR_ARGS_FIELD = "varArgs";
-  private static final String WRITTEN_MODIFIERS_FIELD = "writtenModifiers";
+  private static final String MODIFIER_HEADER_FIELD = "modifierHeader";
   private static final Map<Class<?>, Shape> BY_TYPE;
   private static final Map<String, Shape> BY_TAG;
 
@@ -351,8 +358,7 @@ final class AstValueSchema {
         ORIGINS_FIELD);
     record(types, JavaProgram.class, "java-program", "types");
     record(types, JavaRecordComponent.class, "java-record-component", "componentKey", OWNER_TYPE_KEY_FIELD, ORDINAL_FIELD, NAME_FIELD,
-        "staticType", WRITTEN_MODIFIERS_FIELD, EFFECTIVE_MODIFIERS_FIELD, VAR_ARGS_FIELD, "accessorKey", "backingFieldKey",
-        "canonicalParameterKey", ORIGIN_FIELD);
+        "staticType", EFFECTIVE_MODIFIERS_FIELD, VAR_ARGS_FIELD, "accessorKey", "backingFieldKey", "canonicalParameterKey", ORIGIN_FIELD);
     enumeration(types, JavaSourceKind.class, "java-source-kind");
     record(types, JavaSynthesizedDeclaration.class, "java-synthesized-declaration", DECLARATION_KEY_FIELD, OWNER_TYPE_KEY_FIELD,
         KIND_FIELD);
@@ -405,7 +411,7 @@ final class AstValueSchema {
     record(types, JavaTypeDeclarationIdentity.class, "java-type-declaration-identity", "moduleName", "binaryName");
     record(types, SyntaxValue.ModuleTypeReference.class, "syntax-value/module-type-reference", NAME_FIELD);
     record(types, SourceContext.class, "source-context", ADDRESS_FIELD, "feature", ORIGINS_FIELD, "writtenValue", "requiresAttribution",
-        "declarationName", "memberName");
+        "declarationName", "memberName", "modifierEncounters");
     record(types, MemberNameEvidence.class, "member-name-evidence", SPELLING_FIELD, ORIGIN_FIELD);
     record(types, DeclarationNameEvidence.class, "declaration-name-evidence", "role", SPELLING_FIELD, ORIGIN_FIELD);
     enumeration(types, SourceContext.Partition.class, "source-context/partition");
@@ -467,7 +473,7 @@ final class AstValueSchema {
     enumeration(types, SyntaxValue.CompilationUnitRange.class, "syntax-value/compilation-unit-range");
     record(types, SyntaxValue.QualifiedName.class, "syntax-value/qualified-name", "components");
     record(types, SyntaxValue.StatementLabel.class, "syntax-value/statement-label", NAME_FIELD);
-    record(types, SyntaxValue.LocalDeclaration.class, "syntax-value/local-declaration", NAME_FIELD, "writtenType", WRITTEN_MODIFIERS_FIELD,
+    record(types, LocalDeclaration.class, "syntax-value/local-declaration", NAME_FIELD, "writtenType", MODIFIER_HEADER_FIELD,
         "bindingEvidence");
     record(types, LocalBindingEvidence.class, "local-binding-evidence", "declarationKey", "typeForm", "context", "initialized",
         "annotations", "sharedAnnotationKeys");
@@ -495,6 +501,10 @@ final class AstValueSchema {
     record(types, SyntaxValue.FieldAccess.class, "syntax-value/field-access", NAME_FIELD, "receiver");
     record(types, SyntaxValue.Invocation.class, "syntax-value/invocation", "unlocatedName", FORM_FIELD, "semantics");
     record(types, SyntaxValue.SelectedMember.class, "syntax-value/selected-member", NAME_FIELD, "packageQualifier");
+    record(types, ModifierHeader.class, "modifier-header", "shared", "extent", "slots");
+    record(types, Slot.class, "modifier-slot", "verified", "unlocated");
+    record(types, ModifierEncounter.class, "modifier-encounter", "keyword", ORIGIN_FIELD);
+    record(types, ModifierKeyword.class, "syntax-value/modifier-keyword", "keyword");
     record(types, SyntaxValue.MemberName.class, "syntax-value/member-name", SPELLING_FIELD);
     record(types, SyntaxValue.DeclarationName.class, "syntax-value/declaration-name", SPELLING_FIELD);
     record(types, SyntaxValue.MethodName.class, "syntax-value/method-name", SPELLING_FIELD);
@@ -561,20 +571,19 @@ final class AstValueSchema {
     value(types, SyntaxValue.AnnotationArgument.class, "syntax-value/annotation-argument", "explicitName", "selectedElementKey",
         VALUE_FIELD);
     value(types, SyntaxValue.TypeDeclaration.class, "syntax-value/type-declaration", NAME_FIELD, DECLARATION_KEY_FIELD,
-        WRITTEN_MODIFIERS_FIELD, EFFECTIVE_MODIFIERS_FIELD, "shape");
+        MODIFIER_HEADER_FIELD, EFFECTIVE_MODIFIERS_FIELD, "shape");
     value(types, SyntaxValue.VariableDeclaration.class, "syntax-value/variable-declaration", NAME_FIELD, OWNER_KEY_FIELD,
-        DECLARATION_KEY_FIELD, KIND_FIELD, WRITTEN_MODIFIERS_FIELD, EFFECTIVE_MODIFIERS_FIELD, "declaredType", ANNOTATIONS_FIELD,
-        TYPE_FIELD, "initializer", "argumentList", ARGUMENTS_FIELD, "constantBody", "sharedDeclaratorKeys");
+        DECLARATION_KEY_FIELD, KIND_FIELD, MODIFIER_HEADER_FIELD, EFFECTIVE_MODIFIERS_FIELD, "declaredType", ANNOTATIONS_FIELD, TYPE_FIELD,
+        "initializer", "argumentList", ARGUMENTS_FIELD, "constantBody", "sharedDeclaratorKeys");
     value(types, SyntaxValue.RecordComponentDeclaration.class, "syntax-value/record-component-declaration", NAME_FIELD, OWNER_KEY_FIELD,
-        ORDINAL_FIELD, WRITTEN_MODIFIERS_FIELD, EFFECTIVE_MODIFIERS_FIELD, "declaredType", ANNOTATIONS_FIELD, VAR_ARGS_FIELD,
-        "counterparts");
+        ORDINAL_FIELD, MODIFIER_HEADER_FIELD, EFFECTIVE_MODIFIERS_FIELD, "declaredType", ANNOTATIONS_FIELD, VAR_ARGS_FIELD, "counterparts");
     value(types, SyntaxValue.TypeParameterDeclaration.class, "syntax-value/type-parameter-declaration", NAME_FIELD, OWNER_KEY_FIELD,
         ORDINAL_FIELD, ANNOTATIONS_FIELD, BOUNDS_FIELD, "upperBound");
     value(types, SyntaxValue.ExecutableDeclaration.class, "syntax-value/executable-declaration", "unlocatedName", OWNER_KEY_FIELD,
-        DECLARATION_KEY_FIELD, KIND_FIELD, WRITTEN_MODIFIERS_FIELD, EFFECTIVE_MODIFIERS_FIELD, "shape", "attributedHeader");
+        DECLARATION_KEY_FIELD, KIND_FIELD, MODIFIER_HEADER_FIELD, EFFECTIVE_MODIFIERS_FIELD, "shape", "attributedHeader");
     value(types, SyntaxValue.ParameterDeclaration.class, "syntax-value/parameter-declaration", DECLARATION_KEY_FIELD, "unlocatedName",
-        WRITTEN_MODIFIERS_FIELD, EFFECTIVE_MODIFIERS_FIELD, ANNOTATIONS_FIELD, TYPE_FIELD, VAR_ARGS_FIELD);
-    value(types, SyntaxValue.ReceiverParameter.class, "syntax-value/receiver-parameter", OWNER_KEY_FIELD, WRITTEN_MODIFIERS_FIELD,
+        MODIFIER_HEADER_FIELD, EFFECTIVE_MODIFIERS_FIELD, ANNOTATIONS_FIELD, TYPE_FIELD, VAR_ARGS_FIELD);
+    value(types, ReceiverParameter.class, "syntax-value/receiver-parameter", OWNER_KEY_FIELD, MODIFIER_HEADER_FIELD,
         EFFECTIVE_MODIFIERS_FIELD, ANNOTATIONS_FIELD);
     value(types, SyntaxValue.SourceSymbol.class, "syntax-value/source-symbol", NAME_FIELD);
     value(types, SyntaxValue.InferredRecordType.class, "syntax-value/inferred-record-type", NAME_FIELD);

@@ -73,7 +73,7 @@ class CommandReportPresentationTest {
     // Assert
     assertEquals(CommandExitPolicy.EXIT_REJECTED, exitCode);
     assertEquals(List.of("Run: \"" + run.identity().key() + "\"", "Software version: unavailable", "Completion: REJECTED",
-        "Java release: 25", "Java source files: 0", "AST: UNAVAILABLE", "AST profile: \"java-source-bounded/5\"",
+        "Java release: 25", "Java source files: 0", "AST: UNAVAILABLE", "AST profile: \"java-source-bounded/6\"",
         "CFG: UNAVAILABLE", "CFG profile: \"java-cfg-bounded/1\"", "CFG graph model: \"java-cfg/3\"",
         "CFG selection: ALL_BODIES", "CFG binding: UNBOUND", "Repository: NOT_REQUESTED", "Publication intent: DO_NOT_SAVE", "Publication subject: unavailable", "Commit knowledge: NOT_STARTED"), streams.outputLines());
     assertEquals(1, streams.errorLines().stream().filter(line -> line.equals("Diagnostic: \"" + CliTestFixtures.errorDiagnostic().diagnosticKey() + "\"")).count());
@@ -249,7 +249,7 @@ class CommandReportPresentationTest {
     // Assert
     assertEquals(CommandExitPolicy.EXIT_COMPLETED, code);
     var expectedOutput = new ArrayList<>(List.of("Run: \"" + run.identity().key() + "\"", "Software version: \"" + source.identity().softwareSignature() + "\"",
-        "Completion: COMPLETE", "Java release: 25", "Java source files: 1", "AST: COMPLETE", "AST profile: \"java-source-bounded/5\"",
+        "Completion: COMPLETE", "Java release: 25", "Java source files: 1", "AST: COMPLETE", "AST profile: \"java-source-bounded/6\"",
         "CFG: COMPLETE", "CFG profile: \"java-cfg-bounded/1\"", "CFG graph model: \"java-cfg/3\"", "CFG selection: METHODS",
         "CFG binding: \"" + source.identity().astResultKey() + "\"", "Selected method: \"" + last + "\"", "Selected method: \"" + first + "\"",
         "Java types: 1", "Java methods: 3", "Analyzed method bodies: 2", "CFG operations: 0", "CFG nodes: 4", "CFG edges: 2",
@@ -283,7 +283,7 @@ class CommandReportPresentationTest {
     var ast = run.representation().ast().result().orElseThrow();
     var key = ast.program().methods().getFirst().methodKey();
     var result = new ArrayList<>(List.of("Run: \"" + run.identity().key() + "\"", "Software version: \"" + SoftwareVersion.from(ast.snapshot(), ast.environment()).signature() + "\"",
-        "Completion: " + completion, "Java release: 25", "Java source files: 1", "AST: COMPLETE", "AST profile: \"java-source-bounded/5\"",
+        "Completion: " + completion, "Java release: 25", "Java source files: 1", "AST: COMPLETE", "AST profile: \"java-source-bounded/6\"",
         "CFG: COMPLETE", "CFG profile: \"java-cfg-bounded/1\"", "CFG graph model: \"java-cfg/3\"", "CFG selection: ALL_BODIES",
         "CFG binding: \"" + ast.identity().astResultKey() + "\"", "Selected method: \"" + key + "\"", "Java types: 1", "Java methods: 1",
         "Analyzed method bodies: 1", "CFG operations: 0", "CFG nodes: 2", "CFG edges: 1", "Method CFG: \"" + key + "\" AVAILABLE",

@@ -10,6 +10,8 @@ import org.aquilagraph.source.api.DeclarationTypeEvidence;
 import org.aquilagraph.source.api.JavaAstAggregate;
 import org.aquilagraph.source.api.SyntaxSourceContribution;
 import org.aquilagraph.source.api.WrittenSourceAssociation;
+import org.aquilagraph.source.admission.AnnotationApplicationContext;
+import org.aquilagraph.source.admission.SharedVariableDeclarations;
 
 /** Runs source proofs in dependency order and publishes exactly one complete aggregate. */
 final class AggregateAdmission {
@@ -27,8 +29,9 @@ final class AggregateAdmission {
     EnclosingTypeAdmission.validate(topology.orderedNodes());
     var bindings = LexicalBindings.forAdmission(execution.allNodes(), execution.parents(), execution.owners(), declarations);
     bindings.validate();
+    var groups = new SharedVariableDeclarations(topology.orderedNodes());
     var semanticEdges = SourceSemanticValidation.validate(topology.semanticEdges(), topology.nodes(), topology.parents(),
-        declarations.executables(), bindings);
+        declarations.executables(), bindings, new AnnotationApplicationContext(topology.orderedNodes(), groups));
     var declarationPaths = new AttributedDeclarationPaths(List.copyOf(memberOrders.values()), declarations, associations);
     ExecutionAttributionValidation.validate(execution.regions(), topology.nodes(), execution.parents(), declarations, writtenOccurrences,
         associations.values(), declarationPaths);
@@ -41,6 +44,6 @@ final class AggregateAdmission {
       facts.put(key, region.facts());
     }
     return new AdmittedJavaAstAggregate(snapshot, topology.roots(), topology.orderedNodes(), topology.nodes(), topology.structuralEdges(),
-        semanticEdges, facts, memberOrders, decisions, associations, declarationTypes);
+        semanticEdges, facts, memberOrders, decisions, associations, declarationTypes, groups);
   }
 }

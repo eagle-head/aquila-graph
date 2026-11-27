@@ -39,6 +39,7 @@ import org.junit.jupiter.api.DynamicTest;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import java.util.stream.Collectors;
 
 class NestedDeclarationAstTest {
   @TempDir Path directory;
@@ -99,9 +100,9 @@ class NestedDeclarationAstTest {
     assertEquals(AstCompletion.COMPLETE, retained.completion(), details(retained));
     assertEquals(List.of(JavaSourceKind.CLASS, JavaSourceKind.INTERFACE, JavaSourceKind.RECORD, JavaSourceKind.ENUM), declarations.stream().map(node -> node.sourceKind()).toList());
     assertEquals(List.of("Local", "Contract", "Entry", "Choice"), declarations.stream().map(node -> node.value(SyntaxValue.TypeDeclaration.class).name()).toList());
-    assertEquals(List.of(JavaTypeModifier.FINAL), declarations.getFirst().value(SyntaxValue.TypeDeclaration.class).writtenModifiers().stream().toList());
+    assertEquals(List.of(JavaTypeModifier.FINAL), declarations.getFirst().writtenModifiers().orElseThrow().stream().map(word -> JavaTypeModifier.valueOf(word.name())).collect(Collectors.toUnmodifiableSet()).stream().toList());
     for (var declaration : declarations.subList(1, declarations.size())) {
-      assertTrue(declaration.value(SyntaxValue.TypeDeclaration.class).writtenModifiers().isEmpty());
+      assertTrue(declaration.writtenModifiers().orElseThrow().stream().map(word -> JavaTypeModifier.valueOf(word.name())).collect(Collectors.toUnmodifiableSet()).isEmpty());
       assertTrue(declaration.value(SyntaxValue.TypeDeclaration.class).effectiveModifiers().contains(JavaTypeModifier.STATIC));
     }
     assertEquals("value", declarations.get(2).children(SyntaxRole.RECORD_COMPONENT).getFirst().value(SyntaxValue.RecordComponentDeclaration.class).name());

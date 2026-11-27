@@ -38,7 +38,7 @@ public record NormalizedExpressionCorrespondence(WrittenExpressionRegion region,
         && !annotation.ownerPath().equals(region.compilerOwner())) {
       throw new IllegalArgumentException("An annotation normalization anchor requires its exact physical source owner");
     }
-    Objects.requireNonNull(compilerKind, "compilerKind");
+    Objects.requireNonNull(compilerKind, "compilerKind").requireCompilerTreeKind();
     Objects.requireNonNull(compilerType, "compilerType");
     Objects.requireNonNull(derivedConstant, "derivedConstant");
     Objects.requireNonNull(derivedConstantExpression, "derivedConstantExpression");
@@ -109,7 +109,7 @@ public record NormalizedExpressionCorrespondence(WrittenExpressionRegion region,
     /** Requires explicit owner, category and range availability. */
     public Observation {
       Objects.requireNonNull(ownerPath, "ownerPath");
-      Objects.requireNonNull(sourceKind, "sourceKind");
+      Objects.requireNonNull(sourceKind, "sourceKind").requireCompilerTreeKind();
       Objects.requireNonNull(origin, "origin");
       Objects.requireNonNull(type, "type");
       Objects.requireNonNull(constant, "constant");

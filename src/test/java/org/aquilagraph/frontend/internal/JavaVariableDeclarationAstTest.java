@@ -85,7 +85,7 @@ class JavaVariableDeclarationAstTest {
         new JavaTypeIdentity(JavaTypeCategory.INT, "int", "int")),
         fields.stream().map(node -> node.value(SyntaxValue.VariableDeclaration.class).declaredType()).toList());
     assertEquals(List.of(Set.of(JavaDeclarationModifier.PRIVATE), Set.of(JavaDeclarationModifier.PROTECTED)),
-        fields.stream().map(node -> node.value(SyntaxValue.VariableDeclaration.class).writtenModifiers()).toList());
+        fields.stream().map(node -> Set.copyOf(node.writtenModifiers().orElseThrow())).toList());
     assertTrue(fields.stream().allMatch(node -> node.children(SyntaxRole.DECLARED_TYPE).size() == 1));
     assertEquals(modeledFields.fields().stream().map(field -> field.fieldKey()).toList(),
         fields.stream().map(node -> node.value(SyntaxValue.VariableDeclaration.class).declarationKey()).toList());
@@ -101,7 +101,7 @@ class JavaVariableDeclarationAstTest {
     assertEquals(List.of(false, true),
         constants.stream().map(node -> node.value(SyntaxValue.VariableDeclaration.class).constantBody()).toList());
     assertEquals(List.of(Set.of(), Set.of()),
-        constants.stream().map(node -> node.value(SyntaxValue.VariableDeclaration.class).writtenModifiers()).toList());
+        constants.stream().map(node -> Set.copyOf(node.writtenModifiers().orElseThrow())).toList());
     assertEquals(List.of(new JavaTypeIdentity(JavaTypeCategory.DECLARED, "Tone", "Tone"),
         new JavaTypeIdentity(JavaTypeCategory.DECLARED, "Tone", "Tone")),
         constants.stream().map(node -> node.value(SyntaxValue.VariableDeclaration.class).declaredType()).toList());

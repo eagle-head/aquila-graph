@@ -58,6 +58,7 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
+import org.aquilagraph.source.api.SyntaxValue.LocalDeclaration;
 
 class SourceQualificationWitnessTest {
   @TempDir Path directory;
@@ -298,7 +299,7 @@ class SourceQualificationWitnessTest {
               return node;
             }
             var binding = local.bindingEvidence().orElseThrow();
-            var value = new SyntaxValue.LocalDeclaration(local.name(), local.writtenType(), local.writtenModifiers(),
+            var value = new LocalDeclaration(local.name(), local.writtenType(), local.modifierHeader(),
                 unnamed ? Optional.empty() : Optional.of(new LocalBindingEvidence(Optional.empty(), binding.typeForm(), binding.context(),
                     binding.initialized(), binding.annotations(), binding.sharedAnnotationKeys())));
             var reference = unnamed ? node.semanticReference() : Optional.of(new SemanticReference(ReferenceKind.LOCAL,

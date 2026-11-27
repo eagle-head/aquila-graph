@@ -33,7 +33,7 @@ class PatternCodecTest {
     // Act
     var decoded = AstCodec.decode(AstCodec.encode(current), current.identity());
     // Assert
-    assertEquals("java-source/29", decoded.identity().sourceModelVersion());
+    assertEquals("java-source/30", decoded.identity().sourceModelVersion());
     assertEquals(current.identity(), decoded.identity());
     assertEquals(current.aggregate(), decoded.aggregate());
     assertEquals(AstCompletion.COMPLETE, decoded.completion());

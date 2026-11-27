@@ -6,7 +6,12 @@ import org.aquilagraph.source.api.JavaMethod;
 import org.aquilagraph.source.api.JavaType;
 import org.aquilagraph.source.api.JavaTypeReference;
 import org.aquilagraph.application.ProgramRepresentation;
-import org.aquilagraph.source.api.JavaProgram;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.aquilagraph.source.api.AstResult;
+import org.aquilagraph.source.api.SyntaxNode;
+import org.aquilagraph.source.api.SyntaxValue.RecordComponentDeclaration;
 
 /** Maps the analyzed Java program and its method analyses into a Neo4j projection. */
 final class Neo4jProgramMapper {
@@ -26,11 +31,14 @@ final class Neo4jProgramMapper {
     var programKey = StableId.sha256("program", runId);
     projection.node("Program", programKey, "typeCount", ast.program().types().size(), "astResultKey", ast.identity().astResultKey());
     projection.relate("HAS_PROGRAM", runId, programKey, "program");
-    mapTypes(programKey, ast.program(), projection);
+    mapTypes(programKey, ast, projection);
     controlFlowMapper.map(programKey, representation.cfg().orElseThrow().methods(), projection);
   }
 
-  private void mapTypes(String programKey, JavaProgram program, Neo4jProjectionBuilder projection) {
+  private void mapTypes(String programKey, AstResult ast, Neo4jProjectionBuilder projection) {
+    var program = ast.program();
+    var headers = ast.aggregate().nodes().stream().filter(node -> node.value() instanceof RecordComponentDeclaration)
+        .collect(Collectors.toMap(node -> node.value(RecordComponentDeclaration.class).declarationKey(), Function.identity()));
     for (var typePosition = 0; typePosition < program.types().size(); typePosition++) {
       var type = program.types().get(typePosition);
       projection.node("JavaType", type.typeKey(), "qualifiedName", type.qualifiedName(), Neo4jSchema.KIND_PROPERTY, type.kind().name(),
@@ -52,9 +60,10 @@ final class Neo4jProgramMapper {
       }
       for (var component : type.recordComponents()) {
         var properties = Neo4jProjectionBuilder.properties(NAME_PROPERTY, component.name(), Neo4jSchema.POSITION_PROPERTY,
-            component.ordinal(), "varArgs", component.varArgs(), "writtenModifiers",
-            component.writtenModifiers().stream().map(Enum::name).sorted().toList(), "effectiveModifiers",
+            component.ordinal(), "varArgs", component.varArgs(), "effectiveModifiers",
             component.effectiveModifiers().stream().map(Enum::name).sorted().toList());
+        Optional.ofNullable(headers.get(component.componentKey())).flatMap(SyntaxNode::writtenModifiers)
+            .ifPresent(words -> properties.put("writtenModifiers", words.stream().map(Enum::name).sorted().toList()));
         Neo4jTypeProperties.put(properties, "staticType", component.staticType());
         component.accessorKey().ifPresent(key -> properties.put("accessorKey", key));
         component.backingFieldKey().ifPresent(key -> properties.put("backingFieldKey", key));

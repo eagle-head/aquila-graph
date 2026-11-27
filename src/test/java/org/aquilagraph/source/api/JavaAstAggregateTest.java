@@ -1,11 +1,13 @@
 package org.aquilagraph.source.api;
 
+import org.aquilagraph.source.api.SyntaxValue.ExecutableDeclaration.ExecutableKind;
+import org.aquilagraph.source.api.SyntaxValue.ExecutableDeclaration.HeaderShape;
+
 import static org.aquilagraph.testsupport.TestLocations.capturedAbsolute;
 import static org.aquilagraph.testsupport.TestLocations.capturedPath;
 
 import java.util.Optional;
 import java.util.List;
-
 
 import org.aquilagraph.source.admission.AnnotationApplicationContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,6 +29,8 @@ import org.aquilagraph.identity.api.SourceFile;
 import org.aquilagraph.identity.api.SourceSpan;
 import org.aquilagraph.source.api.SyntaxSemanticTarget.Declaration;
 import org.junit.jupiter.api.Test;
+import org.aquilagraph.source.api.SyntaxValue.LocalDeclaration;
+import org.aquilagraph.source.api.SyntaxValue.TypeDeclaration;
 
 class JavaAstAggregateTest {
   private static final String CONTENT = "0123456789";
@@ -163,7 +167,7 @@ class JavaAstAggregateTest {
     // Act
     var error = assertThrows(IllegalArgumentException.class, () -> new SyntaxValue.ExecutableDeclaration(Optional.of("value"),
         "type:Owned", "type:Owned#value()", SyntaxValue.ExecutableDeclaration.ExecutableKind.METHOD,
-        Set.of(), Set.of(), shape, attributed));
+        ModifierHeader.EMPTY, Set.of(), shape, attributed));
 
     // Assert
     assertEquals("Only an annotation element can own a default value", error.getMessage());
@@ -505,7 +509,7 @@ class JavaAstAggregateTest {
     var rootPath = SyntaxStructuralPath.sourceFileRoot();
     var type = SyntaxNode.withoutDirectSource("a", rootPath.child(SyntaxRole.TYPE_DECLARATION, 0), JavaSourceKind.CLASS,
         SyntaxKind.TYPE_DECLARATION, SyntaxType.NotApplicable.INSTANCE,
-        new SyntaxValue.TypeDeclaration("Generated", "type:Generated", Set.of(), Set.of(),
+        new TypeDeclaration("Generated", "type:Generated", ModifierHeader.EMPTY, Set.of(),
             new SyntaxValue.TypeDeclaration.Shape(0, 0, false, 0, 0, 0, 0)),
         List.of(), Optional.empty());
     var root = SyntaxNode.source("a", rootPath, JavaSourceKind.COMPILATION_UNIT, SyntaxKind.COMPILATION_UNIT,
@@ -526,7 +530,7 @@ class JavaAstAggregateTest {
     var path = SyntaxStructuralPath.sourceFileRoot();
     var field = SyntaxNode.source("a", path.child(SyntaxRole.COMPACT_MEMBER, 0), JavaSourceKind.CLASS,
         SyntaxKind.TYPE_DECLARATION, SyntaxType.NotApplicable.INSTANCE,
-        new SyntaxValue.TypeDeclaration("Example", "type:Example", Set.of(), Set.of(),
+        new TypeDeclaration("Example", "type:Example", ModifierHeader.EMPTY, Set.of(),
             new SyntaxValue.TypeDeclaration.Shape(0, 0, false, 0, 0, 0, 0)), List.of(),
         Optional.empty(), new SourceSpan("a", 1, 2));
 
@@ -1329,7 +1333,7 @@ class JavaAstAggregateTest {
         Optional.of(constructorValue().declarationKey() + ":local_variable:0:0"), Optional.empty(), List.of(), List.of(), Optional.empty());
     var local = SyntaxNode.source("a", localPath, JavaSourceKind.VARIABLE, SyntaxKind.LOCAL_DECLARATION,
         new SyntaxType.StructureUnavailable(new JavaTypeIdentity(JavaTypeCategory.UNION, "First | Second", "First")),
-        new SyntaxValue.LocalDeclaration("problem", Optional.empty(), List.of(), Optional.empty()), List.of(), Optional.of(localReference), new SourceSpan("a", 1, 2));
+        new LocalDeclaration("problem", Optional.empty(), ModifierHeader.EMPTY, Optional.empty()), List.of(), Optional.of(localReference), new SourceSpan("a", 1, 2));
     var body = SyntaxNode.source("a", bodyPath, JavaSourceKind.BLOCK, SyntaxKind.BLOCK,
         SyntaxType.NotApplicable.INSTANCE, SyntaxValue.None.INSTANCE,
         List.of(new SyntaxChild(SyntaxRole.STATEMENT, 0, local)), Optional.empty(), new SourceSpan("a", 1, 2));
@@ -1590,7 +1594,7 @@ class JavaAstAggregateTest {
       List<SyntaxNode> expressions) {
     var path = SyntaxStructuralPath.sourceFileRoot().child(SyntaxRole.TYPE_DECLARATION, 0).child(SyntaxRole.MEMBER, 0);
     var value = new SyntaxValue.ExecutableDeclaration(Optional.of("value"), "type:Owned", "type:Owned#value()",
-        SyntaxValue.ExecutableDeclaration.ExecutableKind.ANNOTATION_ELEMENT, Set.of(), Set.of(),
+        ExecutableKind.ANNOTATION_ELEMENT, ModifierHeader.EMPTY, Set.of(),
         new SyntaxValue.ExecutableDeclaration.HeaderShape(0, 0, false, 0, true, 0, false, false),
         SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(List.of(), defaultValue));
     var children = new ArrayList<SyntaxChild>();
@@ -1609,14 +1613,14 @@ class JavaAstAggregateTest {
   }
 
   private static SyntaxValue.TypeDeclaration typeValue(int members) {
-    return new SyntaxValue.TypeDeclaration("Type", "type:Type", Set.of(), Set.of(),
+    return new TypeDeclaration("Type", "type:Type", ModifierHeader.EMPTY, Set.of(),
         new SyntaxValue.TypeDeclaration.Shape(0, 0, false, 0, 0, 0, members));
   }
 
   private static SyntaxValue.ExecutableDeclaration constructorValue() {
     return new SyntaxValue.ExecutableDeclaration(Optional.of("Type"), "type:Type", "type:Type#Type()",
         SyntaxValue.ExecutableDeclaration.ExecutableKind.CONSTRUCTOR,
-        Set.of(), Set.of(), new SyntaxValue.ExecutableDeclaration.HeaderShape(0, 0, false, 0, false, 0, true, false),
+        ModifierHeader.EMPTY, Set.of(), new HeaderShape(0, 0, false, 0, false, 0, true, false),
         SyntaxValue.ExecutableDeclaration.AttributedHeader.withoutReceiver(List.of(), Optional.empty()));
   }
 

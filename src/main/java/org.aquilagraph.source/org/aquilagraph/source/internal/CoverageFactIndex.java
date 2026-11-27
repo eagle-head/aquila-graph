@@ -24,6 +24,7 @@ import org.aquilagraph.source.api.SourceContext;
 import org.aquilagraph.source.api.SourceOwnerPath;
 import org.aquilagraph.source.api.SyntaxStructuralPath;
 import org.aquilagraph.source.api.SyntaxValue;
+import org.aquilagraph.source.api.ModifierHeader.Owner;
 
 /** Input-local indexes over independently captured facts; queries preserve retained ordinal order. */
 final class CoverageFactIndex {
@@ -92,6 +93,7 @@ final class CoverageFactIndex {
     private final Map<SyntaxStructuralPath, List<Entry>> structures;
     private final Map<Integer, List<String>> canonicalDeclarations;
     private final Map<Integer, SyntaxStructuralPath> nameOwners;
+    private final Map<Integer, List<SyntaxStructuralPath>> keywordPaths;
 
     private SourceIndex(List<Entry> entries, Map<String, CoverageSyntaxFactValue> syntaxValues) {
       ordered = List.copyOf(entries);
@@ -103,6 +105,7 @@ final class CoverageFactIndex {
       var structureEntries = new HashMap<SyntaxStructuralPath, List<Entry>>();
       var canonicalEntries = new HashMap<Integer, List<String>>();
       var headers = new HashMap<Integer, SyntaxStructuralPath>();
+      var modifiers = new HashMap<Integer, List<SyntaxStructuralPath>>();
       for (var entry : entries) {
         var reference = entry.reference();
         add(identityEntries, reference.identity(), entry);
@@ -121,6 +124,10 @@ final class CoverageFactIndex {
           if (syntax.value() instanceof NamedDeclaration || syntax.value() instanceof MemberSelection
               || syntax.syntaxKind() == SyntaxKind.QUALIFIED_IMPORT_NAME) {
             headers.put(entry.ordinal(), syntax.structuralPath());
+          }
+          if (syntax.value() instanceof Owner) {
+            modifiers.put(entry.ordinal(), syntax.children().stream().filter(child -> child.role() == SyntaxRole.MODIFIER_KEYWORD)
+                .map(child -> syntax.structuralPath().child(child.role(), child.ordinal())).toList());
           }
           add(structureEntries, syntax.structuralPath(), entry);
           syntax.sourceAssociation().ifPresent(association -> {
@@ -141,6 +148,7 @@ final class CoverageFactIndex {
       structures = freeze(structureEntries);
       canonicalDeclarations = Map.copyOf(canonicalEntries);
       nameOwners = Map.copyOf(headers);
+      keywordPaths = Map.copyOf(modifiers);
     }
 
     private List<CoverageFactReference> ownedBy(SourceContext context) {
@@ -148,6 +156,8 @@ final class CoverageFactIndex {
       var selected = new TreeMap<Integer, Entry>();
       var original = owners.getOrDefault(path, List.of());
       include(selected, original);
+      original.forEach(entry -> keywordPaths.getOrDefault(entry.ordinal(), List.of())
+          .forEach(keyword -> include(selected, structures.getOrDefault(keyword, List.of()))));
       var nameRole = context.declarationName().map(DeclarationNameEvidence::role)
           .or(() -> context.memberName().map(name -> SyntaxRole.MEMBER_NAME))
           .or(() -> context.importComponent().map(name -> SyntaxRole.IMPORT_COMPONENT));

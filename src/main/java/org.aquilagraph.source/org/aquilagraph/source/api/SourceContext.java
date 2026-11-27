@@ -23,6 +23,8 @@ import org.aquilagraph.identity.api.SourceSpan;
  *          copied source spans belonging to the captured source
  * @param writtenValue
  *          independently copied accessor state, invocation selector, selected keyword, or unlocated identifier spelling, when present
+ * @param modifierEncounters
+ *          independent keyword slots on an original modifier tree
  * @param memberName
  *          original terminal identifier of an expression selection, if applicable
  * @param declarationName
@@ -32,7 +34,31 @@ import org.aquilagraph.identity.api.SourceSpan;
  */
 public record SourceContext(Address address, Optional<LanguageFeature> feature, List<SourceSpan> origins,
     Optional<CoveragePropertyValue> writtenValue, boolean requiresAttribution, Optional<DeclarationNameEvidence> declarationName,
-    Optional<MemberNameEvidence> memberName) {
+    Optional<MemberNameEvidence> memberName, List<ModifierEncounter> modifierEncounters) {
+  /**
+   * Constructs a parsed context without modifier keyword encounters.
+   * 
+   * @param address
+   *          original parsed address
+   * @param feature
+   *          original feature
+   * @param origins
+   *          physical owner bounds
+   * @param writtenValue
+   *          captured accessor value
+   * @param requiresAttribution
+   *          whether attribution is required
+   * @param declarationName
+   *          parsed declaration slot
+   * @param memberName
+   *          parsed member name
+   */
+  public SourceContext(Address address, Optional<LanguageFeature> feature, List<SourceSpan> origins,
+      Optional<CoveragePropertyValue> writtenValue, boolean requiresAttribution, Optional<DeclarationNameEvidence> declarationName,
+      Optional<MemberNameEvidence> memberName) {
+    this(address, feature, origins, writtenValue, requiresAttribution, declarationName, memberName, List.of());
+  }
+
   /**
    * Creates a context carrying declaration evidence.
    *
@@ -143,6 +169,12 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
   private static final String CONSTRUCTOR_SELECTOR = "constructor-selector";
   /** Validates immutable source-owned context evidence. */
   public SourceContext {
+    modifierEncounters = List.copyOf(modifierEncounters);
+    if (!modifierEncounters.isEmpty() && (address.partition() != Partition.TREE || !"tree".equals(address.role()) || address.ordinal() != 0
+        || feature.filter(item -> item.identifier().equals(JavaSourceKind.MODIFIERS.name())).isEmpty()
+        || address.ownerPath().lastStep().filter(step -> step.role() == Role.MODIFIERS && step.ordinal() == 0).isEmpty())) {
+      throw new IllegalArgumentException("Modifier encounters require their original modifier tree");
+    }
     Objects.requireNonNull(address, "address");
     Objects.requireNonNull(feature, "feature");
     origins = List.copyOf(Objects.requireNonNull(origins, "origins"));

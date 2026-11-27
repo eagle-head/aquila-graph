@@ -25,6 +25,7 @@ import org.aquilagraph.source.api.SyntaxType;
 import org.aquilagraph.source.api.SyntaxValue;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.Test;
+import java.util.stream.Collectors;
 
 class JavaTypeDeclarationAstTest {
   private static final CompilerConfiguration JAVA_25 = CompilerConfiguration.forRelease(JavaRelease.JAVA_25);
@@ -82,7 +83,7 @@ class JavaTypeDeclarationAstTest {
         "@interface Flag { String value(); }"), excerpts(source, types));
     assertEquals(List.of(Set.of(JavaTypeModifier.PUBLIC, JavaTypeModifier.SEALED), Set.of(), Set.of(),
         Set.of(JavaTypeModifier.FINAL), Set.of(), Set.of(), Set.of()),
-        types.stream().map(type -> type.value(SyntaxValue.TypeDeclaration.class).writtenModifiers()).toList());
+        types.stream().map(type -> type.writtenModifiers().orElseThrow().stream().map(word -> JavaTypeModifier.valueOf(word.name())).collect(Collectors.toUnmodifiableSet())).toList());
     assertEquals(List.of(Set.of(JavaTypeModifier.PUBLIC, JavaTypeModifier.SEALED), Set.of(),
         Set.of(JavaTypeModifier.ABSTRACT), Set.of(JavaTypeModifier.FINAL), Set.of(JavaTypeModifier.FINAL),
         Set.of(JavaTypeModifier.FINAL), Set.of(JavaTypeModifier.ABSTRACT)),
@@ -95,8 +96,8 @@ class JavaTypeDeclarationAstTest {
         new SyntaxValue.TypeDeclaration.Shape(0, 0, false, 0, 0, 1, 1),
         new SyntaxValue.TypeDeclaration.Shape(0, 0, false, 0, 0, 0, 1)),
         types.stream().map(type -> type.value(SyntaxValue.TypeDeclaration.class).shape()).toList());
-    assertEquals(Set.of(JavaTypeModifier.PUBLIC, JavaTypeModifier.SEALED), value.writtenModifiers());
-    assertTrue(value.effectiveModifiers().containsAll(value.writtenModifiers()));
+    assertEquals(Set.of(JavaTypeModifier.PUBLIC, JavaTypeModifier.SEALED), root.writtenModifiers().orElseThrow().stream().map(word -> JavaTypeModifier.valueOf(word.name())).collect(Collectors.toUnmodifiableSet()));
+    assertTrue(value.effectiveModifiers().containsAll(root.writtenModifiers().orElseThrow().stream().map(word -> JavaTypeModifier.valueOf(word.name())).collect(Collectors.toUnmodifiableSet())));
     assertEquals(new SyntaxValue.TypeDeclaration.Shape(1, 1, true, 1, 1, 0, 4), value.shape());
     assertEquals(List.of("@Deprecated"), excerpts(source, root.children(SyntaxRole.ANNOTATION)));
     assertEquals(List.of("T"), excerpts(source, root.children(SyntaxRole.TYPE_PARAMETER)));
@@ -165,7 +166,7 @@ class JavaTypeDeclarationAstTest {
     assertEquals(List.of(JavaSourceKind.CLASS, JavaSourceKind.INTERFACE, JavaSourceKind.ENUM, JavaSourceKind.RECORD,
         JavaSourceKind.ANNOTATION_TYPE), nested.stream().map(SyntaxNode::sourceKind).toList());
     assertEquals(List.of(Set.of(), Set.of(), Set.of(), Set.of(), Set.of()),
-        nested.stream().map(node -> node.value(SyntaxValue.TypeDeclaration.class).writtenModifiers()).toList());
+        nested.stream().map(node -> node.writtenModifiers().orElseThrow().stream().map(word -> JavaTypeModifier.valueOf(word.name())).collect(Collectors.toUnmodifiableSet())).toList());
     assertEquals(List.of(Set.of(), Set.of(JavaTypeModifier.STATIC, JavaTypeModifier.ABSTRACT),
         Set.of(JavaTypeModifier.STATIC, JavaTypeModifier.FINAL), Set.of(JavaTypeModifier.STATIC, JavaTypeModifier.FINAL),
         Set.of(JavaTypeModifier.STATIC, JavaTypeModifier.ABSTRACT)),
