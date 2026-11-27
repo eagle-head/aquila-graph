@@ -378,7 +378,7 @@ same line-ending style.
 
 The `line-endings-check` target rejects CRLF or mixed line endings in the Git
 index and carriage returns in text blobs reachable from the current commit.
-`quality` runs this check before Maven. A remote build must run the same target
+`quality` and `supply-chain-check` run this check before Maven. A remote build must run the same target
 and protect the publishing branch to enforce the policy centrally; this
 repository does not configure remote CI.
 
