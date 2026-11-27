@@ -460,6 +460,13 @@ The CycloneDX Maven plugin uses an explicit core library version in the
 CycloneDX 1.6 schema during JSON validation. Keep XML and JSON validation enabled
 when updating the plugin. [Upstream core change](https://github.com/CycloneDX/cyclonedx-core-java/pull/860).
 
+The Windows build adapter calls restricted JDK 25 FFM methods to load Kernel32
+and create downcall handles. `WindowsKernel.instance()` checks native-access
+authorization before initializing the bindings. The existing `restricted`
+annotation applies to `bind()`; the remaining build sources use normal
+compiler diagnostics. [Binding boundary](../config/build/org/aquilagraph/build/WindowsKernel.java)
+and [JDK restricted methods](https://docs.oracle.com/en/java/javase/25/docs/api/restricted-list.html).
+
 ## References
 
 - [Git attributes and line-ending conversion](https://git-scm.com/docs/gitattributes).
