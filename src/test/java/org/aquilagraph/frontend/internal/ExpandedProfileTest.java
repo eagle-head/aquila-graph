@@ -57,9 +57,9 @@ class ExpandedProfileTest {
     var versions = tiers.stream().map(AstProfile::version).toList();
 
     // Assert
-    assertEquals(List.of("java-source-bounded/4", "java-source-expanded/25", "java-source-expanded/26", "java-source-expanded/27",
-        "java-source-expanded/28", "java-source-expanded/29", "java-source-expanded/30", "java-source-expanded/31",
-        "java-source-expanded/32"), versions);
+    assertEquals(List.of("java-source-bounded/5", "java-source-expanded/33", "java-source-expanded/34", "java-source-expanded/35",
+        "java-source-expanded/36", "java-source-expanded/37", "java-source-expanded/38", "java-source-expanded/39",
+        "java-source-expanded/40"), versions);
     assertTrue(versions.stream().map(AstProfile::new).allMatch(AstProfile::isSupported));
   }
 
@@ -81,8 +81,8 @@ class ExpandedProfileTest {
     var decoded = AstCodec.decode(AstCodec.encode(right), right.identity());
 
     // Assert
-    assertEquals("java-source-bounded/4", bounded.profile().version());
-    assertEquals("java-source-expanded/25", expanded.profile().version());
+    assertEquals("java-source-bounded/5", bounded.profile().version());
+    assertEquals("java-source-expanded/33", expanded.profile().version());
     assertEquals(AstCompletion.COMPLETE, bounded.completion(), bounded.diagnostics().toString());
     assertEquals(AstCompletion.COMPLETE, expanded.completion(), expanded.diagnostics().toString());
     assertEquals(left.aggregate(), right.aggregate());

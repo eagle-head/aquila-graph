@@ -99,7 +99,8 @@ class FrontendContractIntegrationTest {
     assertTrue(emptyRoot.children(SyntaxRole.TYPE_DECLARATION).isEmpty());
     assertEquals(List.of(SyntaxRole.PACKAGE_DECLARATION, SyntaxRole.IMPORT_DECLARATION),
         emptyRoot.children().stream().map(SyntaxChild::role).toList());
-    assertEquals(new ImportDeclaration("java.util.List", false, false, false),
+    assertEquals("java.util.List", emptyRoot.children(SyntaxRole.IMPORT_DECLARATION).getFirst().qualifiedImportName().orElseThrow());
+    assertEquals(new ImportDeclaration(false, false, false),
         emptyRoot.children(SyntaxRole.IMPORT_DECLARATION).getFirst().value());
     assertEquals("package sample; import java.util.List;".length(), emptyRoot.origin().orElseThrow().endOffsetExclusive());
     var subject = type(result, "Subject");
@@ -191,7 +192,7 @@ class FrontendContractIntegrationTest {
     // Assert
     assertEquals(AstCompletion.COMPLETE, outcome.completion(), outcome.diagnostics().toString());
     assertTrue(outcome.diagnostics().isEmpty());
-    assertEquals("java-source/28", result.identity().sourceModelVersion());
+    assertEquals("java-source/29", result.identity().sourceModelVersion());
     assertEquals(List.of("field", "STATIC_INITIALIZER_BLOCK", "INSTANCE_INITIALIZER_BLOCK", "subject", "plain", "Choice", "Pair"),
         type(result, "Matrix").children(SyntaxRole.MEMBER).stream().map(FrontendContractIntegrationTest::memberName).toList());
     var declaration = result.aggregate().nodes().stream().filter(node -> node.value() instanceof ExecutableDeclaration value

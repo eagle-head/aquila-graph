@@ -3,6 +3,8 @@ package org.aquilagraph.frontend.internal;
 import org.aquilagraph.source.api.SelectedKeyword;
 import org.aquilagraph.source.api.SyntaxValue.WrittenIdentifier;
 import com.sun.source.tree.IdentifierTree;
+import com.sun.source.tree.ImportTree;
+import org.aquilagraph.source.api.SyntaxValue.ImportDeclaration;
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.BlockTree;
 import com.sun.source.tree.CompilationUnitTree;
@@ -166,6 +168,24 @@ final class JavaSourceCoverageCapture {
   }
 
   private static Optional<CoveragePropertyValue> originalTreeValue(ParsedJavaSource parsed, JavaCoverageTopology.Owner owner) {
+    if (owner.tree() instanceof ImportTree declaration) {
+      var wildcard = declaration.getQualifiedIdentifier() instanceof MemberSelectTree select && select.getIdentifier().contentEquals("*");
+      if (!(declaration.isModule() && (declaration.isStatic() || wildcard))) {
+        return Optional.of(SourceContext.importFormValue(new ImportDeclaration(declaration.isStatic(), declaration.isModule(), wildcard)));
+      }
+    }
+    if (owner.path().isImportName()) {
+      var spelling = switch (owner.tree()) {
+        case IdentifierTree identifier -> identifier.getName().toString();
+        case MemberSelectTree selection -> selection.getIdentifier().toString();
+        default -> "";
+      };
+      if ("*".equals(spelling) && owner.path().lastStep().orElseThrow().role() == Role.IMPORT_NAME
+          && owner.treePath().getParentPath().getLeaf() instanceof ImportTree declaration && !declaration.isModule()) {
+        return Optional.of(SourceContext.importWildcardValue());
+      }
+      return Optional.of(spelling).filter(WrittenIdentifier::isIdentifier).map(SourceContext::importComponentValue);
+    }
     var methodSelect = owner.path().lastStep().filter(step -> step.role() == Role.METHOD_SELECT);
     if (methodSelect.isEmpty() && owner.tree() instanceof MemberSelectTree select) {
       return SelectedKeyword.fromSpelling(select.getIdentifier().toString()).map(SourceContext::selectedKeywordValue);

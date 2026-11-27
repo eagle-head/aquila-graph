@@ -1,5 +1,8 @@
 package org.aquilagraph.source.internal;
 
+import org.aquilagraph.source.api.SyntaxValue.ImportDeclaration;
+import org.aquilagraph.source.api.SyntaxValue.ImportIdentifier;
+
 import org.aquilagraph.source.api.MemberNameEvidence;
 import org.aquilagraph.source.admission.CopiedAstValues;
 
@@ -577,8 +580,8 @@ final class AstValueSchema {
     value(types, SyntaxValue.InferredRecordType.class, "syntax-value/inferred-record-type", NAME_FIELD);
     value(types, SyntaxValue.CompilationUnit.class, "syntax-value/compilation-unit", FORM_FIELD, "range");
     value(types, SyntaxValue.PackageDeclaration.class, "syntax-value/package-declaration", QUALIFIED_NAME_FIELD, "qualifier");
-    value(types, SyntaxValue.ImportDeclaration.class, "syntax-value/import-declaration", QUALIFIED_NAME_FIELD, "staticImport",
-        "moduleImport", "onDemand");
+    record(types, ImportIdentifier.class, "syntax-value/import-identifier", SPELLING_FIELD);
+    record(types, ImportDeclaration.class, "syntax-value/import-declaration", "staticImport", "moduleImport", "onDemand");
     enumeration(types, ElementType.class, "annotation-target");
     special(types, SyntaxNode.class, "source-node", AstValueSchema::node, SOURCE_FILE_KEY_FIELD, STRUCTURAL_PATH_FIELD, SOURCE_KIND_FIELD,
         "syntaxKind", TYPE_FIELD, "value", CHILDREN, "semanticReference", ORIGIN_FIELD);

@@ -37,16 +37,16 @@ final class SyntaxValueSupport {
   }
 
   static void requireOptionalIdentifier(Optional<String> spelling) {
-    Objects.requireNonNull(spelling, "spelling").ifPresent(SyntaxValueSupport::requireMethodName);
+    Objects.requireNonNull(spelling, "spelling").ifPresent(SyntaxValueSupport::requireWrittenIdentifier);
   }
 
-  static void requireMethodName(String value) {
-    if (!isMethodName(Objects.requireNonNull(value, "spelling"))) {
-      throw new IllegalArgumentException("A written method name requires an interpreted Java identifier");
+  static void requireWrittenIdentifier(String value) {
+    if (!isWrittenIdentifier(Objects.requireNonNull(value, "spelling"))) {
+      throw new IllegalArgumentException("Expected an interpreted Java identifier");
     }
   }
 
-  static boolean isMethodName(String value) {
+  static boolean isWrittenIdentifier(String value) {
     return isIdentifier(value) && value.codePoints().noneMatch(Character::isIdentifierIgnorable);
   }
 

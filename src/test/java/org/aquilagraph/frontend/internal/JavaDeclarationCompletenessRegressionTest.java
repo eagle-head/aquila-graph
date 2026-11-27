@@ -1,5 +1,7 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.api.SyntaxValue.ImportDeclaration;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -95,8 +97,10 @@ class JavaDeclarationCompletenessRegressionTest {
     assertEquals(LanguageFeaturePolicy.REPRESENTED,
         coverage.classificationOf(new LanguageFeature(LanguageFeatureCategory.DECLARATION_PROPERTY,
             "CompilationUnitTree::CompilationUnitTree#getImports()")).orElseThrow().policy());
-    assertEquals(List.of(new SyntaxValue.ImportDeclaration("java.util.List", false, false, false),
-        new SyntaxValue.ImportDeclaration("java.util.Map", false, false, false)),
+    assertEquals(List.of("java.util.List", "java.util.Map"),
+        imports.stream().map(node -> node.qualifiedImportName().orElseThrow()).toList());
+    assertEquals(List.of(new ImportDeclaration(false, false, false),
+        new ImportDeclaration(false, false, false)),
         imports.stream().map(node -> node.value()).toList());
     assertTrue(result.diagnostics().stream().noneMatch(diagnostic -> diagnostic.code().equals(
         "frontend.unsupported-import-declaration")));

@@ -339,7 +339,7 @@ class PublicAnalysisCompositionTest {
     assertEquals(AstLookupStatus.FOUND, lookup.status());
     assertEquals(identity, lookup.requestedIdentity());
     assertEquals(identity, retained.identity());
-    assertEquals("java-source/28", retained.identity().sourceModelVersion());
+    assertEquals("java-source/29", retained.identity().sourceModelVersion());
     assertEquals(original.qualification(), retained.qualification());
     assertArrayEquals(AstCodec.encode(original), AstCodec.encode(retained));
     assertEquals(PublicAstObservation.describe(original), PublicAstObservation.describe(retained));
@@ -482,8 +482,8 @@ class PublicAnalysisCompositionTest {
     assertEquals(AstLookupStatus.FOUND, lookup.status());
     assertEquals(identity, lookup.requestedIdentity());
     assertEquals(identity, retained.identity());
-    assertEquals("java-source/28", identity.sourceModelVersion());
-    assertEquals("javac-public/21", identity.semanticProductionRevision());
+    assertEquals("java-source/29", identity.sourceModelVersion());
+    assertEquals("javac-public/22", identity.semanticProductionRevision());
     var bytes = AstCodec.encode(original);
     assertArrayEquals(bytes, AstCodec.encode(retained));
     var decoded = AstCodec.decode(bytes, identity);
@@ -603,8 +603,8 @@ class PublicAnalysisCompositionTest {
     assertEquals(identity, lookup.requestedIdentity());
     var retained = restored.result().orElseThrow();
     assertEquals(identity, retained.identity());
-    assertEquals("java-source/28", identity.sourceModelVersion());
-    assertEquals("javac-public/21", identity.semanticProductionRevision());
+    assertEquals("java-source/29", identity.sourceModelVersion());
+    assertEquals("javac-public/22", identity.semanticProductionRevision());
     for (var result : List.of(original, retained)) {
       assertEquals(root, result.snapshot().sourceRoot());
       assertEquals(List.of(moduleFile, labelFile, sampleFile), result.snapshot().sourceFiles());

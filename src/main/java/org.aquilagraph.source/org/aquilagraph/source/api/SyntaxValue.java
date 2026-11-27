@@ -656,14 +656,13 @@ public sealed interface SyntaxValue {
   }
 
   /** Shared source-name value boundary for typed syntax facts. */
-  abstract sealed class Symbol implements SyntaxValue
-      permits SourceSymbol, CompilationUnit, PackageDeclaration, ImportDeclaration, ModuleDeclaration, ModuleDirective, TypeDeclaration,
-      TypeParameterDeclaration, ReceiverParameter, VariableDeclaration, RecordComponentDeclaration, PrimitiveType, PackageQualifier,
-      InferredRecordType, Annotation, AnnotationArgument, SharedTypeAnnotations {
+  abstract sealed class Symbol implements SyntaxValue permits SourceSymbol, CompilationUnit, PackageDeclaration, ModuleDeclaration,
+      ModuleDirective, TypeDeclaration, TypeParameterDeclaration, ReceiverParameter, VariableDeclaration, RecordComponentDeclaration,
+      PrimitiveType, PackageQualifier, InferredRecordType, Annotation, AnnotationArgument, SharedTypeAnnotations {
     enum Form {
-      SYMBOL, COMPILATION_UNIT, PACKAGE_DECLARATION, IMPORT_DECLARATION, MODULE_DECLARATION, REQUIRES, EXPORTS, OPENS, USES, PROVIDES,
-      TYPE_DECLARATION, TYPE_PARAMETER_DECLARATION, RECEIVER_PARAMETER, VARIABLE_DECLARATION, RECORD_COMPONENT_DECLARATION, PRIMITIVE_TYPE,
-      PACKAGE_QUALIFIER, INFERRED_RECORD_TYPE, ANNOTATION, ANNOTATION_ARGUMENT, SHARED_TYPE_ANNOTATIONS
+      SYMBOL, COMPILATION_UNIT, PACKAGE_DECLARATION, MODULE_DECLARATION, REQUIRES, EXPORTS, OPENS, USES, PROVIDES, TYPE_DECLARATION,
+      TYPE_PARAMETER_DECLARATION, RECEIVER_PARAMETER, VARIABLE_DECLARATION, RECORD_COMPONENT_DECLARATION, PRIMITIVE_TYPE, PACKAGE_QUALIFIER,
+      INFERRED_RECORD_TYPE, ANNOTATION, ANNOTATION_ARGUMENT, SHARED_TYPE_ANNOTATIONS
     }
 
     private final String sourceName;
@@ -2232,78 +2231,35 @@ public sealed interface SyntaxValue {
 
   }
 
-  /** Written import target and source form. */
-  final class ImportDeclaration extends Symbol {
-    private record ImportForm(boolean staticImport, boolean moduleImport, boolean onDemand) {
-    }
-
-    private final boolean isStaticImport;
-    private final boolean isModuleImport;
-    private final boolean isOnDemand;
-
-    /**
-     * Creates an import with its qualified target and exact source form.
-     *
-     * @param qualifiedName
-     *          the imported target
-     * @param staticImport
-     *          whether the declaration is static
-     * @param moduleImport
-     *          whether the declaration imports a module
-     * @param onDemand
-     *          whether the declaration ends in a star
-     */
-    public ImportDeclaration(String qualifiedName, boolean staticImport, boolean moduleImport, boolean onDemand) {
-      super(qualifiedName, Form.IMPORT_DECLARATION, new ImportForm(staticImport, moduleImport, onDemand));
-      SyntaxValueSupport.requireName(qualifiedName);
+  /**
+   * Source form of an import whose named target is a grammatical child.
+   *
+   * @param staticImport
+   *          whether the static keyword is present
+   * @param moduleImport
+   *          whether the module keyword is present
+   * @param onDemand
+   *          whether the declaration ends in a wildcard
+   */
+  record ImportDeclaration(boolean staticImport, boolean moduleImport, boolean onDemand) implements SyntaxValue {
+    /** Requires a valid combination of import flags. */
+    public ImportDeclaration {
       if (moduleImport && (staticImport || onDemand)) {
         throw new IllegalArgumentException("A module import cannot be static or on demand");
       }
-      this.isStaticImport = staticImport;
-      this.isModuleImport = moduleImport;
-      this.isOnDemand = onDemand;
     }
+  }
 
-    /**
-     * Returns the imported target without an on-demand star.
-     *
-     * @return the qualified imported target
-     */
-    public String qualifiedName() {
-      return name();
-    }
-
-    /**
-     * Returns whether the declaration uses static import.
-     *
-     * @return true for a static import
-     */
-    public boolean staticImport() {
-      return isStaticImport;
-    }
-
-    /**
-     * Returns whether the declaration imports a module.
-     *
-     * @return true for a module import
-     */
-    public boolean moduleImport() {
-      return isModuleImport;
-    }
-
-    /**
-     * Returns whether the declaration ends in an on-demand star.
-     *
-     * @return true for an on-demand import
-     */
-    public boolean onDemand() {
-      return isOnDemand;
-    }
-
-    @Override
-    public String toString() {
-      return "ImportDeclaration[qualifiedName=" + qualifiedName() + ", staticImport=" + isStaticImport + ", moduleImport=" + isModuleImport
-          + ", onDemand=" + isOnDemand + ']';
+  /**
+   * A single written identifier in a named import target.
+   *
+   * @param spelling
+   *          interpreted spelling of the identifier
+   */
+  record ImportIdentifier(String spelling) implements WrittenIdentifier {
+    /** Requires an admissible identifier. */
+    public ImportIdentifier {
+      SyntaxValueSupport.requireWrittenIdentifier(spelling);
     }
   }
 
@@ -2357,12 +2313,12 @@ public sealed interface SyntaxValue {
   record MemberName(String spelling) implements WrittenIdentifier {
     /** Validates the interpreted identifier. */
     public MemberName {
-      SyntaxValueSupport.requireMethodName(spelling);
+      SyntaxValueSupport.requireWrittenIdentifier(spelling);
     }
   }
 
   /** A source-only occurrence of a written Java identifier. */
-  sealed interface WrittenIdentifier extends SyntaxValue permits DeclarationName, MethodName, MemberName {
+  sealed interface WrittenIdentifier extends SyntaxValue permits DeclarationName, MethodName, MemberName, ImportIdentifier {
     /**
      * Returns the interpreted token spelling.
      *
@@ -2378,7 +2334,7 @@ public sealed interface SyntaxValue {
      * @return whether the spelling is an admissible identifier
      */
     static boolean isIdentifier(String spelling) {
-      return SyntaxValueSupport.isMethodName(spelling);
+      return SyntaxValueSupport.isWrittenIdentifier(spelling);
     }
   }
 
@@ -2391,7 +2347,7 @@ public sealed interface SyntaxValue {
   record DeclarationName(String spelling) implements WrittenIdentifier {
     /** Requires a legal Java identifier. */
     public DeclarationName {
-      SyntaxValueSupport.requireMethodName(spelling);
+      SyntaxValueSupport.requireWrittenIdentifier(spelling);
     }
   }
 
@@ -2404,7 +2360,7 @@ public sealed interface SyntaxValue {
   record MethodName(String spelling) implements WrittenIdentifier {
     /** Validates the written identifier. */
     public MethodName {
-      SyntaxValueSupport.requireMethodName(spelling);
+      SyntaxValueSupport.requireWrittenIdentifier(spelling);
     }
 
     /**
@@ -2432,7 +2388,7 @@ public sealed interface SyntaxValue {
   record Invocation(Optional<String> unlocatedName, InvocationForm form, Optional<InvocationSemantics> semantics) implements SyntaxValue {
     /** Validates the invocation facts. */
     public Invocation {
-      Objects.requireNonNull(unlocatedName, "unlocatedName").ifPresent(SyntaxValueSupport::requireMethodName);
+      Objects.requireNonNull(unlocatedName, "unlocatedName").ifPresent(SyntaxValueSupport::requireWrittenIdentifier);
       Objects.requireNonNull(form, "form");
       Objects.requireNonNull(semantics, "semantics");
       if (!form.hasMethodName() && unlocatedName.isPresent()) {

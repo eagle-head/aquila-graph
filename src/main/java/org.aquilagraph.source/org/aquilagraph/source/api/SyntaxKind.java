@@ -94,6 +94,10 @@ public enum SyntaxKind {
   DECLARATION_NAME,
   /** Terminal identifier of a selected member. */
   MEMBER_NAME,
+  /** Source-only composite of a prefix and a final import identifier. */
+  QUALIFIED_IMPORT_NAME,
+  /** Single written identifier of an import name. */
+  IMPORT_IDENTIFIER,
   /** Class instance creation. */
   OBJECT_CREATION,
   /** Written executable array creation or initializer expression. */
@@ -221,7 +225,8 @@ public enum SyntaxKind {
       case CASE -> sourceKind == JavaSourceKind.CASE;
       case YIELD -> sourceKind == JavaSourceKind.YIELD;
       case INVOCATION -> sourceKind == JavaSourceKind.METHOD_INVOCATION;
-      case METHOD_NAME, DECLARATION_NAME, MEMBER_NAME -> sourceKind == JavaSourceKind.IDENTIFIER;
+      case QUALIFIED_IMPORT_NAME -> sourceKind == JavaSourceKind.MEMBER_SELECT;
+      case IMPORT_IDENTIFIER, METHOD_NAME, DECLARATION_NAME, MEMBER_NAME -> sourceKind == JavaSourceKind.IDENTIFIER;
       case OBJECT_CREATION -> sourceKind == JavaSourceKind.NEW_CLASS;
       case FIELD_ACCESS, RECEIVER, RECEIVER_NAME -> sourceKind == JavaSourceKind.IDENTIFIER || sourceKind == JavaSourceKind.MEMBER_SELECT;
       case VARIABLE_ACCESS -> sourceKind == JavaSourceKind.IDENTIFIER;

@@ -11,16 +11,19 @@ import java.util.OptionalInt;
  * Translated offsets index {@link #text()} after eligible Unicode escapes are interpreted.
  */
 public final class JavaTranslatedSource {
+  private static final int UNICODE_ESCAPE_DIGITS = 4;
   private final String translatedText;
   private final List<Integer> starts;
   private final List<Integer> ends;
   private final int rawLength;
+  private final boolean malformedEscape;
 
-  private JavaTranslatedSource(String text, List<Integer> starts, List<Integer> ends, int rawLength) {
+  private JavaTranslatedSource(String text, List<Integer> starts, List<Integer> ends, int rawLength, boolean malformedEscape) {
     translatedText = text;
     this.starts = List.copyOf(starts);
     this.ends = List.copyOf(ends);
     this.rawLength = rawLength;
+    this.malformedEscape = malformedEscape;
   }
 
   /**
@@ -31,12 +34,21 @@ public final class JavaTranslatedSource {
    * @return translated view
    */
   public static JavaTranslatedSource capture(String source) {
+    return capture(source, false);
+  }
+
+  boolean hasMalformedEscape() {
+    return malformedEscape;
+  }
+
+  static JavaTranslatedSource capture(String source, boolean recover) {
     Objects.requireNonNull(source, "source");
     var text = new StringBuilder(source.length());
     var starts = new ArrayList<Integer>();
     var ends = new ArrayList<Integer>();
     var index = 0;
     var previousWasEscape = false;
+    var malformed = false;
     var trailingBackslashes = 0;
     while (index < source.length()) {
       var end = index + 1;
@@ -47,18 +59,29 @@ public final class JavaTranslatedSource {
         while (hex < source.length() && source.charAt(hex) == 'u') {
           hex++;
         }
-        if (hex + 4 <= source.length()) {
-          var value = 0;
-          var valid = true;
-          for (var offset = hex; offset < hex + 4; offset++) {
-            var next = Character.digit(source.charAt(offset), 16);
-            valid &= next >= 0 && source.charAt(offset) <= 127;
-            value = value * 16 + Math.max(next, 0);
+        var cursor = hex;
+        var value = 0;
+        while (cursor < source.length() && cursor - hex < UNICODE_ESCAPE_DIGITS) {
+          var digit = Character.digit(source.charAt(cursor), 16);
+          if (digit < 0 || (!recover && source.charAt(cursor) > 127)) {
+            break;
           }
-          if (valid) {
-            character = (char) value;
-            end = hex + 4;
-            escaped = true;
+          value = value * 16 + digit;
+          cursor++;
+        }
+        if (cursor - hex == UNICODE_ESCAPE_DIGITS) {
+          character = (char) value;
+          end = cursor;
+          escaped = true;
+        } else {
+          malformed = true;
+          if (recover) {
+            // Javac advances the preceding translated character's end across the skipped escape before resuming.
+            if (!ends.isEmpty()) {
+              ends.set(ends.size() - 1, cursor);
+            }
+            index = cursor;
+            continue;
           }
         }
       }
@@ -69,7 +92,7 @@ public final class JavaTranslatedSource {
       previousWasEscape = escaped;
       index = end;
     }
-    return new JavaTranslatedSource(text.toString(), starts, ends, source.length());
+    return new JavaTranslatedSource(text.toString(), starts, ends, source.length(), malformed);
   }
 
   /**

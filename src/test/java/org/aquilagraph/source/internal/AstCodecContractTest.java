@@ -1,5 +1,11 @@
 package org.aquilagraph.source.internal;
 
+import org.aquilagraph.source.api.SourceContext.Address;
+
+import org.aquilagraph.source.api.SourceContext.Partition;
+import org.aquilagraph.source.api.SyntaxValue.ImportDeclaration;
+import org.aquilagraph.source.api.SyntaxValue.ImportIdentifier;
+
 import org.aquilagraph.source.api.SelectedKeyword;
 import org.aquilagraph.testsupport.MemberSelectorFixture;
 import org.aquilagraph.source.api.MemberNameEvidence;
@@ -489,6 +495,212 @@ class AstCodecContractTest {
   }
 
   @TestFactory
+  Stream<DynamicTest> givenRepeatedImportComponents_whenOneCopiedFactChanges_thenCopiedAndBinaryAdmissionRejectIt() throws IOException {
+    // Arrange
+    var result = importedList();
+    var imports = result.aggregate().roots().getFirst().children(SyntaxRole.IMPORT_DECLARATION);
+    var target = imports.getFirst().requiredChild(SyntaxRole.IMPORT_TARGET);
+    var other = imports.getLast().requiredChild(SyntaxRole.IMPORT_TARGET).requiredChild(SyntaxRole.IMPORT_COMPONENT);
+    var leaf = target.requiredChild(SyntaxRole.IMPORT_COMPONENT);
+    var span = leaf.origin().orElseThrow();
+    record Change(String label, SyntaxStructuralPath path, SourceSpan span) {}
+    return Stream.of(new Change("same spelling from a different import", leaf.structuralPath(), other.origin().orElseThrow()),
+        new Change("duplicate owner path", other.structuralPath(), span),
+        new Change("wrong role", target.structuralPath().child(SyntaxRole.IMPORT_PREFIX, 0), span),
+        new Change("wrong ordinal", target.structuralPath().child(SyntaxRole.IMPORT_COMPONENT, 1), span),
+        new Change("wrong file", leaf.structuralPath(), new SourceSpan("other.java", span.startOffset(), span.endOffsetExclusive())),
+        new Change("forged endpoint", leaf.structuralPath(), new SourceSpan(span.sourceFileKey(), span.startOffset(), span.endOffsetExclusive() - 1)))
+        .map(change -> DynamicTest.dynamicTest(change.label(), () -> {
+          var original = leafNodeContent(leaf);
+          var changed = change.path().equals(leaf.structuralPath()) ? replaceValueFrame(original, span, change.span())
+              : replaceValueFrame(original, leaf.structuralPath(), change.path());
+          var payload = replaceExactFrame(expandedPayload(result), original, changed);
+
+          // Act
+          var copied = assertThrows(IllegalArgumentException.class, () -> {
+            var replacement = SyntaxNode.source(leaf.sourceFileKey(), change.path(), leaf.sourceKind(), leaf.syntaxKind(), leaf.type(), leaf.value(),
+                leaf.children(), leaf.semanticReference(), change.span());
+            CopiedSourceTree.replacing(result, leaf, replacement);
+          });
+          var decoded = assertThrows(AstContractException.class, () -> AstCodec.decode(payload, result.identity()));
+
+          // Assert
+          assertEquals(deepestCause(copied).getMessage(), deepestCause(decoded).getMessage());
+        }));
+  }
+
+  @Test
+  void givenAnImportWithMissingPrefix_whenChangingOnlyItsCompletion_thenDecodingRejectsTheFalseClaim() throws IOException {
+    // Arrange
+    var complete = importedList();
+    var partial = withoutFirstImportPrefix(complete);
+    var changed = replaceExactFrame(AstCodec.encode(partial), completionHeader(partial, AstCompletion.INCOMPLETE), completionHeader(partial, AstCompletion.COMPLETE));
+
+    // Act
+    var failure = assertThrows(AstContractException.class, () -> AstCodec.decode(changed, partial.identity()));
+
+    // Assert
+    assertEquals("Retained AST content or source qualification differs from its admitted identity", deepestCause(failure).getMessage());
+  }
+
+  private static AstResult withoutFirstImportPrefix(AstResult complete) {
+    var target = complete.aggregate().roots().getFirst().children(SyntaxRole.IMPORT_DECLARATION).getFirst().requiredChild(SyntaxRole.IMPORT_TARGET);
+    var missing = SyntaxNode.source(target.sourceFileKey(), target.structuralPath(), target.sourceKind(), target.syntaxKind(), target.type(),
+        target.value(), target.children().stream().filter(child -> child.role() != SyntaxRole.IMPORT_PREFIX).toList(), target.semanticReference(), target.origin().orElseThrow());
+    return reconciledResult(complete, CopiedSourceTree.replacing(complete, target, missing));
+  }
+
+  @Test
+  void givenAnAbsentPublicPrefix_whenOriginalSpellingIsErased_thenCopyAndDecodeRefuseTheLoss() throws IOException {
+    // Arrange
+    var partial = withoutFirstImportPrefix(importedList());
+    var original = partial.coverage().validationEvidence().writtenInventory();
+    var slot = original.contexts().stream().filter(context -> context.importComponent().equals(Optional.of("util"))).findFirst().orElseThrow();
+    var missing = new SourceContext(slot.address(), slot.feature(), slot.origins(), Optional.empty(),
+        slot.requiresAttribution(), slot.declarationName(), slot.memberName());
+    var capture = JavaCoverageTestSupport.capture(SourceValueCapture.capture(partial), partial.profile());
+    var contradictory = replacingContext(original, slot, missing);
+    var bytes = replaceBothInventoryContexts(expandedPayload(partial), slot, missing);
+    // Act
+    var retained = AstCodec.decode(AstCodec.encode(partial), partial.identity());
+    var copying = assertThrows(IllegalArgumentException.class,
+        () -> capture.withInventoryFacts(contradictory, partial.program(), Optional.of(partial.aggregate())));
+    var decoding = assertThrows(AstContractException.class, () -> AstCodec.decode(bytes, partial.identity()));
+    // Assert
+    assertEquals(original, retained.coverage().validationEvidence().writtenInventory());
+    assertTrue(retained.aggregate().roots().getFirst().children(SyntaxRole.IMPORT_DECLARATION).getFirst().requiredChild(SyntaxRole.IMPORT_TARGET)
+        .optionalChild(SyntaxRole.IMPORT_PREFIX).isEmpty());
+    assertEquals("The parsed import identifier contradicts the captured source", deepestCause(copying).getMessage());
+    assertEquals(deepestCause(copying).getMessage(), deepestCause(decoding).getMessage());
+  }
+
+  @Test
+  void givenVerifiedImportComponents_whenIndependentSpellingChanges_thenCopyAndDecodeRejectTheContradiction() throws IOException {
+    // Arrange
+    var result = importedList();
+    var original = result.coverage().validationEvidence().writtenInventory();
+    var slot = original.contexts().stream().filter(context -> context.importComponent().equals(Optional.of("util"))).findFirst().orElseThrow();
+    var changed = new SourceContext(slot.address(), slot.feature(), slot.origins(), Optional.of(SourceContext.importComponentValue("other")),
+        slot.requiresAttribution(), slot.declarationName(), slot.memberName());
+    var contradictory = replacingContext(original, slot, changed);
+    var bytes = replaceBothInventoryContexts(expandedPayload(result), slot, changed);
+    var capture = JavaCoverageTestSupport.capture(SourceValueCapture.capture(result), result.profile());
+    // Act
+    var copying = assertThrows(IllegalArgumentException.class, () -> capture.withInventoryFacts(contradictory, result.program(), Optional.of(result.aggregate())));
+    var decoding = assertThrows(AstContractException.class, () -> AstCodec.decode(bytes, result.identity()));
+    // Assert
+    assertEquals("The parsed import identifier contradicts the captured source", deepestCause(copying).getMessage());
+    assertEquals(deepestCause(copying).getMessage(), deepestCause(decoding).getMessage());
+  }
+
+  @Test
+  void givenDamagedImportText_whenCopiedFlagsContradictTheOriginalImport_thenAdmissionAndDecodingRejectIt() throws IOException {
+    // Arrange
+    var source = "import java.util." + "\\" + "u00x0List; import java.util.Map; class Example {}";
+    var result = importResult(source);
+    var inventory = result.coverage().validationEvidence().writtenInventory();
+    var slot = inventory.contexts().stream().filter(context -> context.address().partition() == Partition.TREE
+        && context.feature().filter(feature -> feature.identifier().equals("IMPORT")).isPresent()).findFirst().orElseThrow();
+    var flags = new ImportDeclaration(true, false, false);
+    var changed = new SourceContext(slot.address(), slot.feature(), slot.origins(), Optional.of(SourceContext.importFormValue(flags)),
+        slot.requiresAttribution(), slot.declarationName(), slot.memberName());
+    var contradictory = replacingContext(inventory, slot, changed);
+    var bytes = replaceBothInventoryContexts(expandedPayload(result), slot, changed);
+    var capture = JavaCoverageTestSupport.capture(SourceValueCapture.capture(result), AstProfile.JAVA_SOURCE_BOUNDED);
+    // Act
+    var copying = assertThrows(IllegalArgumentException.class,
+        () -> capture.withInventoryFacts(contradictory, result.program(), Optional.of(result.aggregate())));
+    var decoding = assertThrows(AstContractException.class, () -> AstCodec.decode(bytes, result.identity()));
+    // Assert
+    assertEquals("Import flags must match the original parsed declaration", deepestCause(copying).getMessage());
+    assertEquals(deepestCause(copying).getMessage(), deepestCause(decoding).getMessage());
+  }
+
+  @Test
+  void givenRecoveredImportNames_whenIndependentEvidenceChanges_thenCopyAndDecodeRejectContradictorySlots() throws IOException {
+    // Arrange
+    var result = importResult("import java.util." + "\\" + "u00x0List; import java.util.*; class Example {}");
+    var inventory = result.coverage().validationEvidence().writtenInventory();
+    var damaged = inventory.contexts().stream().filter(context -> context.importComponent().equals(Optional.of("x0List"))).findFirst().orElseThrow();
+    var outer = inventory.contexts().stream().filter(SourceContext::isImportWildcard).findFirst().orElseThrow();
+    var prefix = inventory.contexts().stream().filter(context -> context.importComponent().equals(Optional.of("util"))
+        && context.address().ownerPath().parent().equals(Optional.of(outer.address().ownerPath()))).findFirst().orElseThrow();
+    var wildcard = Optional.of(SourceContext.importWildcardValue());
+    var named = Optional.of(SourceContext.importComponentValue("other"));
+    record Change(SourceContext slot, Optional<CoveragePropertyValue> value) {}
+    var changes = List.of(new Change(damaged, wildcard), new Change(prefix, wildcard), new Change(outer, named),
+        new Change(outer, Optional.empty()), new Change(damaged, named), new Change(damaged, Optional.empty()));
+    var capture = JavaCoverageTestSupport.capture(SourceValueCapture.capture(result), result.profile());
+    var retained = AstCodec.decode(AstCodec.encode(result), result.identity());
+    for (var change : changes) {
+      var slot = change.slot();
+      var originalFrame = expandedFrame(slot);
+      var replacementFrame = replaceValueFrame(originalFrame, slot.writtenValue(), change.value());
+      var bytes = replaceBothInventoryContextFrames(expandedPayload(result), originalFrame, replacementFrame);
+      // Act
+      var copying = assertThrows(IllegalArgumentException.class, () -> {
+        var changed = new SourceContext(slot.address(), slot.feature(), slot.origins(), change.value(),
+            slot.requiresAttribution(), slot.declarationName(), slot.memberName());
+        var altered = replacingContext(inventory, slot, changed);
+        capture.withInventoryFacts(altered, result.program(), Optional.of(result.aggregate()));
+      });
+      var decoding = assertThrows(AstContractException.class, () -> AstCodec.decode(bytes, result.identity()));
+      // Assert
+      assertEquals(AstCompletion.INCOMPLETE, retained.completion());
+      assertEquals(inventory, retained.coverage().validationEvidence().writtenInventory());
+      var imports = retained.aggregate().roots().getFirst().children(SyntaxRole.IMPORT_DECLARATION);
+      assertTrue(imports.getFirst().qualifiedImportName().isEmpty());
+      assertTrue(imports.getLast().value(ImportDeclaration.class).onDemand());
+      assertEquals(Optional.of("java.util"), imports.getLast().qualifiedImportName());
+      assertTrue(outer.importComponent().isEmpty());
+      assertEquals(deepestCause(copying).getMessage(), deepestCause(decoding).getMessage());
+    }
+  }
+
+  @Test
+  void givenAnIllegalImportToken_whenAnotherSlotIsDamaged_thenCopyAndDecodeStillRejectAnInventedSpelling() throws IOException {
+    // Arrange
+    var invalidEscape = "\\" + "u00";
+    for (var target : List.of("java._.List", "java._." + invalidEscape + "x0List", "_." + invalidEscape + "x0List",
+        "java." + invalidEscape + "util._", "java._./* *" + invalidEscape + "/ util. /* second */ Map")) {
+      var source = "import " + target + "; import java.util.List; class Example {}";
+      var result = importResult(source);
+      var snapshot = result.coverage().validationEvidence().writtenInventory();
+      var slot = snapshot.contexts().stream().filter(context -> context.feature().isPresent() && context.address().ownerPath().isImportName()
+          && context.origins().stream().anyMatch(span -> span.endOffsetExclusive() == source.indexOf('_') + 1)).findFirst().orElseThrow();
+      var changed = new SourceContext(slot.address(), slot.feature(), slot.origins(), Optional.of(SourceContext.importComponentValue("bogus")),
+          slot.requiresAttribution(), slot.declarationName(), slot.memberName());
+      var altered = replacingContext(snapshot, slot, changed);
+      var bytes = replaceBothInventoryContexts(expandedPayload(result), slot, changed);
+      var capture = JavaCoverageTestSupport.capture(SourceValueCapture.capture(result), result.profile());
+      // Act
+      var copying = assertThrows(IllegalArgumentException.class,
+          () -> capture.withInventoryFacts(altered, result.program(), Optional.of(result.aggregate())));
+      var decoding = assertThrows(AstContractException.class, () -> AstCodec.decode(bytes, result.identity()));
+      var retained = AstCodec.decode(AstCodec.encode(result), result.identity());
+      // Assert
+      assertTrue(slot.importComponent().isEmpty());
+      assertEquals("The parsed import identifier contradicts the captured source", deepestCause(copying).getMessage());
+      assertEquals(deepestCause(copying).getMessage(), deepestCause(decoding).getMessage());
+      assertEquals(AstCompletion.INCOMPLETE, retained.completion());
+      assertEquals(snapshot, retained.coverage().validationEvidence().writtenInventory());
+      var imports = retained.aggregate().roots().getFirst().children(SyntaxRole.IMPORT_DECLARATION);
+      assertEquals(Optional.of("java.util.List"), imports.getLast().qualifiedImportName());
+    }
+  }
+
+  private AstResult importedList() throws IOException {
+    return importResult("import java.util.List; import java.util.List; class Example {}");
+  }
+
+  private AstResult importResult(String source) throws IOException {
+    var file = SourceFile.fromContent(capturedPath(Path.of("Example.java")), source);
+    var snapshot = InputSnapshot.fromSources(capturedAbsolute(directory), List.of(file));
+    return new JavaFrontend(new JavaSourceLoader()).produce(snapshot, CompilerConfiguration.forRelease(JavaRelease.JAVA_25),
+        AstProfile.JAVA_SOURCE_BOUNDED).result().orElseThrow();
+  }
+
+  @TestFactory
   Stream<DynamicTest> givenNestedSelectedNames_whenANameIsDisplacedOrMisowned_thenCopyAndDecodeRejectTheOccurrence() throws IOException {
     // Arrange
     var result = referenceResult("Example next; Example read(){return this.next.next;}");
@@ -627,7 +839,7 @@ class AstCodecContractTest {
       var range = new SourceSpan(file.sourceFileKey(), start, start + written.length());
       var evidence = result.coverage().validationEvidence();
       var inventory = evidence.writtenInventory();
-      var owner = inventory.contexts().stream().filter(context -> context.address().partition() == SourceContext.Partition.TREE
+      var owner = inventory.contexts().stream().filter(context -> context.address().partition() == Partition.TREE
           && context.feature().orElseThrow().identifier().equals(JavaSourceKind.MEMBER_SELECT.name())
           && context.origins().equals(List.of(range))).findFirst().orElseThrow();
       assertTrue(owner.selectedKeyword().isEmpty());
@@ -680,7 +892,7 @@ class AstCodecContractTest {
             var owner = contexts.stream().filter(context -> context.selectedKeyword().equals(Optional.of(selection.keyword()))).findFirst().orElseThrow();
             assertTrue(owner.origins().isEmpty());
             assertTrue(owner.memberName().isEmpty());
-            var prefix = contexts.stream().filter(context -> context.address().partition() == SourceContext.Partition.TREE
+            var prefix = contexts.stream().filter(context -> context.address().partition() == Partition.TREE
                 && context.address().ownerPath().equals(owner.address().ownerPath().child(SourceOwnerPath.Role.TYPE_QUALIFIER, 0))).findFirst().orElseThrow();
             assertEquals(List.of(prefixRange), prefix.origins());
             assertEquals(selection.typeOnly(), prefix.memberName().isEmpty());
@@ -712,7 +924,7 @@ class AstCodecContractTest {
           var source = result.snapshot().sourceFiles().getFirst().content();
           var spelling = "Example." + selection.keyword();
           var inventory = result.coverage().validationEvidence().writtenInventory();
-          var owner = inventory.contexts().stream().filter(context -> context.address().partition() == SourceContext.Partition.TREE
+          var owner = inventory.contexts().stream().filter(context -> context.address().partition() == Partition.TREE
               && context.feature().filter(feature -> feature.identifier().equals(JavaSourceKind.MEMBER_SELECT.name())).isPresent()
               && context.origins().stream().anyMatch(range -> range.startOffset() == source.indexOf(spelling)
                   && range.length() == spelling.length())).findFirst().orElseThrow();
@@ -883,7 +1095,7 @@ class AstCodecContractTest {
       var ownerPath = original.address().ownerPath();
       for (var getter : omitted) {
         var getterOwner = getter.equals(typeName) ? ownerPath.parent().orElseThrow() : ownerPath;
-        captured = captured.withoutWrittenAccessor(new SourceContext.Address(file.sourceFileKey(), SourceContext.Partition.WRITTEN_PROPERTY, getterOwner, getter, 0));
+        captured = captured.withoutWrittenAccessor(new Address(file.sourceFileKey(), Partition.WRITTEN_PROPERTY, getterOwner, getter, 0));
       }
       var unknown = new DeclarationNameEvidence(SyntaxRole.EXECUTABLE_NAME, Optional.empty(), Optional.empty());
       var inventory = replacingContext(captured.inventory(), original, withDeclarationSlot(original, Optional.of(unknown)));
@@ -1043,7 +1255,7 @@ class AstCodecContractTest {
     return Stream.of("int value", "RuntimeException caught", "int illegal").map(fragment -> DynamicTest.dynamicTest(fragment, () -> {
       var executable = fragment.equals("int value");
       var affectedKind = executable ? JavaSourceKind.METHOD : JavaSourceKind.VARIABLE;
-      var original = inventory.contexts().stream().filter(context -> context.address().partition() == SourceContext.Partition.TREE
+      var original = inventory.contexts().stream().filter(context -> context.address().partition() == Partition.TREE
           && context.feature().orElseThrow().identifier().equals(affectedKind.name())
           && context.origins().stream().anyMatch(range -> range.startOffset() == source.indexOf(fragment))).findFirst().orElseThrow();
       var slot = new DeclarationNameEvidence(executable ? SyntaxRole.EXECUTABLE_NAME : SyntaxRole.PARAMETER_NAME,
@@ -1141,12 +1353,14 @@ class AstCodecContractTest {
       var known = assertThrows(IllegalArgumentException.class, () -> new InvocationName.Unlocated(spelling));
       var verified = assertThrows(IllegalArgumentException.class, () -> new InvocationName.Verified(spelling, span));
       var leaf = assertThrows(IllegalArgumentException.class, () -> new SyntaxValue.MethodName(spelling));
+      var importName = assertThrows(IllegalArgumentException.class, () -> new ImportIdentifier(spelling));
       var call = assertThrows(IllegalArgumentException.class,
           () -> new SyntaxValue.Invocation(Optional.of(spelling), InvocationForm.INSTANCE_IMPLICIT, Optional.empty()));
       // Assert
-      assertEquals("A written method name requires an interpreted Java identifier", known.getMessage());
+      assertEquals("Expected an interpreted Java identifier", known.getMessage());
       assertEquals(known.getMessage(), verified.getMessage());
       assertEquals(known.getMessage(), leaf.getMessage());
+      assertEquals(known.getMessage(), importName.getMessage());
       assertEquals(known.getMessage(), call.getMessage());
     }
     assertThrows(IllegalArgumentException.class, () -> new InvocationName.Unlocated("this"));
@@ -1200,7 +1414,7 @@ class AstCodecContractTest {
       // Act
       var refusal = assertThrows(AstContractException.class, () -> AstCodec.decode(envelope, identity));
       // Assert
-      assertEquals("A written method name requires an interpreted Java identifier", deepestCause(refusal).getMessage());
+      assertEquals("Expected an interpreted Java identifier", deepestCause(refusal).getMessage());
     }
   }
 
@@ -1415,7 +1629,7 @@ class AstCodecContractTest {
         var run = original.program().methods().stream().filter(method -> method.name().equals("run")).findFirst().orElseThrow().methodKey();
         var partial = JavaCoverageTestSupport.withMissingInvocationEndpoint(original, argumentRange, missingEnd);
         var trees = partial.coverage().validationEvidence().writtenInventory().contexts().stream()
-            .filter(context -> context.address().partition() == SourceContext.Partition.TREE).toList();
+            .filter(context -> context.address().partition() == Partition.TREE).toList();
         var outerSelector = trees.stream().filter(context -> context.parsedMethodName().equals(Optional.of("outer"))).findFirst().orElseThrow();
         var argumentPath = outerSelector.address().ownerPath().parent().orElseThrow().child(SourceOwnerPath.Role.ARGUMENT, 0);
         var argument = trees.stream().filter(context -> context.address().ownerPath().equals(argumentPath)).findFirst().orElseThrow();
@@ -3644,8 +3858,10 @@ class AstCodecContractTest {
   }
 
   private static byte[] replaceBothInventoryContexts(byte[] bytes, SourceContext original, SourceContext changed) {
-    var frame = expandedFrame(original);
-    var replacement = expandedFrame(changed);
+    return replaceBothInventoryContextFrames(bytes, expandedFrame(original), expandedFrame(changed));
+  }
+
+  private static byte[] replaceBothInventoryContextFrames(byte[] bytes, byte[] frame, byte[] replacement) {
     var output = new ByteArrayOutputStream();
     var copiedThrough = 0;
     var matches = 0;

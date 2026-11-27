@@ -67,6 +67,6 @@ public record SemanticReference(ReferenceKind referenceKind, ResolutionStatus st
       return Optional.empty();
     }
     var name = key.substring(ownerEnd + 1, parameters);
-    return SyntaxValueSupport.isMethodName(name) ? Optional.of(name) : Optional.empty();
+    return SyntaxValueSupport.isWrittenIdentifier(name) ? Optional.of(name) : Optional.empty();
   }
 }

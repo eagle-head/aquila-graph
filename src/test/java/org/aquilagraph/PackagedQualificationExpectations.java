@@ -40,7 +40,7 @@ final class PackagedQualificationExpectations {
         Java release: 25
         Java source files: 1
         AST: INCOMPLETE
-        AST profile: "java-source-bounded/4"
+        AST profile: "java-source-bounded/5"
         CFG: PARTIAL
         CFG profile: "java-cfg-bounded/1"
         CFG graph model: "java-cfg/3"
@@ -60,9 +60,9 @@ final class PackagedQualificationExpectations {
         Publication intent: DO_NOT_SAVE
         Publication subject: AST "%3$s"
         Publication software signature: "%2$s"
-        Publication source model: "java-source/28"
-        Publication AST profile: "java-source-bounded/4"
-        Publication production revision: "javac-public/21"
+        Publication source model: "java-source/29"
+        Publication AST profile: "java-source-bounded/5"
+        Publication production revision: "javac-public/22"
         Publication content digest: "%4$s"
         Commit knowledge: NOT_STARTED
         """.formatted(run.identity().key(), identity.softwareSignature(), identity.astResultKey(), identity.canonicalContentDigest()));
@@ -79,7 +79,7 @@ final class PackagedQualificationExpectations {
           Message: "Represented source construct is outside the selected CFG profile"
           Origin: "%2$s" file="Example.java" range=[29,44)
         Qualification: SOURCE PROFILE_RESTRICTION
-          Profile: "java-source-bounded/4"
+          Profile: "java-source-bounded/5"
           Role: PROFILE_FORM
           Subject: "%3$s"
           Subject kind: NODE
@@ -96,7 +96,7 @@ final class PackagedQualificationExpectations {
           Origin: "%2$s" file="Example.java" range=[29,44)
           Related diagnostic: "%1$s" occurrence=1
         Qualification: APPLICATION SOURCE
-          Profile: "java-source-bounded/4"
+          Profile: "java-source-bounded/5"
           Subject: "%4$s"
           Origin: "%2$s" file="Example.java" range=[29,44)
         Qualification: APPLICATION METHOD
@@ -121,7 +121,7 @@ final class PackagedQualificationExpectations {
         Java release: 25
         Java source files: 0
         AST: UNAVAILABLE
-        AST profile: "java-source-bounded/4"
+        AST profile: "java-source-bounded/5"
         CFG: UNAVAILABLE
         CFG profile: "java-cfg-bounded/1"
         CFG graph model: "java-cfg/3"
@@ -133,13 +133,13 @@ final class PackagedQualificationExpectations {
         Commit knowledge: NOT_STARTED
         """.formatted(run.identity().key())), block("""
         Qualification: SOURCE EMPTY_SOURCE
-          Profile: "java-source-bounded/4"
+          Profile: "java-source-bounded/5"
           Role: SOURCE_CAPTURE
           Subject: unavailable
           Subject kind: CAPTURE
           Origins: unavailable
         Qualification: APPLICATION SOURCE
-          Profile: "java-source-bounded/4"
+          Profile: "java-source-bounded/5"
           Subject: unavailable
           Origins: unavailable
         """));

@@ -1,5 +1,9 @@
 package org.aquilagraph.frontend.internal;
 
+import org.aquilagraph.source.api.SyntaxValue.Annotation;
+import org.aquilagraph.source.api.SyntaxValue.ImportIdentifier;
+import org.aquilagraph.source.api.SyntaxValue.MemberName;
+
 import org.aquilagraph.source.admission.WrittenNameReconciliation;
 import org.aquilagraph.source.admission.CoverageAdmission;
 import org.aquilagraph.source.admission.DeclarationNameAdmission;
@@ -334,17 +338,15 @@ final class JavaSourceCoverageReconciler {
     }
     if (context.address().partition() == Partition.TREE && context.feature().isPresent()) {
       var kind = context.feature().orElseThrow().identifier();
-      var matching = owned.stream()
-          .filter(fact -> actualFacts.sourceValue(fact)
-              .map(syntax -> syntax.observedCompilerKind().map(value -> value.name().equals(kind)).orElse(false)
-                  || (syntax.value() instanceof SyntaxValue.MemberName name && context.memberName()
-                      .filter(evidence -> evidence.spelling().filter(name.spelling()::equals).isPresent()
-                          && evidence.origin().equals(fact.origin()))
-                      .isPresent())
-                  || CoverageActualFacts.supportsNormalizedCompilerOccurrence(context, syntax)
-                  || (List.of("ANNOTATION", "TYPE_ANNOTATION").contains(kind) && syntax.value() instanceof SyntaxValue.Annotation))
-              .orElseGet(() -> canonicalTreeKind(kind, fact)))
-          .toList();
+      var matching = owned.stream().filter(fact -> actualFacts.sourceValue(fact)
+          .map(syntax -> syntax.observedCompilerKind().map(value -> value.name().equals(kind)).orElse(false)
+              || (syntax.value() instanceof ImportIdentifier name && context.importComponent().filter(name.spelling()::equals).isPresent())
+              || (syntax.value() instanceof MemberName name && context.memberName().filter(
+                  evidence -> evidence.spelling().filter(name.spelling()::equals).isPresent() && evidence.origin().equals(fact.origin()))
+                  .isPresent())
+              || CoverageActualFacts.supportsNormalizedCompilerOccurrence(context, syntax)
+              || (List.of("ANNOTATION", "TYPE_ANNOTATION").contains(kind) && syntax.value() instanceof Annotation))
+          .orElseGet(() -> canonicalTreeKind(kind, fact))).toList();
       if (!matching.isEmpty()) {
         return matching;
       }

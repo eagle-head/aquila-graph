@@ -1,6 +1,13 @@
 package org.aquilagraph.source.api;
 
+import org.aquilagraph.source.api.CoveragePropertyValue.Item;
+import org.aquilagraph.source.api.CoveragePropertyValue.Provenance;
+import org.aquilagraph.source.api.CoveragePropertyValue.State;
+import org.aquilagraph.source.api.SourceOwnerPath.Role;
+import org.aquilagraph.source.api.SyntaxValue.ImportDeclaration;
+
 import java.util.List;
+import java.util.Set;
 import java.util.Objects;
 import java.util.Optional;
 import org.aquilagraph.identity.api.SourceSpan;
@@ -66,6 +73,70 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
     this(address, feature, origins, writtenValue, requiresAttribution, Optional.empty());
   }
 
+  private static final String TREE_ROLE = "tree";
+  private static final String IMPORT_FORM = "import-form";
+  private static final String IMPORT_COMPONENT = "import-component";
+  private static final CoveragePropertyValue IMPORT_WILDCARD = new CoveragePropertyValue(State.SCALAR,
+      List.of(new Item("import-wildcard", "*", Provenance.WRITTEN)));
+
+  /**
+   * Captures the form of an original parsed import independently of its public syntax.
+   *
+   * @param form
+   *          flags of the original compiler import
+   * @return its source-owned inventory value
+   */
+  public static CoveragePropertyValue importFormValue(ImportDeclaration form) {
+    var kind = form.moduleImport() ? "module" : form.staticImport() ? "static" : "ordinary";
+    var spelling = form.onDemand() ? kind + "-on-demand" : kind;
+    return new CoveragePropertyValue(State.SCALAR, List.of(new Item(IMPORT_FORM, spelling, Provenance.WRITTEN)));
+  }
+
+  /**
+   * Captures the interpreted identifier at an original named import subtree.
+   *
+   * @param spelling
+   *          interpreted terminal returned by the parser
+   * @return independent import-name evidence
+   */
+  public static CoveragePropertyValue importComponentValue(String spelling) {
+    SyntaxValueSupport.requireWrittenIdentifier(spelling);
+    return new CoveragePropertyValue(State.SCALAR, List.of(new Item(IMPORT_COMPONENT, spelling, Provenance.WRITTEN)));
+  }
+
+  /**
+   * Returns the structural evidence for the outer selector of an on-demand import.
+   *
+   * @return the captured wildcard marker
+   */
+  public static CoveragePropertyValue importWildcardValue() {
+    return IMPORT_WILDCARD;
+  }
+
+  /**
+   * Checks whether this original selector is a wildcard.
+   *
+   * @return whether the import ends in this wildcard
+   */
+  public boolean isImportWildcard() {
+    return address.partition() == Partition.TREE && writtenValue.equals(Optional.of(IMPORT_WILDCARD));
+  }
+
+  Optional<Address> expectedImportWildcard() {
+    return treeItem(IMPORT_FORM).filter(form -> "ordinary-on-demand".equals(form) || "static-on-demand".equals(form))
+        .map(form -> new Address(address.sourceFileKey(), Partition.TREE, address.ownerPath().child(Role.IMPORT_NAME, 0), TREE_ROLE, 0));
+  }
+
+  /**
+   * Returns the original import component spelling.
+   *
+   * @return independently parsed terminal spelling, if known
+   */
+  public Optional<String> importComponent() {
+    return writtenValue.filter(value -> address.partition() == Partition.TREE).map(value -> value.items().getFirst())
+        .filter(item -> IMPORT_COMPONENT.equals(item.identity())).map(Item::value);
+  }
+
   private static final String SELECTED_KEYWORD = "selected-keyword";
   private static final String UNLOCATED_IDENTIFIER = "unlocated-identifier";
   private static final String METHOD_IDENTIFIER = "method-identifier";
@@ -80,23 +151,28 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
       throw new IllegalArgumentException("Context origins must belong to the captured source");
     }
     if (Objects.requireNonNull(memberName, "memberName").isPresent() && (address.partition() != Partition.TREE
-        || !"tree".equals(address.role()) || address.ordinal() != 0 || requiresAttribution || writtenValue.isPresent()
+        || !TREE_ROLE.equals(address.role()) || address.ordinal() != 0 || requiresAttribution || writtenValue.isPresent()
         || feature.filter(tree -> tree.category() == LanguageFeatureCategory.COMPILER_TREE_KIND
             && tree.identifier().equals(JavaSourceKind.MEMBER_SELECT.name())).isEmpty()
         || (memberName.orElseThrow().origin().isPresent() && origins.size() != 1))) {
       throw new IllegalArgumentException("A member identifier requires its original parsed selection");
     }
     Objects.requireNonNull(declarationName, "declarationName");
+    if (address.partition() == Partition.TREE
+        && (address.ownerPath().isImportName() || address.ownerPath().lastStep().filter(step -> step.role() == Role.IMPORT).isPresent())
+        && (memberName.isPresent() || declarationName.isPresent() || requiresAttribution || origins.size() > 1
+            || !TREE_ROLE.equals(address.role()) || address.ordinal() != 0)) {
+      throw new IllegalArgumentException("An original import name requires source-only import evidence");
+    }
     if (declarationName.isPresent()) {
       var name = declarationName.orElseThrow();
       var kind = name.role() == SyntaxRole.PARAMETER_NAME ? JavaSourceKind.VARIABLE : JavaSourceKind.METHOD;
-      if (address.partition() != Partition.TREE || !"tree".equals(address.role()) || address.ordinal() != 0 || requiresAttribution
+      if (address.partition() != Partition.TREE || !TREE_ROLE.equals(address.role()) || address.ordinal() != 0 || requiresAttribution
           || writtenValue.isPresent()
           || feature
               .filter(value -> value.category() == LanguageFeatureCategory.COMPILER_TREE_KIND && value.identifier().equals(kind.name()))
               .isEmpty()
-          || (kind == JavaSourceKind.VARIABLE
-              && address.ownerPath().lastStep().filter(step -> step.role() == SourceOwnerPath.Role.PARAMETER).isEmpty())
+          || (kind == JavaSourceKind.VARIABLE && address.ownerPath().lastStep().filter(step -> step.role() == Role.PARAMETER).isEmpty())
           || (name.origin().isPresent()
               && (origins.size() != 1 || !name.origin().orElseThrow().sourceFileKey().equals(address.sourceFileKey())
                   || name.origin().orElseThrow().startOffset() < origins.getFirst().startOffset()
@@ -106,9 +182,9 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
     }
     if (address.partition() == Partition.TREE && writtenValue.isPresent()) {
       var value = writtenValue.orElseThrow();
-      if (requiresAttribution || !"tree".equals(address.role()) || address.ordinal() != 0
+      if (requiresAttribution || !TREE_ROLE.equals(address.role()) || address.ordinal() != 0
           || feature.filter(tree -> tree.category() == LanguageFeatureCategory.COMPILER_TREE_KIND
-              && (tree.identifier().equals(JavaSourceKind.IDENTIFIER.name())
+              && (tree.identifier().equals(JavaSourceKind.IMPORT.name()) || tree.identifier().equals(JavaSourceKind.IDENTIFIER.name())
                   || tree.identifier().equals(JavaSourceKind.MEMBER_SELECT.name())))
               .isEmpty()
           || value.items().size() != 1 || !validTreeValue(address.ownerPath(), feature.orElseThrow(), origins, value)) {
@@ -118,9 +194,8 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
     if (address.partition() == Partition.MODULE_ENDPOINT) {
       var steps = address.ownerPath().steps();
       if (!requiresAttribution || feature.isPresent() || writtenValue.isPresent() || origins.size() > 1 || steps.size() < 2
-          || steps.get(steps.size() - 2).role() != SourceOwnerPath.Role.DIRECTIVE
-          || (steps.getLast().role() != SourceOwnerPath.Role.SERVICE_NAME
-              && steps.getLast().role() != SourceOwnerPath.Role.IMPLEMENTATION_NAME)
+          || steps.get(steps.size() - 2).role() != Role.DIRECTIVE
+          || (steps.getLast().role() != Role.SERVICE_NAME && steps.getLast().role() != Role.IMPLEMENTATION_NAME)
           || !steps.getLast().role().name().equals(address.role()) || steps.getLast().ordinal() != address.ordinal()) {
         throw new IllegalArgumentException("A module endpoint context requires its exact parsed operand role, position and origin");
       }
@@ -135,9 +210,8 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
    * @return the named selector's written evidence
    */
   public static CoveragePropertyValue methodSelectorValue(String spelling) {
-    SyntaxValueSupport.requireMethodName(spelling);
-    return new CoveragePropertyValue(CoveragePropertyValue.State.SCALAR,
-        List.of(new CoveragePropertyValue.Item(METHOD_IDENTIFIER, spelling, CoveragePropertyValue.Provenance.WRITTEN)));
+    SyntaxValueSupport.requireWrittenIdentifier(spelling);
+    return new CoveragePropertyValue(State.SCALAR, List.of(new Item(METHOD_IDENTIFIER, spelling, Provenance.WRITTEN)));
   }
 
   /**
@@ -152,8 +226,7 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
         && form != InvocationForm.QUALIFIED_SUPER_CONSTRUCTOR) {
       throw new IllegalArgumentException("An original constructor selector requires a delegation form");
     }
-    return new CoveragePropertyValue(CoveragePropertyValue.State.SCALAR,
-        List.of(new CoveragePropertyValue.Item(CONSTRUCTOR_SELECTOR, form.name(), CoveragePropertyValue.Provenance.WRITTEN)));
+    return new CoveragePropertyValue(State.SCALAR, List.of(new Item(CONSTRUCTOR_SELECTOR, form.name(), Provenance.WRITTEN)));
   }
 
   /**
@@ -164,9 +237,8 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
    * @return independently known spelling
    */
   public static CoveragePropertyValue unlocatedIdentifierValue(String spelling) {
-    SyntaxValueSupport.requireMethodName(spelling);
-    return new CoveragePropertyValue(CoveragePropertyValue.State.SCALAR,
-        List.of(new CoveragePropertyValue.Item(UNLOCATED_IDENTIFIER, spelling, CoveragePropertyValue.Provenance.WRITTEN)));
+    SyntaxValueSupport.requireWrittenIdentifier(spelling);
+    return new CoveragePropertyValue(State.SCALAR, List.of(new Item(UNLOCATED_IDENTIFIER, spelling, Provenance.WRITTEN)));
   }
 
   /**
@@ -177,14 +249,25 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
    * @return original keyword evidence independent of its physical extent
    */
   public static CoveragePropertyValue selectedKeywordValue(SelectedKeyword keyword) {
-    return new CoveragePropertyValue(CoveragePropertyValue.State.SCALAR,
-        List.of(new CoveragePropertyValue.Item(SELECTED_KEYWORD, keyword.name(), CoveragePropertyValue.Provenance.WRITTEN)));
+    return new CoveragePropertyValue(State.SCALAR, List.of(new Item(SELECTED_KEYWORD, keyword.name(), Provenance.WRITTEN)));
   }
 
   private static boolean validTreeValue(SourceOwnerPath path, LanguageFeature feature, List<SourceSpan> origins,
       CoveragePropertyValue value) {
     var item = value.items().getFirst();
-    var selector = path.lastStep().filter(step -> step.role() == SourceOwnerPath.Role.METHOD_SELECT);
+    var selector = path.lastStep().filter(step -> step.role() == Role.METHOD_SELECT);
+    if (JavaSourceKind.IMPORT.name().equals(feature.identifier())) {
+      return path.steps().size() == 1 && path.steps().getFirst().role() == Role.IMPORT && IMPORT_FORM.equals(item.identity())
+          && value.state() == State.SCALAR && item.provenance() == Provenance.WRITTEN
+          && Set.of("ordinary", "ordinary-on-demand", "static", "static-on-demand", "module").contains(item.value());
+    }
+    if (path.isImportName()) {
+      if (IMPORT_COMPONENT.equals(item.identity())) {
+        return value.equals(importComponentValue(item.value()));
+      }
+      return path.lastStep().orElseThrow().role() == Role.IMPORT_NAME && JavaSourceKind.MEMBER_SELECT.name().equals(feature.identifier())
+          && value.equals(IMPORT_WILDCARD);
+    }
     if (SELECTED_KEYWORD.equals(item.identity())) {
       return selector.isEmpty() && JavaSourceKind.MEMBER_SELECT.name().equals(feature.identifier())
           && value.equals(selectedKeywordValue(SelectedKeyword.valueOf(item.value())));
@@ -244,8 +327,7 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
 
   private Optional<String> treeItem(String identity) {
     return address.partition() == Partition.TREE
-        ? writtenValue.map(value -> value.items().getFirst()).filter(item -> identity.equals(item.identity()))
-            .map(CoveragePropertyValue.Item::value)
+        ? writtenValue.map(value -> value.items().getFirst()).filter(item -> identity.equals(item.identity())).map(Item::value)
         : Optional.empty();
   }
 

@@ -1,5 +1,7 @@
 package org.aquilagraph.source.internal;
 
+import org.aquilagraph.source.api.SyntaxValue.ImportDeclaration;
+
 import org.aquilagraph.source.api.JavaTypeDeclarationIdentity;
 import org.aquilagraph.source.api.SyntaxKind;
 import org.aquilagraph.source.api.SyntaxNode;
@@ -114,7 +116,9 @@ public final class SourceFormRequirements {
       case METHOD_DECLARATION ->
         node.value(SyntaxValue.ExecutableDeclaration.class).kind() == SyntaxValue.ExecutableDeclaration.ExecutableKind.ANNOTATION_ELEMENT
             || node.optionalChild(SyntaxRole.EXECUTABLE_NAME).isPresent();
-      case COMPILATION_UNIT, MODULE_TYPE_REFERENCE, MEMBER_NAME, DECLARATION_NAME, METHOD_NAME, ANNOTATION, ANNOTATION_ARRAY,
+      case COMPILATION_UNIT -> !(node.value() instanceof ImportDeclaration) || node.qualifiedImportName().isPresent();
+      case QUALIFIED_IMPORT_NAME -> node.qualifiedImportName().isPresent();
+      case IMPORT_IDENTIFIER, MODULE_TYPE_REFERENCE, MEMBER_NAME, DECLARATION_NAME, METHOD_NAME, ANNOTATION, ANNOTATION_ARRAY,
           ANNOTATION_ARGUMENT, ANNOTATION_ELEMENT_NAME, ANNOTATION_NAME_REFERENCE, ANNOTATION_CLASS_LITERAL, ANNOTATION_CAST,
           TYPE_DECLARATION, TYPE_PARAMETER_DECLARATION, RECEIVER_PARAMETER, RECEIVER_NAME, TYPE_USE, RECORD_COMPONENT_DECLARATION, BLOCK,
           EXPRESSION_STATEMENT, RETURN, THROW, IF, ASSERT, SYNCHRONIZED, WHILE_LOOP, DO_WHILE_LOOP, FOR_LOOP, LABELED_STATEMENT, BREAK,

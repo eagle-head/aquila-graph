@@ -1,5 +1,9 @@
 package org.aquilagraph.source.internal;
 
+import org.aquilagraph.source.api.SyntaxValue.MemberSelection;
+import org.aquilagraph.source.api.SyntaxValue.NamedDeclaration;
+
+import org.aquilagraph.source.api.SyntaxKind;
 import org.aquilagraph.source.api.SyntaxRole;
 import org.aquilagraph.source.api.DeclarationNameEvidence;
 import java.util.ArrayList;
@@ -114,7 +118,8 @@ final class CoverageFactIndex {
         var syntax = reference.kind() == CoverageFactReference.Kind.SYNTAX ? syntaxValues.get(reference.identity()) : null;
         if (syntax != null) {
           canonicalEntries.put(entry.ordinal(), canonicalOwners(syntax.value()));
-          if (syntax.value() instanceof SyntaxValue.NamedDeclaration || syntax.value() instanceof SyntaxValue.MemberSelection) {
+          if (syntax.value() instanceof NamedDeclaration || syntax.value() instanceof MemberSelection
+              || syntax.syntaxKind() == SyntaxKind.QUALIFIED_IMPORT_NAME) {
             headers.put(entry.ordinal(), syntax.structuralPath());
           }
           add(structureEntries, syntax.structuralPath(), entry);
@@ -144,7 +149,8 @@ final class CoverageFactIndex {
       var original = owners.getOrDefault(path, List.of());
       include(selected, original);
       var nameRole = context.declarationName().map(DeclarationNameEvidence::role)
-          .or(() -> context.memberName().map(name -> SyntaxRole.MEMBER_NAME));
+          .or(() -> context.memberName().map(name -> SyntaxRole.MEMBER_NAME))
+          .or(() -> context.importComponent().map(name -> SyntaxRole.IMPORT_COMPONENT));
       nameRole.ifPresent(role -> original.forEach(entry -> {
         var header = nameOwners.get(entry.ordinal());
         if (header != null) {

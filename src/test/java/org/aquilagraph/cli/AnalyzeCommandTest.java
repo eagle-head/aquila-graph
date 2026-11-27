@@ -209,7 +209,7 @@ class AnalyzeCommandTest {
     assertTrue(streams.errorLines().contains("Qualification: SOURCE PROFILE_RESTRICTION"));
     assertTrue(streams.errorLines().contains("Qualification: APPLICATION SOURCE"));
     var applicationReason = streams.errorLines().indexOf("Qualification: APPLICATION SOURCE");
-    assertEquals(List.of("Qualification: APPLICATION SOURCE", "  Profile: \"java-source-bounded/4\"",
+    assertEquals(List.of("Qualification: APPLICATION SOURCE", "  Profile: \"java-source-bounded/5\"",
         "  Subject: \"" + run.get().representation().ast().result().orElseThrow().identity().astResultKey() + "\""),
         streams.errorLines().subList(applicationReason, applicationReason + 3));
     assertFalse(streams.errorLines().stream().anyMatch(line -> line.startsWith("Diagnostic:")));
@@ -264,7 +264,7 @@ class AnalyzeCommandTest {
     assertEquals(List.of(occurrence), run.diagnostics().relatedTo(reason));
     var expectedOutput = new ArrayList<>(List.of("Run: \"" + run.identity().key() + "\"",
         "Software version: \"" + ast.identity().softwareSignature() + "\"",
-        "Completion: PARTIAL", "Java release: 25", "Java source files: 1", "AST: COMPLETE", "AST profile: \"java-source-bounded/4\"",
+        "Completion: PARTIAL", "Java release: 25", "Java source files: 1", "AST: COMPLETE", "AST profile: \"java-source-bounded/5\"",
         "CFG: PARTIAL", "CFG profile: \"java-cfg-bounded/1\"", "CFG graph model: \"java-cfg/3\"", "CFG selection: ALL_BODIES",
         "CFG binding: \"" + ast.identity().astResultKey() + "\"", "Selected method: \"" + keys.get(1) + "\"",
         "Selected method: \"" + keys.get(2) + "\"", "Java types: 1", "Java methods: 3", "Analyzed method bodies: 1",
