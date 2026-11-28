@@ -195,7 +195,7 @@ final class ModifierHeaderAdmission {
       }
       annotations.addAll(entries.getFirst().origins());
     }
-    var view = tokens.computeIfAbsent(file, ignored -> JavaSourceTokens.capture(source));
+    var view = tokens.computeIfAbsent(file, _ -> JavaSourceTokens.capture(source));
     return ModifierKeywordTokens.encounters(view.forParsedRange(extent), extent, annotations);
   }
 }

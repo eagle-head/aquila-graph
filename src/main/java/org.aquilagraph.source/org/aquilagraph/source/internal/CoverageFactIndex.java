@@ -143,7 +143,7 @@ final class CoverageFactIndex {
       declarations = freeze(declarationEntries);
       owners = freeze(ownerEntries);
       expressions = freeze(expressionEntries);
-      observationEntries.replaceAll((owner, values) -> freeze(values));
+      observationEntries.replaceAll((_, values) -> freeze(values));
       observations = Map.copyOf(observationEntries);
       structures = freeze(structureEntries);
       canonicalDeclarations = Map.copyOf(canonicalEntries);
@@ -159,8 +159,8 @@ final class CoverageFactIndex {
       original.forEach(entry -> keywordPaths.getOrDefault(entry.ordinal(), List.of())
           .forEach(keyword -> include(selected, structures.getOrDefault(keyword, List.of()))));
       var nameRole = context.declarationName().map(DeclarationNameEvidence::role)
-          .or(() -> context.memberName().map(name -> SyntaxRole.MEMBER_NAME))
-          .or(() -> context.importComponent().map(name -> SyntaxRole.IMPORT_COMPONENT));
+          .or(() -> context.memberName().map(_ -> SyntaxRole.MEMBER_NAME))
+          .or(() -> context.importComponent().map(_ -> SyntaxRole.IMPORT_COMPONENT));
       nameRole.ifPresent(role -> original.forEach(entry -> {
         var header = nameOwners.get(entry.ordinal());
         if (header != null) {
@@ -189,9 +189,8 @@ final class CoverageFactIndex {
     var distinct = new HashMap<SourceOwnerPath, Set<List<SourceSpan>>>();
     normalized.observations().forEach(property -> {
       var origins = property.origin().stream().toList();
-      if (!operands.contains(property.ownerPath())
-          && distinct.computeIfAbsent(property.ownerPath(), ignored -> new HashSet<>()).add(origins)) {
-        add(selected.computeIfAbsent(property.ownerPath(), ignored -> new HashMap<>()), origins, entry);
+      if (!operands.contains(property.ownerPath()) && distinct.computeIfAbsent(property.ownerPath(), _ -> new HashSet<>()).add(origins)) {
+        add(selected.computeIfAbsent(property.ownerPath(), _ -> new HashMap<>()), origins, entry);
       }
     });
   }
@@ -217,11 +216,11 @@ final class CoverageFactIndex {
   }
 
   private static <K> void add(Map<K, List<Entry>> entries, K key, Entry entry) {
-    entries.computeIfAbsent(key, ignored -> new ArrayList<>()).add(entry);
+    entries.computeIfAbsent(key, _ -> new ArrayList<>()).add(entry);
   }
 
   private static <K> Map<K, List<Entry>> freeze(Map<K, List<Entry>> entries) {
-    entries.replaceAll((key, values) -> List.copyOf(values));
+    entries.replaceAll((_, values) -> List.copyOf(values));
     return Map.copyOf(entries);
   }
 

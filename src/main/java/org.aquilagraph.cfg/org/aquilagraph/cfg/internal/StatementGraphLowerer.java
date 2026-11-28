@@ -54,7 +54,7 @@ final class StatementGraphLowerer {
     var name = declaration.name();
     var declarationKey = node.requiredReference().symbolKey().orElseThrow();
     var local = graph.localValue(declarationKey, name, node.resolvedType());
-    var initializer = node.optionalChild(SyntaxRole.INITIALIZER).map(ignored -> syntax.lowerUse(node, SyntaxRole.INITIALIZER))
+    var initializer = node.optionalChild(SyntaxRole.INITIALIZER).map(_ -> syntax.lowerUse(node, SyntaxRole.INITIALIZER))
         .orElseGet(GraphFragment::empty);
     var operands = initializer.value().map(List::of).orElseGet(List::of);
     var write = graph.addOperation(node, "declare-" + name, OperationKind.WRITE, name, operands, Optional.of(local), List.of());
@@ -64,7 +64,7 @@ final class StatementGraphLowerer {
   }
 
   private GraphFragment buildReturn(SyntaxNode node) {
-    var value = node.optionalChild(SyntaxRole.EXPRESSION).map(ignored -> syntax.lowerUse(node, SyntaxRole.EXPRESSION))
+    var value = node.optionalChild(SyntaxRole.EXPRESSION).map(_ -> syntax.lowerUse(node, SyntaxRole.EXPRESSION))
         .orElseGet(GraphFragment::empty);
     var operation = graph.addOperation(node, "return", OperationKind.RETURN, "return", value.value().map(List::of).orElseGet(List::of),
         Optional.empty(), List.of());

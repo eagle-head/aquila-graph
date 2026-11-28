@@ -53,14 +53,14 @@ final class JavaDeclarationScope {
 
   JavaSharedAnnotations fieldAnnotations(String headerKey) {
     requireOpen();
-    return fields.computeIfAbsent(headerKey, ignored -> parent.flatMap(owner -> owner.findField(headerKey)).map(JavaSharedAnnotations::copy)
-        .orElseGet(JavaSharedAnnotations::new));
+    return fields.computeIfAbsent(headerKey,
+        key -> parent.flatMap(owner -> owner.findField(key)).map(JavaSharedAnnotations::copy).orElseGet(JavaSharedAnnotations::new));
   }
 
   JavaSharedAnnotations localAnnotations(String headerKey) {
     requireOpen();
-    return locals.computeIfAbsent(headerKey, ignored -> parent.flatMap(owner -> owner.findLocal(headerKey)).map(JavaSharedAnnotations::copy)
-        .orElseGet(JavaSharedAnnotations::new));
+    return locals.computeIfAbsent(headerKey,
+        key -> parent.flatMap(owner -> owner.findLocal(key)).map(JavaSharedAnnotations::copy).orElseGet(JavaSharedAnnotations::new));
   }
 
   void refuse() {

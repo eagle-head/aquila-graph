@@ -34,7 +34,7 @@ record ParsedInvocationSelector(TreePath selectorPath, Optional<SourceSpan> call
     var label = selectorLabel(selector);
     var form = label.map(spelling -> classify(selector, spelling)).orElse(Form.UNRECOGNIZED);
     var name = label.filter(spelling -> form == Form.NAMED && SourceVersion.isIdentifier(spelling) && !SourceVersion.isKeyword(spelling));
-    var location = name.filter(ignored -> withinOriginalOwners(owner, positions, tokens, operands))
+    var location = name.filter(_ -> withinOriginalOwners(owner, positions, tokens, operands))
         .flatMap(meaning -> owner.origin().flatMap(envelope -> range.flatMap(
             slot -> terminalName(owner, call, positions, tokens, meaning, envelope, slot, operands.firstArgumentStart(owner.treePath())))))
         .filter(span -> !operands.overlapsArgument(owner.treePath(), span.startOffset(), span.endOffsetExclusive()));

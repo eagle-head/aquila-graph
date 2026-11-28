@@ -253,7 +253,7 @@ public final class AdmittedJavaAstAggregate implements JavaAstAggregate {
   public Optional<MethodSyntax> methodSyntax(String methodKey) {
     Objects.requireNonNull(methodKey, "methodKey");
     return Optional.ofNullable(executionsByKey.get(methodKey)).filter(facts -> facts.scope() instanceof ExecutionScope.Method)
-        .map(facts -> new AdmittedMethodSyntax(this, methodKey));
+        .map(_ -> new AdmittedMethodSyntax(this, methodKey));
   }
 
   SyntaxNode executionRoot(String methodKey) {

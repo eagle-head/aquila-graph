@@ -122,8 +122,8 @@ record ParsedInvocationHead(Owner owner, TreePath path, ParsedOperandOrder opera
     var previous = tokens.before(dot.start());
     var expected = switch (receiver) {
       case IdentifierTree identifier -> at(first).filter(token -> identifier.getName().contentEquals(token.meaning()));
-      case LiteralTree ignored -> at(first);
-      case ParenthesizedTree ignored -> at(first).flatMap(tokens::closingParenthesis);
+      case LiteralTree _ -> at(first);
+      case ParenthesizedTree _ -> at(first).flatMap(tokens::closingParenthesis);
       case MethodInvocationTree invocation when end(invocation.getMethodSelect()) >= 0 -> closingListAfter(invocation.getMethodSelect());
       case NewClassTree creation when creation.getClassBody() != null && end(creation.getClassBody()) >= 0 ->
         endingAt(end(creation.getClassBody()));
@@ -200,7 +200,7 @@ record ParsedInvocationHead(Owner owner, TreePath path, ParsedOperandOrder opera
     }
     var last = end(types.getLast());
     return allocation.filter(token -> tokens.source().separatedBy(token.end(), "<", start(types.getFirst())))
-        .flatMap(ignored -> afterPunctuation(last, ">")).filter(token -> tokens.source().separatedBy(last, ">", token.start()));
+        .flatMap(_ -> afterPunctuation(last, ">")).filter(token -> tokens.source().separatedBy(last, ">", token.start()));
   }
 
   private Optional<Token> typeOpening(Tree type, Token first) {

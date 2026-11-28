@@ -133,7 +133,7 @@ public record AnalysisRun(AnalysisRequestIdentity identity, ProgramRepresentatio
       case NotRequested _ -> Optional.empty();
       case ProductionSelection production ->
         production.boundIdentity().map(ast -> new CfgRequest(ast, production.methodKeys(), production.selection().profile()));
-      case ExistingSelection existing -> representation.ast().result().map(ignored -> existing.request());
+      case ExistingSelection existing -> representation.ast().result().map(_ -> existing.request());
     };
     if (!expected.equals(representation.cfg().map(value -> value.request()))) {
       throw new IllegalArgumentException("Analysis run must retain the exact requested source binding and selection");

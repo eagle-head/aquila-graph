@@ -37,7 +37,7 @@ final class ParsedOperandOrder {
         var slot = owner.path().lastStep().orElseThrow();
         if (slot.role() == Role.ARGUMENT) {
           indices.put(path, slot.ordinal());
-          ranges.computeIfAbsent(parent, ignored -> new ArrayList<>()).add(Objects.requireNonNull(bounds.get(path)));
+          ranges.computeIfAbsent(parent, _ -> new ArrayList<>()).add(Objects.requireNonNull(bounds.get(path)));
         } else if (parent.getLeaf() instanceof MemberSelectTree member
             && JavaProjectionIdentity.sameInstance(owner.tree(), member.getExpression())
             && parent.getParentPath().getLeaf() instanceof MethodInvocationTree invocation
@@ -46,7 +46,7 @@ final class ParsedOperandOrder {
         }
       }
     });
-    ranges.replaceAll((parent, values) -> List.copyOf(values));
+    ranges.replaceAll((_, values) -> List.copyOf(values));
     argumentIndices = Collections.unmodifiableMap(indices);
     argumentBounds = Collections.unmodifiableMap(ranges);
     receiverBounds = Collections.unmodifiableMap(receivers);
@@ -101,12 +101,12 @@ final class ParsedOperandOrder {
     // Descendants precede their parent in reverse traversal. Each available offset constrains the whole operand's place among its peers.
     topology.reversed().forEach(owner -> {
       var path = owner.treePath();
-      var observed = bounds.computeIfAbsent(path, ignored -> new SubtreeBounds());
+      var observed = bounds.computeIfAbsent(path, _ -> new SubtreeBounds());
       observed.include(evidence.rawStart(owner.unit(), owner.tree()), evidence.rawEnd(owner.unit(), owner.tree()),
           owner.source().content().length());
       var parent = path.getParentPath();
       if (parent != null) {
-        bounds.computeIfAbsent(parent, ignored -> new SubtreeBounds()).combine(observed);
+        bounds.computeIfAbsent(parent, _ -> new SubtreeBounds()).combine(observed);
       }
     });
     return bounds;

@@ -68,7 +68,7 @@ final class ConstructorTypeRenderer {
     var prefix = declaredPrefix(declared, owner, "");
     return prefix + (owner.getTypeParameters().isEmpty()
         ? ""
-        : owner.getTypeParameters().stream().map(ignored -> "?").collect(Collectors.joining(",", "<", ">")));
+        : owner.getTypeParameters().stream().map(_ -> "?").collect(Collectors.joining(",", "<", ">")));
   }
 
   private String declaredPrefix(DeclaredType declared, TypeElement owner, String annotatedPrefix) {

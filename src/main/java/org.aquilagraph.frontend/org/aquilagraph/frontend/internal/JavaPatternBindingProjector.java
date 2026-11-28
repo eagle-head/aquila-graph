@@ -39,7 +39,7 @@ final class JavaPatternBindingProjector {
     if (executionOrigin.isEmpty()) {
       return new SyntaxValue.PatternBinding(Optional.empty());
     }
-    var accesses = executionAccesses.computeIfAbsent(executionOrigin.orElseThrow(), ignored -> capture(unit, source, executionPath));
+    var accesses = executionAccesses.computeIfAbsent(executionOrigin.orElseThrow(), _ -> capture(unit, source, executionPath));
     return new SyntaxValue.PatternBinding(Optional.of(accesses.getOrDefault(binding, List.of())));
   }
 
@@ -51,7 +51,7 @@ final class JavaPatternBindingProjector {
         var element = semantics.element(getCurrentPath());
         if (element != null && element.getKind() == ElementKind.BINDING_VARIABLE) {
           sourceEvidence.origin(unit, source, identifier)
-              .ifPresent(origin -> accesses.computeIfAbsent(element, ignored -> new ArrayList<>()).add(origin));
+              .ifPresent(origin -> accesses.computeIfAbsent(element, _ -> new ArrayList<>()).add(origin));
         }
         return super.visitIdentifier(identifier, null);
       }

@@ -38,7 +38,7 @@ public final class AnalyzeCommand {
    *          release selected when the command does not override it
    */
   public AnalyzeCommand(AnalysisUseCase analysisUseCase, JavaRelease defaultRelease) {
-    this(analysisUseCase, defaultRelease, failure -> Optional.empty());
+    this(analysisUseCase, defaultRelease, _ -> Optional.empty());
   }
 
   /**

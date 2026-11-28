@@ -2409,7 +2409,7 @@ public sealed interface SyntaxValue {
       if (!form.hasMethodName() && unlocatedName.isPresent()) {
         throw new IllegalArgumentException("A constructor has no written method name");
       }
-      semantics.filter(value -> value.form() != form).ifPresent(value -> {
+      semantics.filter(value -> value.form() != form).ifPresent(_ -> {
         throw new IllegalArgumentException("Resolved invocation semantics must retain the source form");
       });
       if (semantics.filter(value -> value.selection() == InvocationSelection.ARRAY_CLONE).isPresent()

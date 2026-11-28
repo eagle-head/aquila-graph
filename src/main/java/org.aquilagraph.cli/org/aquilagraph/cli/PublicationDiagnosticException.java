@@ -53,7 +53,7 @@ public final class PublicationDiagnosticException extends RuntimeException {
    * @return standard error during emission, empty during preparation
    */
   public Optional<OutputChannel> channel() {
-    return context.progress().map(ignored -> OutputChannel.STDERR);
+    return context.progress().map(_ -> OutputChannel.STDERR);
   }
 
   /**

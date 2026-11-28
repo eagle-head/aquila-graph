@@ -144,7 +144,7 @@ final class ParsedTreeInventory {
     var topology = JavaCoverageTopology.owners(units, sources, evidence);
     var operandOrder = ParsedOperandOrder.capture(topology, evidence);
     topology.forEach(owner -> {
-      owners.computeIfAbsent(owner.tree(), ignored -> new ArrayList<>()).add(new ParsedSourceOwner(owner.treePath(),
+      owners.computeIfAbsent(owner.tree(), _ -> new ArrayList<>()).add(new ParsedSourceOwner(owner.treePath(),
           owner.source().sourceFileKey(), owner.path(), JavaSourceKind.valueOf(owner.tree().getKind().name()), owner.origin()));
       if (owner.tree() instanceof MemberSelectTree select && MemberSelectorTokens.expressionSelection(owner.path())
           && !withinTypeOnlyQualifier(owner.treePath())) {
@@ -165,7 +165,7 @@ final class ParsedTreeInventory {
           .ifPresent(name -> names.put(owner.tree(), name));
       if (owner.tree() instanceof MethodInvocationTree invocation) {
         var tokens = Objects.requireNonNull(tokenViews.get(owner.unit()), "captured unit tokens");
-        selectors.computeIfAbsent(invocation, ignored -> new ArrayList<>())
+        selectors.computeIfAbsent(invocation, _ -> new ArrayList<>())
             .add(ParsedInvocationSelector.capture(owner, invocation, evidence, tokens, operandOrder));
       }
       if (owner.tree() instanceof LambdaExpressionTree lambda) {
@@ -173,7 +173,7 @@ final class ParsedTreeInventory {
             parameterTypes);
       }
     });
-    owners.replaceAll((tree, values) -> List.copyOf(values));
+    owners.replaceAll((_, values) -> List.copyOf(values));
     retainUnambiguousSelectorNames(selectors);
     for (var unit : units) {
       var unitSource = sources.apply(unit);
@@ -271,7 +271,7 @@ final class ParsedTreeInventory {
   private static void retainUnambiguousSelectorNames(Map<MethodInvocationTree, List<ParsedInvocationSelector>> selectors) {
     var claims = selectors.values().stream().flatMap(List::stream).flatMap(selector -> selector.nameRange().stream())
         .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
-    selectors.replaceAll((tree, values) -> values.stream()
+    selectors.replaceAll((_, values) -> values.stream()
         .map(selector -> selector.nameRange().filter(range -> claims.getOrDefault(range, 0L) != 1L).isPresent()
             ? selector.withoutNameRange()
             : selector)
@@ -424,7 +424,7 @@ final class ParsedTreeInventory {
           owner = owner.getParentPath();
         }
         if (owner != null) {
-          annotationsByOwner.computeIfAbsent(owner.getLeaf(), ignored -> new ArrayList<>()).add(annotation);
+          annotationsByOwner.computeIfAbsent(owner.getLeaf(), _ -> new ArrayList<>()).add(annotation);
         }
         annotationTypePaths.putIfAbsent(annotation, new TreePath(getCurrentPath(), annotation.getAnnotationType()));
         annotationArguments.putIfAbsent(annotation,
@@ -593,11 +593,11 @@ final class ParsedTreeInventory {
             ? Optional.of(new WrittenExpressionRegion(owner.path(), recovered.root().origin(),
                 JavaWrittenExpression.occurrences(recovered.root(), path -> parsedOwnerPath(path).orElseThrow())))
             : Optional.<WrittenExpressionRegion>empty();
-        expressions.computeIfAbsent(owner.treePath().getLeaf(), ignored -> new ArrayList<>())
+        expressions.computeIfAbsent(owner.treePath().getLeaf(), _ -> new ArrayList<>())
             .add(new Expression(owner.treePath(), capture, region));
       }
     });
-    expressions.replaceAll((tree, values) -> List.copyOf(values));
+    expressions.replaceAll((_, values) -> List.copyOf(values));
     return Collections.unmodifiableMap(expressions);
   }
 

@@ -63,8 +63,8 @@ public final class CoverageContextIndex {
 
     }
     addresses = Map.copyOf(addressEntries);
-    positionEntries.replaceAll((partition, sources) -> {
-      sources.replaceAll((source, values) -> freeze(values));
+    positionEntries.replaceAll((_, sources) -> {
+      sources.replaceAll((_, values) -> freeze(values));
       return Map.copyOf(sources);
     });
     positions = Map.copyOf(positionEntries);
@@ -94,9 +94,9 @@ public final class CoverageContextIndex {
     aggregate.ifPresent(value -> value.nodes()
         .forEach(node -> value.writtenSourceAssociation(node.nodeId()).flatMap(association -> association.normalizedExpression())
             .filter(normalized -> normalized.occurrencePath().isEmpty())
-            .ifPresent(normalized -> roots.computeIfAbsent(node.sourceFileKey(), ignored -> new HashMap<>())
-                .computeIfAbsent(normalized.region().compilerOwner(), ignored -> new ArrayList<>()).add(node))));
-    roots.replaceAll((source, values) -> freeze(values));
+            .ifPresent(normalized -> roots.computeIfAbsent(node.sourceFileKey(), _ -> new HashMap<>())
+                .computeIfAbsent(normalized.region().compilerOwner(), _ -> new ArrayList<>()).add(node))));
+    roots.replaceAll((_, values) -> freeze(values));
     normalizedRootCandidates = Map.copyOf(roots);
     auxiliaryOccurrences = aggregate.map(value -> AuxiliaryBodyOrigins.index(value, inventory, this))
         .orElse(AuxiliaryBodyOrigins.Index.EMPTY);
@@ -310,16 +310,16 @@ public final class CoverageContextIndex {
   }
 
   private static <V> void addFirst(Map<String, Map<SourceOwnerPath, V>> values, String source, SourceOwnerPath path, V value) {
-    values.computeIfAbsent(source, ignored -> new HashMap<>()).putIfAbsent(path, value);
+    values.computeIfAbsent(source, _ -> new HashMap<>()).putIfAbsent(path, value);
   }
 
   private static <V> Map<String, Map<SourceOwnerPath, V>> freezeSources(Map<String, Map<SourceOwnerPath, V>> values) {
-    values.replaceAll((source, entries) -> Map.copyOf(entries));
+    values.replaceAll((_, entries) -> Map.copyOf(entries));
     return Map.copyOf(values);
   }
 
   private static <K, V> Map<K, List<V>> freeze(Map<K, List<V>> entries) {
-    entries.replaceAll((key, values) -> List.copyOf(values));
+    entries.replaceAll((_, values) -> List.copyOf(values));
     return Map.copyOf(entries);
   }
 

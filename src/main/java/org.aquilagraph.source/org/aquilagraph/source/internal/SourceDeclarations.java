@@ -36,14 +36,14 @@ record SourceDeclarations(Map<TypeOwner, List<SyntaxNode>> types, Map<String, Li
     }
     var executables = nodes.stream().filter(node -> node.value() instanceof SyntaxValue.ExecutableDeclaration).collect(Collectors
         .groupingBy(node -> node.value(SyntaxValue.ExecutableDeclaration.class).declarationKey(), Collectors.toUnmodifiableList()));
-    types.replaceAll((owner, candidates) -> List.copyOf(candidates));
+    types.replaceAll((_, candidates) -> List.copyOf(candidates));
     return new SourceDeclarations(Map.copyOf(types), indexTypeKeys(types), Map.copyOf(executables), indexPackages(nodes));
   }
 
   private static Map<String, List<SyntaxNode>> indexTypeKeys(Map<TypeOwner, List<SyntaxNode>> types) {
     var keys = new HashMap<String, List<SyntaxNode>>();
-    types.forEach((owner, candidates) -> keys.computeIfAbsent(owner.declarationKey(), ignored -> new ArrayList<>()).addAll(candidates));
-    keys.replaceAll((key, candidates) -> List.copyOf(candidates));
+    types.forEach((owner, candidates) -> keys.computeIfAbsent(owner.declarationKey(), _ -> new ArrayList<>()).addAll(candidates));
+    keys.replaceAll((_, candidates) -> List.copyOf(candidates));
     return Map.copyOf(keys);
   }
 
@@ -82,7 +82,7 @@ record SourceDeclarations(Map<TypeOwner, List<SyntaxNode>> types, Map<String, Li
   }
 
   private static void addType(Map<TypeOwner, List<SyntaxNode>> types, SyntaxNode node, String declarationKey) {
-    var candidates = types.computeIfAbsent(new TypeOwner(node.sourceFileKey(), declarationKey), ignored -> new ArrayList<>());
+    var candidates = types.computeIfAbsent(new TypeOwner(node.sourceFileKey(), declarationKey), _ -> new ArrayList<>());
     if (candidates.isEmpty() || !OccurrenceIndex.same(node, candidates.getLast())) {
       candidates.add(node);
     }

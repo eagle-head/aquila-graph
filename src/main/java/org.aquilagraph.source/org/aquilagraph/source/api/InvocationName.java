@@ -15,8 +15,8 @@ public sealed interface InvocationName {
     return switch (this) {
       case Verified name -> Optional.of(name.spelling());
       case Unlocated name -> Optional.of(name.spelling());
-      case Unknown ignored -> Optional.empty();
-      case Inapplicable ignored -> Optional.empty();
+      case Unknown _ -> Optional.empty();
+      case Inapplicable _ -> Optional.empty();
     };
   }
 

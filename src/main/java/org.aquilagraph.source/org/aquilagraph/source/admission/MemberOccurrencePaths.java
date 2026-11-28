@@ -25,7 +25,7 @@ final class MemberOccurrencePaths {
     aggregate.nodes().forEach(parent -> parent.children().forEach(child -> parents.put(child.node().nodeId(), parent)));
     aggregate.nodes().stream().filter(node -> declaration(node.syntaxKind()))
         .flatMap(node -> aggregate.writtenSourceAssociation(node.nodeId()).stream()).forEach(owner -> membersByScope
-            .computeIfAbsent(owner.sourceFileKey(), ignored -> new HashMap<>()).putIfAbsent(owner.ownerPath(), new ArrayList<>()));
+            .computeIfAbsent(owner.sourceFileKey(), _ -> new HashMap<>()).putIfAbsent(owner.ownerPath(), new ArrayList<>()));
     for (var context : inventory.contexts()) {
       if (context.memberName().isPresent()) {
         var address = context.address();

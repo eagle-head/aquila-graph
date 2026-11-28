@@ -42,7 +42,7 @@ final class AuxiliaryBodyOrigins {
 
   private AuxiliaryBodyOrigins(SourceCoverageInventory inventory, CoverageContextIndex contexts, Set<String> methodKeys) {
     this.contexts = contexts;
-    originalsByMethod = methodKeys.stream().collect(Collectors.toMap(Function.identity(), ignored -> new ArrayList<>()));
+    originalsByMethod = methodKeys.stream().collect(Collectors.toMap(Function.identity(), _ -> new ArrayList<>()));
     for (var selector : inventory.contexts()) {
       if (selector.address().partition() != SourceContext.Partition.TREE
           || (!methodSelector(selector) && !kind(selector, JavaSourceKind.MEMBER_SELECT) && !kind(selector, JavaSourceKind.IDENTIFIER)

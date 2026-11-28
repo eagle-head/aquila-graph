@@ -47,7 +47,7 @@ final class ExecutionObservations implements AutoCloseable {
   }
 
   synchronized void start(String execution, String trace, String stage, Map<String, String> input) {
-    executions.computeIfAbsent(execution, ignored -> new ExecutionSnapshot(execution, trace, input)).start(stage);
+    executions.computeIfAbsent(execution, key -> new ExecutionSnapshot(key, trace, input)).start(stage);
   }
 
   synchronized void event(String execution, String name, Map<String, String> attributes) {

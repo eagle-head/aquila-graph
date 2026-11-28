@@ -49,11 +49,11 @@ final class LexicalBindings {
     members = new SourceMemberVisibility(sourceDeclarations, parents);
     var declarations = new HashMap<String, List<Binding>>();
     this.nodes.forEach(node -> indexDeclaration(declarations, node));
-    declarations.replaceAll((key, values) -> List.copyOf(values));
+    declarations.replaceAll((_, values) -> List.copyOf(values));
     bindings = Map.copyOf(declarations);
     var byName = new HashMap<BindingName, List<Binding>>();
     bindings.values().forEach(candidates -> candidates.forEach(binding -> indexName(byName, binding)));
-    byName.replaceAll((key, values) -> List.copyOf(values));
+    byName.replaceAll((_, values) -> List.copyOf(values));
     namedBindings = Map.copyOf(byName);
   }
 
@@ -77,8 +77,8 @@ final class LexicalBindings {
   }
 
   private static void indexName(Map<BindingName, List<Binding>> names, Binding binding) {
-    binding.name().ifPresent(name -> names
-        .computeIfAbsent(new BindingName(binding.declaration().sourceFileKey(), name), ignored -> new ArrayList<>()).add(binding));
+    binding.name().ifPresent(
+        name -> names.computeIfAbsent(new BindingName(binding.declaration().sourceFileKey(), name), _ -> new ArrayList<>()).add(binding));
   }
 
   private boolean isUnsupportedLocalDeclaration(SyntaxNode node) {
@@ -172,7 +172,7 @@ final class LexicalBindings {
   }
 
   private static void indexBinding(Map<String, List<Binding>> declarations, String key, Binding binding) {
-    var candidates = declarations.computeIfAbsent(key, ignored -> new ArrayList<>());
+    var candidates = declarations.computeIfAbsent(key, _ -> new ArrayList<>());
     if (candidates.stream().anyMatch(candidate -> candidate.kind() == binding.kind()
         && candidate.declaration().sourceFileKey().equals(binding.declaration().sourceFileKey()))) {
       throw new IllegalArgumentException(OWNER_REQUIRED);
