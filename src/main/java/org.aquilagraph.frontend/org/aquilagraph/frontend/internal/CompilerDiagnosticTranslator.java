@@ -48,7 +48,7 @@ final class CompilerDiagnosticTranslator {
 
   private List<SourceSpan> origins(Diagnostic<? extends JavaFileObject> diagnostic) {
     var origins = new ArrayList<SourceSpan>();
-    sources.find(diagnostic.getSource()).filter(ignored -> hasSourceRange(diagnostic)).ifPresent(
+    sources.find(diagnostic.getSource()).filter(_ -> hasSourceRange(diagnostic)).ifPresent(
         sourceFile -> origins.add(new SourceSpan(sourceFile.sourceFileKey(), diagnostic.getStartPosition(), diagnostic.getEndPosition())));
     return List.copyOf(origins);
   }

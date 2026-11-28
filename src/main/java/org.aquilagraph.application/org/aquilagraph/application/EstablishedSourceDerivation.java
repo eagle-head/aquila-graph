@@ -21,6 +21,6 @@ final class EstablishedSourceDerivation implements ExistingSourceDerivation {
     Objects.requireNonNull(request, "request");
     var identity = new AnalysisRequestIdentity(AnalysisOperation.DERIVE_EXISTING, AnalysisRequestIdentity.sourceSubject(ast),
         new ExistingSelection(request));
-    return AnalysisRun.create(identity, new ProgramRepresentation(ast, ast.result().map(ignored -> cfg.derive(ast, request))), List.of());
+    return AnalysisRun.create(identity, new ProgramRepresentation(ast, ast.result().map(_ -> cfg.derive(ast, request))), List.of());
   }
 }

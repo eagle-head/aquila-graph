@@ -150,7 +150,7 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
 
   Optional<Address> expectedImportWildcard() {
     return treeItem(IMPORT_FORM).filter(form -> "ordinary-on-demand".equals(form) || "static-on-demand".equals(form))
-        .map(form -> new Address(address.sourceFileKey(), Partition.TREE, address.ownerPath().child(Role.IMPORT_NAME, 0), TREE_ROLE, 0));
+        .map(_ -> new Address(address.sourceFileKey(), Partition.TREE, address.ownerPath().child(Role.IMPORT_NAME, 0), TREE_ROLE, 0));
   }
 
   /**
@@ -159,7 +159,7 @@ public record SourceContext(Address address, Optional<LanguageFeature> feature, 
    * @return independently parsed terminal spelling, if known
    */
   public Optional<String> importComponent() {
-    return writtenValue.filter(value -> address.partition() == Partition.TREE).map(value -> value.items().getFirst())
+    return writtenValue.filter(_ -> address.partition() == Partition.TREE).map(value -> value.items().getFirst())
         .filter(item -> IMPORT_COMPONENT.equals(item.identity())).map(Item::value);
   }
 

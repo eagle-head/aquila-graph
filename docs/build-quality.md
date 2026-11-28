@@ -390,7 +390,7 @@ repository does not configure remote CI.
 | Error Prone | Detect compiler-integrated Java correctness defects. |
 | NullAway with JSpecify | Enforce explicit package nullness and reject unsafe null flows in production code. |
 | Spotless with Eclipse JDT | Own Java formatting and the 140-character line limit. |
-| Checkstyle | Enforce production import hygiene, naming, structural rules, final newlines, and package dependency boundaries. Check imports and unnecessary fully qualified type references in tests, consumer code and method-flow fixtures. |
+| Checkstyle | Enforce production import hygiene, unused local variable and lambda parameter checks, naming, structural rules, final newlines, and package dependency boundaries. Check imports and unnecessary fully qualified type references in tests, consumer code and method-flow fixtures. |
 | PMD | Detect source-level correctness, maintainability, performance, and security patterns. |
 | CPD | Reject substantial duplicated production Java blocks. |
 | SpotBugs | Inspect compiled production bytecode at maximum effort and low confidence threshold. |

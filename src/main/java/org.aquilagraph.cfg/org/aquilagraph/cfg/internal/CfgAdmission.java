@@ -155,7 +155,7 @@ public final class CfgAdmission {
             "The corroborated constructor declarations do not support the selected enum binding plan"));
       }
       context.flatMap(value -> value.corroboration().knownValue()).flatMap(value -> value.insertedInvocation())
-          .filter(value -> node.equals(syntax.root()) && !requiresEnumContext(node, syntax)).ifPresent(value -> {
+          .filter(_ -> node.equals(syntax.root()) && !requiresEnumContext(node, syntax)).ifPresent(value -> {
             var slot = value.applicability().applicability();
             if (slot.state() == EvidenceState.MISSING || slot.state() == EvidenceState.ERRONEOUS) {
               var kind = slot.state() == EvidenceState.ERRONEOUS ? MethodCfgState.ERRONEOUS_EVIDENCE : MethodCfgState.INSUFFICIENT_EVIDENCE;

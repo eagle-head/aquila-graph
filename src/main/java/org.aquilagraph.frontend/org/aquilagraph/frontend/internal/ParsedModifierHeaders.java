@@ -60,7 +60,7 @@ final class ParsedModifierHeaders {
   }
 
   private static boolean isLaterDeclarator(Owner owner, Map<Tree, Set<Long>> variableStarts) {
-    var starts = variableStarts.computeIfAbsent(owner.treePath().getParentPath().getLeaf(), ignored -> new HashSet<>());
+    var starts = variableStarts.computeIfAbsent(owner.treePath().getParentPath().getLeaf(), _ -> new HashSet<>());
     return !starts.add(owner.origin().orElseThrow().startOffset());
   }
 

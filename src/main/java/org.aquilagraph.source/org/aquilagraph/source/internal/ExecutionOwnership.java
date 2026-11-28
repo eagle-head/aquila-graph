@@ -64,7 +64,7 @@ record ExecutionOwnership(List<ExecutionRegion> regions, OccurrenceIndex<SyntaxN
   }
 
   private static void indexMemberSource(Map<String, Set<String>> memberSources, String declarationKey, String sourceFileKey) {
-    memberSources.computeIfAbsent(declarationKey, ignored -> new HashSet<>()).add(sourceFileKey);
+    memberSources.computeIfAbsent(declarationKey, _ -> new HashSet<>()).add(sourceFileKey);
   }
 
   private static void validateMethod(ExecutionRegion region, SourceTopology topology, Map<String, SourceFile> sources,

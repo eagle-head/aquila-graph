@@ -268,12 +268,11 @@ record SourceTopology(List<SyntaxNode> roots, List<SyntaxNode> orderedNodes, Map
   }
 
   private static Set<Integer> positionsFor(Map<String, Map<SyntaxRole, Set<Integer>>> rolePositions, String parentKey, SyntaxRole role) {
-    return rolePositions.computeIfAbsent(parentKey, ignored -> new EnumMap<>(SyntaxRole.class)).computeIfAbsent(role,
-        ignored -> new HashSet<>());
+    return rolePositions.computeIfAbsent(parentKey, _ -> new EnumMap<>(SyntaxRole.class)).computeIfAbsent(role, _ -> new HashSet<>());
   }
 
   private static List<SyntaxStructuralEdge> outgoingFor(Map<String, List<SyntaxStructuralEdge>> outgoing, String parentKey) {
-    return outgoing.computeIfAbsent(parentKey, ignored -> new ArrayList<>());
+    return outgoing.computeIfAbsent(parentKey, _ -> new ArrayList<>());
   }
 
 }

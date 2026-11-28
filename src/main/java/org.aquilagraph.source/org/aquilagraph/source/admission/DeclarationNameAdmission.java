@@ -124,7 +124,7 @@ public final class DeclarationNameAdmission {
         return Optional.empty();
       }
     }
-    var written = parsed.or(() -> token.filter(value -> slot.spelling().isPresent()));
+    var written = parsed.or(() -> token.filter(_ -> slot.spelling().isPresent()));
     return written.filter(WrittenIdentifier::isIdentifier).filter(value -> token.map(value::equals).orElse(true));
   }
 

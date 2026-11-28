@@ -350,7 +350,7 @@ final class JavaUnitSourceProjector {
     return switch (tree) {
       case IdentifierTree identifier -> Optional.of(identifier.getName().toString()).filter(SourceVersion::isIdentifier);
       case MemberSelectTree selection -> qualifiedName(selection.getExpression())
-          .filter(prefix -> SourceVersion.isIdentifier(selection.getIdentifier())).map(prefix -> prefix + '.' + selection.getIdentifier());
+          .filter(_ -> SourceVersion.isIdentifier(selection.getIdentifier())).map(prefix -> prefix + '.' + selection.getIdentifier());
       default -> Optional.empty();
     };
   }

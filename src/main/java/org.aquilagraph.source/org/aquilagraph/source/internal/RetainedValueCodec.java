@@ -217,7 +217,7 @@ public final class RetainedValueCodec {
     var member = expected instanceof ParameterizedType parameterized ? parameterized.getActualTypeArguments()[0] : Object.class;
     var memberPosition = new ValuePosition(member, position.owner(), position.field());
     return switch (shape) {
-      case PRESENT -> new UnfinishedValue(1, ignored -> memberPosition, values -> Optional.of(values.getFirst()));
+      case PRESENT -> new UnfinishedValue(1, _ -> memberPosition, values -> Optional.of(values.getFirst()));
       case ABSENT -> Optional.empty();
       case LIST -> startSequence(reader, memberPosition, List::copyOf);
       case SET -> startSequence(reader, memberPosition, RetainedValueCodec::assembleSet);
@@ -229,7 +229,7 @@ public final class RetainedValueCodec {
     if (count > reader.remaining() / Integer.BYTES) {
       throw new IllegalArgumentException("Retained sequence count exceeds the remaining payload");
     }
-    return new UnfinishedValue(count, ignored -> member, assemble);
+    return new UnfinishedValue(count, _ -> member, assemble);
   }
 
   private static Set<Object> assembleSet(List<Object> values) {

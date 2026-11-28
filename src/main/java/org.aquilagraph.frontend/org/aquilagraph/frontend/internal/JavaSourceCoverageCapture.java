@@ -195,7 +195,7 @@ final class JavaSourceCoverageCapture {
           .map(SourceContext::unlocatedIdentifierValue);
     }
     return methodSelect.filter(step -> step.ordinal() == 0)
-        .flatMap(step -> parsed.treeInventory().invocationSelector(Objects.requireNonNull(owner.treePath().getParentPath())))
+        .flatMap(_ -> parsed.treeInventory().invocationSelector(Objects.requireNonNull(owner.treePath().getParentPath())))
         .filter(selector -> JavaProjectionIdentity.sameTreePath(selector.selectorPath(), owner.treePath()))
         .flatMap(JavaSourceCoverageCapture::selectorValue);
   }

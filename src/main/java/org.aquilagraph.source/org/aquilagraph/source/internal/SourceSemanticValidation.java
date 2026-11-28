@@ -126,7 +126,7 @@ final class SourceSemanticValidation {
   }
 
   private static void appendEdge(Map<String, List<SyntaxSemanticEdge>> indexedEdges, SyntaxSemanticEdge edge) {
-    indexedEdges.computeIfAbsent(edge.sourceKey(), ignored -> new ArrayList<>()).add(edge);
+    indexedEdges.computeIfAbsent(edge.sourceKey(), _ -> new ArrayList<>()).add(edge);
   }
 
   private static boolean isDeclaration(SyntaxNode node) {

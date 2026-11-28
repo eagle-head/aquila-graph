@@ -396,7 +396,7 @@ final class JavaAnnotationValueProjector {
       return new JavaWrittenExpressionProjector(semantics, inventory).project(writtenExpression.orElseThrow(), source, path, true,
           new CompilerExpressionAnchor.AnnotationSource(inventory.parsedOwnerPath(treePath).orElseThrow()),
           (anchor, destination) -> expression(unit, source, (ExpressionTree) anchor.getLeaf(), anchor, destination, diagnostics),
-          (node, facts, association) -> sourceAssociations.retain(node, association), diagnostics);
+          (node, _, association) -> sourceAssociations.retain(node, association), diagnostics);
     }
     var projectedRange = evidence.requiredRange(unit, source, tree, path, diagnostics);
     var range = projectedRange.value();

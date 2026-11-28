@@ -59,7 +59,7 @@ final class ConstructorReceiverProjection {
         ? types.erasure(member.asType())
         : diamond
             ? types.getDeclaredType((DeclaredType) enclosingDeclaration.asType(), member,
-                member.getTypeParameters().stream().map(ignored -> types.getWildcardType(null, null)).toArray(TypeMirror[]::new))
+                member.getTypeParameters().stream().map(_ -> types.getWildcardType(null, null)).toArray(TypeMirror[]::new))
             : member.asType();
   }
 

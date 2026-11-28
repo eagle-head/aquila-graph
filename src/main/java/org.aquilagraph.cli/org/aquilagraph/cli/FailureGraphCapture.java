@@ -133,7 +133,7 @@ final class FailureGraphCapture {
       return new FailureIdentities(failure -> {
         var reference = entries.get(failure);
         return reference == null ? OptionalInt.empty() : OptionalInt.of(reference);
-      }, failure -> Objects.requireNonNull(entries.computeIfAbsent(failure, ignored -> entries.size() + 1)));
+      }, failure -> Objects.requireNonNull(entries.computeIfAbsent(failure, _ -> entries.size() + 1)));
     }
 
     OptionalInt find(Throwable failure) {

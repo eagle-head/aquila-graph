@@ -127,7 +127,7 @@ final class Neo4jAstMaterialization {
 
   private static <T> Map<String, List<T>> groups(List<T> values, Function<T, String> classifier) {
     var groups = new LinkedHashMap<String, List<T>>();
-    values.forEach(value -> groups.computeIfAbsent(classifier.apply(value), ignored -> new ArrayList<>()).add(value));
+    values.forEach(value -> groups.computeIfAbsent(classifier.apply(value), _ -> new ArrayList<>()).add(value));
     return groups;
   }
 

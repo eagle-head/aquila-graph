@@ -752,7 +752,7 @@ public final class CoverageActualFacts {
     var upper = variable.upperBound() instanceof JavaTypeStructure.Intersection intersection
         ? intersection.bounds().getFirst()
         : variable.upperBound();
-    return resolved.structure().filter(upper::equals).map(ignored -> resolved.identity().erasedName());
+    return resolved.structure().filter(upper::equals).map(_ -> resolved.identity().erasedName());
   }
 
   private static Optional<JavaTypeIdentity> resolvedIdentity(SyntaxType value) {

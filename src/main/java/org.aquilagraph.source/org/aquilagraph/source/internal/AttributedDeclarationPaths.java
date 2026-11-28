@@ -48,7 +48,7 @@ public final class AttributedDeclarationPaths {
     orders = declarations.stream().filter(declaration -> declaration.attributedTreeOrder().isPresent())
         .collect(Collectors.groupingBy(DeclarationMemberOrder::sourceFileKey,
             Collectors.toMap(declaration -> declaration.attributedTreeOrder().orElseThrow().ownerPath(),
-                declaration -> declaration.attributedTreeOrder().orElseThrow(), (first, second) -> {
+                declaration -> declaration.attributedTreeOrder().orElseThrow(), (_, _) -> {
                   throw new IllegalArgumentException("Attributed declaration orders require unique parsed type owners");
                 })));
   }
@@ -90,7 +90,7 @@ public final class AttributedDeclarationPaths {
   }
 
   void retainStatementOffset(String sourceFileKey, SourceOwnerPath ownerPath, int offset) {
-    statementOffsets.computeIfAbsent(sourceFileKey, ignored -> new HashMap<>()).put(ownerPath, offset);
+    statementOffsets.computeIfAbsent(sourceFileKey, _ -> new HashMap<>()).put(ownerPath, offset);
   }
 
   private static void validateOwner(DeclarationMemberOrder declaration, DeclarationMemberOrder.TreeOrder order,

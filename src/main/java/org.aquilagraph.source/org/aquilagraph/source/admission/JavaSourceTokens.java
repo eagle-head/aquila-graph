@@ -29,7 +29,7 @@ public final class JavaSourceTokens {
     var enclosing = new HashMap<Integer, Token>();
     pairedParentheses = matchParentheses(tokens, commas, enclosing);
     enclosingParentheses = Map.copyOf(enclosing);
-    commas.replaceAll((start, values) -> List.copyOf(values));
+    commas.replaceAll((_, values) -> List.copyOf(values));
     parenthesizedCommas = Map.copyOf(commas);
     capturedSource = source;
     recoveredTokens = recovery;
@@ -49,7 +49,7 @@ public final class JavaSourceTokens {
         pairs.put(opening.start(), token);
         pairs.put(token.start(), opening);
       } else if (!open.isEmpty() && ",".equals(token.value())) {
-        commas.computeIfAbsent(open.element().end(), ignored -> new ArrayList<>()).add(token);
+        commas.computeIfAbsent(open.element().end(), _ -> new ArrayList<>()).add(token);
       }
     });
     return Map.copyOf(pairs);

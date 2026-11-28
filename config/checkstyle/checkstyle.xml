@@ -16,6 +16,8 @@
     <module name="AvoidStarImport" />
     <module name="RedundantImport" />
     <module name="UnusedImports" />
+    <module name="UnusedLocalVariable" />
+    <module name="UnusedLambdaParameterShouldBeUnnamed" />
     <module name="UnnecessaryFullyQualifiedType" />
     <module name="IllegalImport">
       <property name="illegalPkgs" value="sun,jdk.internal,com.sun.tools.javac" />
