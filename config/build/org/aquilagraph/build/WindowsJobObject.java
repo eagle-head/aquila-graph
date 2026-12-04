@@ -156,7 +156,7 @@ final class WindowsJobObject implements AutoCloseable {
     private final Set<ProcessIdentity> superseded = new HashSet<>();
 
     void observe(BuildJournal journal, ProcessIdentity identity) throws IOException {
-      if (BuildRequest.windows() && !processes.containsKey(identity) && !superseded.contains(identity)) {
+      if (!processes.containsKey(identity) && !superseded.contains(identity)) {
         requireAccess();
         try {
           var process = WindowsKernel.instance().openProcess(identity);

@@ -18,7 +18,7 @@ final class CompilationCompiler implements AutoCloseable {
 
   static int execute(CompilationRequest request, CompilationInputs inputs) throws IOException, InterruptedException {
     var command = new ArrayList<String>();
-    command.add(Path.of(System.getProperty("java.home"), "bin", BuildRequest.windows() ? "javac.exe" : "javac").toString());
+    command.add(Path.of(System.getProperty("java.home"), "bin", "javac.exe").toString());
     var compilerArguments = new ArrayList<String>();
     for (var argument : inputs.compilerArguments()) {
       if (argument.startsWith("-J")) {

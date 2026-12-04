@@ -8,9 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Validated operation and literal argument elements, shared by both native adapters. */
+/** Validated operation and literal argument elements, for the native Windows build. */
 record BuildRequest(Path root, Path toolRoot, Path maven, BuildOperation operation, List<String> flags) {
-  private static final String MAKE_ADAPTER = "--make";
   private static final int PROPERTY_PREFIX_LENGTH = "-D".length();
   private static final Set<String> OPTIONS = Set.of("-B", "--batch-mode", "--no-transfer-progress", "-o", "--offline", "-q", "--quiet",
       "-e", "--errors", "-X", "--debug", "-V", "--show-version");
@@ -22,10 +21,12 @@ record BuildRequest(Path root, Path toolRoot, Path maven, BuildOperation operati
   }
 
   static BuildRequest parse(String... arguments) throws IOException {
+    if (!System.getProperty("os.name").startsWith("Windows")) {
+      throw new IOException("The build requires native Windows");
+    }
     var root = Path.of("").toRealPath();
     var executable = "";
     var toolRoot = "";
-    var make = false;
     var operation = BuildOperation.COMPILE;
     var values = List.of(arguments).iterator();
     var flags = new ArrayList<String>();
@@ -35,11 +36,6 @@ record BuildRequest(Path root, Path toolRoot, Path maven, BuildOperation operati
         operation = BuildOperation.parse(option);
         values.forEachRemaining(flags::add);
         break;
-      }
-      if (MAKE_ADAPTER.equals(option)) {
-        make = true;
-        executable = System.getenv().getOrDefault("AQUILA_BUILD_MAVEN", "");
-        continue;
       }
       if (!values.hasNext()) {
         throw new IllegalArgumentException("Missing value for " + option);
@@ -53,11 +49,7 @@ record BuildRequest(Path root, Path toolRoot, Path maven, BuildOperation operati
         default -> throw new IllegalArgumentException("Unsupported build option: " + option);
       }
     }
-    if (make) {
-      flags.addAll(ArgumentWords.parse(System.getenv().getOrDefault("AQUILA_BUILD_FLAGS", "-B --no-transfer-progress")));
-      ArgumentWords.parse(System.getenv().getOrDefault("AQUILA_BUILD_SKIP_FLAGS", "-Dmaven.test.skip=true"))
-          .forEach(BuildRequest::requireSkipFlag);
-    } else if (flags.isEmpty()) {
+    if (flags.isEmpty()) {
       flags.addAll(List.of("-B", "--no-transfer-progress"));
     }
     var effectiveFlags = new ArrayList<String>();
@@ -66,7 +58,7 @@ record BuildRequest(Path root, Path toolRoot, Path maven, BuildOperation operati
     }
     effectiveFlags.addAll(flags);
     var maven = operation == BuildOperation.LINE_ENDINGS_CHECK || operation == BuildOperation.CANCEL
-        ? root.resolve(executable.isEmpty() ? (windows() ? "mvnw.cmd" : "mvnw") : executable).normalize()
+        ? root.resolve(executable.isEmpty() ? "mvnw.cmd" : executable).normalize()
         : resolveMaven(root, executable);
     return new BuildRequest(root, toolRoot.isEmpty() ? root : Path.of(toolRoot).toRealPath(), maven, operation, effectiveFlags);
   }
@@ -79,14 +71,14 @@ record BuildRequest(Path root, Path toolRoot, Path maven, BuildOperation operati
 
   private static Path resolveMaven(Path root, String executable) throws IOException {
     if (executable.isEmpty()) {
-      return root.resolve(windows() ? "mvnw.cmd" : "mvnw").toRealPath();
+      return root.resolve("mvnw.cmd").toRealPath();
     }
     var supplied = Path.of(executable);
     if (supplied.isAbsolute() || supplied.getNameCount() > 1 || Files.isRegularFile(root.resolve(supplied))) {
       return root.resolve(supplied).toRealPath();
     }
-    for (var directory : System.getenv().getOrDefault("PATH", "").split(windows() ? ";" : ":", -1)) {
-      for (var suffix : windows() ? List.of("", ".cmd", ".exe", ".bat") : List.of("")) {
+    for (var directory : System.getenv().getOrDefault("PATH", "").split(";", -1)) {
+      for (var suffix : List.of("", ".cmd", ".exe", ".bat")) {
         var candidate = Path.of(directory).resolve(executable + suffix);
         if (Files.isRegularFile(candidate)) {
           return candidate.toRealPath();
@@ -94,14 +86,6 @@ record BuildRequest(Path root, Path toolRoot, Path maven, BuildOperation operati
       }
     }
     throw new IOException("Maven executable was not found: " + executable);
-  }
-
-  static boolean windows() {
-    return System.getProperty("os.name").startsWith("Windows");
-  }
-
-  static boolean linux() {
-    return "Linux".equals(System.getProperty("os.name"));
   }
 
   static void validateFlag(BuildOperation operation, String flag) {

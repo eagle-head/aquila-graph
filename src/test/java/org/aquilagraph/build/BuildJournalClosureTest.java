@@ -52,45 +52,6 @@ class BuildJournalClosureTest {
   }
 
   @Test
-  void givenInvalidNativeInvocationMarkers_whenCompletingCleaningOrRecovering_thenEveryReaderRefusesTheSameInvalidEvidence() throws Exception {
-    // Arrange
-    var context = context();
-    var invocation = context.properties();
-    invocation.setProperty("containment.invocation.slice", "aquila-" + context.nonce().replace("-", "") + ".slice");
-    BuildFiles.write(context.directory().resolve("invocation.properties"), invocation);
-    Files.createDirectories(context.directory().resolve("resources"));
-    var file = context.directory().resolve("native-closed.properties");
-    for (var variant : List.of("directory", "malformed", "foreign")) {
-      BuildFiles.write(file, context.properties());
-      BuildJournal.requireClosed(context);
-      LinuxScope.closeInvocation(context);
-      BuildJournal.recover(context.root());
-      if (variant.equals("directory")) {
-        Files.delete(file);
-        Files.createDirectory(file);
-      } else {
-        var record = variant.equals("malformed") ? new Properties() : context.properties();
-        if (variant.equals("foreign")) {
-          record.setProperty("nonce", UUID.randomUUID().toString());
-        }
-        BuildFiles.write(file, record);
-      }
-
-      // Act
-      assertThrows(IOException.class, () -> BuildJournal.requireClosed(context));
-      assertThrows(IOException.class, () -> LinuxScope.closeInvocation(context));
-      assertThrows(IOException.class, () -> BuildJournal.recover(context.root()));
-
-      // Assert
-      assertTrue(Files.exists(file));
-      assertFalse(Files.exists(context.directory().resolve("owner-closed.properties")));
-      Files.delete(file);
-    }
-    assertFalse(LinuxScope.invocationClosed(context.directory(), invocation));
-    assertThrows(IOException.class, () -> BuildJournal.requireClosed(context));
-  }
-
-  @Test
   void givenForeignRestartHistory_whenRecoveryReadsIt_thenStoredIdentityAndUptimeRemainAuthoritative() throws Exception {
     // Arrange
     var context = context();
@@ -295,25 +256,4 @@ class BuildJournalClosureTest {
     return context;
   }
 
-  @Test
-  void givenARecordedLinuxInvocationWithoutClosure_whenItsUnlaunchedResourceCloses_thenTheOwnerStillRequiresNativeInvocationProof() throws Exception {
-    // Arrange
-    var context = context();
-    var slice = "aquila-" + context.nonce().replace("-", "") + ".slice";
-    var journal = BuildJournal.reserve(context, "git-inspection", intent -> {
-      intent.setProperty("containment.kind", "systemd-user-scope");
-      intent.setProperty("containment.slice", slice);
-      intent.setProperty("containment.invocation.slice", slice);
-    });
-
-    // Act
-    journal.closeWithoutLaunch();
-    var failure = assertThrows(IOException.class, () -> BuildJournal.requireClosed(context));
-
-    // Assert
-    assertTrue(journal.closed());
-    assertTrue(failure.getMessage().contains("unresolved native invocation slice"));
-    assertFalse(Files.exists(context.directory().resolve("native-closed.properties")));
-    assertFalse(Files.exists(context.directory().resolve("owner-closed.properties")));
-  }
 }

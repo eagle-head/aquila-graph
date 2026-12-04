@@ -713,7 +713,7 @@ class Neo4jDeclarationAstRetentionNeo4jIT {
     var log = directory.resolve("retained-query.log");
     var consumerClasses = compileQueryConsumer();
     var modulePath = Path.of("target/aquila-graph/lib").toAbsolutePath() + File.pathSeparator + consumerClasses;
-    var executable = Path.of(System.getProperty("java.home"), "bin", System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java");
+    var executable = Path.of(System.getProperty("java.home"), "bin", "java.exe");
     var arguments = new ArrayList<>(List.of(executable.toString(),
         "-Xms64m", "-Xmx1g",
         "--limit-modules", "java.base,java.logging,java.naming,java.management,jdk.unsupported,org.aquilagraph.retention.consumer,org.neo4j.bolt.connection.netty",

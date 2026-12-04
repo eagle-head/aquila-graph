@@ -12,7 +12,7 @@ import java.util.stream.Collectors;
 final class CompleteValidation {
   private static final int SINGLE_EXECUTION_COUNT = 1;
   private static final String INSTRUCTION_COUNTER = "INSTRUCTION";
-  private static final List<String> INPUT_PATHS = List.of("src", "config", ".mvn", "pom.xml", "Makefile", "Invoke-Build.ps1",
+  private static final List<String> INPUT_PATHS = List.of("src", "config", ".mvn", "pom.xml", "mvnw.cmd", "Invoke-Build.ps1",
       ".gitattributes", ".editorconfig", "AGENTS.md");
   private final InvocationContext context;
   private final Properties capturedInputs;

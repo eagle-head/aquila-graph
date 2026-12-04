@@ -4,46 +4,33 @@ import java.io.IOException;
 import java.io.Closeable;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Optional;
 import java.util.Properties;
-import java.util.concurrent.TimeUnit;
 import org.aquilagraph.build.WindowsJobObject.Child;
 
 /** Owns the contained source bridge and complete native descendant lifetime. */
 final class ProcessGroup implements AutoCloseable {
   private static final String CONTAINMENT_KIND = "containment.kind";
   private static final String WINDOWS_JOB = "windows-job";
-  private static final String LINUX_SCOPE = "systemd-user-scope";
   private final InvocationContext context;
   private final BuildJournal journal;
-  private final ProcessBuilder builder;
   private final Path arguments;
-  private final Optional<WindowsJobObject> job;
-  private Optional<Process> process = Optional.empty();
+  private final WindowsJobObject job;
   private Optional<Child> nativeChild = Optional.empty();
   private boolean started;
   private boolean closed;
 
-  ProcessGroup(InvocationContext context, BuildJournal journal, ProcessBuilder builder, Path arguments, Optional<WindowsJobObject> job) {
+  ProcessGroup(InvocationContext context, BuildJournal journal, Path arguments, WindowsJobObject job) {
     this.context = context;
     this.journal = journal;
-    this.builder = builder;
     this.arguments = arguments;
     this.job = job;
   }
 
-  static void record(Properties intent) throws IOException {
-    if (BuildRequest.windows()) {
-      intent.setProperty(CONTAINMENT_KIND, WINDOWS_JOB);
-    } else if (BuildRequest.linux()) {
-      intent.setProperty(CONTAINMENT_KIND, LINUX_SCOPE);
-      LinuxScope.record(intent);
-    } else {
-      throw new IOException("Native descendant containment is unavailable on this operating system");
-    }
+  static void record(Properties intent) {
+    intent.setProperty(CONTAINMENT_KIND, WINDOWS_JOB);
   }
 
   static ProcessGroup prepare(InvocationContext context, BuildJournal launcher, BuildJournal command) throws IOException {
@@ -56,20 +43,11 @@ final class ProcessGroup implements AutoCloseable {
     };
     JavaArguments.write(arguments, List.of("--enable-native-access=ALL-UNNAMED", context.entry(bridge).toString(),
         context.root().toString(), context.nonce(), command.reservation(), launcher.reservation()));
-    var java = Path.of(System.getProperty("java.home"), "bin", BuildRequest.windows() ? "java.exe" : "java");
-    var builder = new ProcessBuilder(java.toString(), "@" + arguments).directory(context.root().toFile()).inheritIO();
-    if (WINDOWS_JOB.equals(BuildFiles.required(intent, CONTAINMENT_KIND))) {
-      var job = WindowsJobObject.open(intent);
-      if (job.isEmpty()) {
-        throw new IOException("The build owner no longer holds the reserved Windows job");
-      }
-      return new ProcessGroup(context, command, builder, arguments, job);
-    }
-    if (!LINUX_SCOPE.equals(BuildFiles.required(intent, CONTAINMENT_KIND))) {
+    if (!WINDOWS_JOB.equals(BuildFiles.required(intent, CONTAINMENT_KIND))) {
       throw new IOException("The reservation has an unsupported native containment kind");
     }
-    LinuxScope.configure(builder, intent);
-    return new ProcessGroup(context, command, builder, arguments, Optional.empty());
+    var job = WindowsJobObject.open(intent).orElseThrow(() -> new IOException("The build owner no longer holds the reserved Windows job"));
+    return new ProcessGroup(context, command, arguments, job);
   }
 
   void start() throws IOException {
@@ -78,26 +56,17 @@ final class ProcessGroup implements AutoCloseable {
     }
     started = true;
     journal.containedStart();
-    if (job.isPresent()) {
-      var java = Path.of(System.getProperty("java.home"), "bin", "java.exe");
-      nativeChild = Optional.of(job.orElseThrow().start(java, arguments, context.root()));
-      journal.observe(nativeChild.orElseThrow().handle());
-    } else {
-      var child = builder.start();
-      process = Optional.of(child);
-      journal.observe(child.toHandle());
-    }
+    var java = Path.of(System.getProperty("java.home"), "bin", "java.exe");
+    nativeChild = Optional.of(job.start(java, arguments, context.root()));
+    journal.observe(nativeChild.orElseThrow().handle());
   }
 
   boolean awaitSlice() throws IOException, InterruptedException {
-    if (nativeChild.isPresent()) {
-      return nativeChild.orElseThrow().awaitSlice();
-    }
-    return process.orElseThrow().waitFor(100, TimeUnit.MILLISECONDS);
+    return nativeChild.orElseThrow().awaitSlice();
   }
 
   int exitValue() throws IOException {
-    return nativeChild.isPresent() ? nativeChild.orElseThrow().exitValue() : process.orElseThrow().exitValue();
+    return nativeChild.orElseThrow().exitValue();
   }
 
   static void close(BuildJournal journal) throws IOException {
@@ -105,14 +74,10 @@ final class ProcessGroup implements AutoCloseable {
     if (!List.of("maven-wrapper", "git-inspection").contains(BuildFiles.required(intent, "kind"))) {
       return;
     }
-    switch (BuildFiles.required(intent, CONTAINMENT_KIND)) {
-      case WINDOWS_JOB -> closeWindows(journal, intent);
-      case LINUX_SCOPE -> {
-        LinuxScope.close(intent);
-        journal.containedClosed();
-      }
-      default -> throw new IOException("The reservation has an unsupported native containment kind");
+    if (!WINDOWS_JOB.equals(BuildFiles.required(intent, CONTAINMENT_KIND))) {
+      throw new IOException("The reservation has an unsupported native containment kind");
     }
+    closeWindows(journal, intent);
   }
 
   private static void closeWindows(BuildJournal journal, Properties intent) throws IOException {
@@ -134,19 +99,10 @@ final class ProcessGroup implements AutoCloseable {
   @Override
   public void close() throws IOException {
     closed = true;
-    try (Closeable _ = this::closeJob; var _ = ProcessStreams.closing(process); Closeable _ = this::closeChild) {
-      if (process.isPresent()) {
-        ProcessClosure.close(process.orElseThrow(), Duration.ofSeconds(10));
-      }
+    try (var _ = job; Closeable _ = this::closeChild) {
       journal.stopObserved();
     }
     journal.completeObserved();
-  }
-
-  private void closeJob() throws IOException {
-    if (job.isPresent()) {
-      job.orElseThrow().close();
-    }
   }
 
   private void closeChild() throws IOException {

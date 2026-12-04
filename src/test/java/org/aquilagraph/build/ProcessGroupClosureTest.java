@@ -46,7 +46,7 @@ class ProcessGroupClosureTest {
         return Optional.of(0);
       });
       var job = new WindowsJobObject(MemorySegment.ofAddress(1), new WindowsKernel(arena, state, functions));
-      var group = new ProcessGroup(context, journal, new ProcessBuilder("unused"), root.resolve("unused.args"), Optional.of(job));
+      var group = new ProcessGroup(context, journal, root.resolve("unused.args"), job);
 
       // Act
       var failure = assertThrows(IOException.class, group::close);

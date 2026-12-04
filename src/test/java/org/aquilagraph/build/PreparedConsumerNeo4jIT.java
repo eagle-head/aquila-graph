@@ -107,7 +107,7 @@ class PreparedConsumerNeo4jIT {
   private Query query(PreparedConsumer consumer, Neo4jConnectionSettings settings, AstIdentity identity, String name) throws Exception {
     var output = directory.resolve(name + ".ast");
     var log = directory.resolve(name + ".log");
-    var executable = Path.of(System.getProperty("java.home"), "bin", BuildRequest.windows() ? "java.exe" : "java");
+    var executable = Path.of(System.getProperty("java.home"), "bin", "java.exe");
     var arguments = new ArrayList<>(List.of(executable.toString(), "-Xms64m", "-Xmx1g", "--limit-modules",
         "java.base,java.logging,java.naming,java.management,jdk.unsupported,org.aquilagraph.retention.consumer,org.neo4j.bolt.connection.netty",
         "-Djava.io.tmpdir=" + directory, "--module-path", consumer.modulePath(), "--module",

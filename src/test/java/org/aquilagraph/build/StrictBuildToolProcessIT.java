@@ -67,7 +67,7 @@ class StrictBuildToolProcessIT {
       if (identifiers.getLength() > 0 && identifiers.item(0).getTextContent().equals("compile-build-tools")) {
         var copy = (Element) execution.cloneNode(true);
         copy.getElementsByTagName("executable").item(0).setTextContent(IsolatedBuild.java().getParent()
-            .resolve(IsolatedBuild.windows() ? "javac.exe" : "javac").toString());
+            .resolve("javac.exe").toString());
         var result = new StringWriter();
         TransformerFactory.newInstance().newTransformer().transform(new DOMSource(copy), new StreamResult(result));
         return result.toString().replaceFirst("<\\?xml[^?]*\\?>", "")

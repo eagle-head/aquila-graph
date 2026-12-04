@@ -14,10 +14,6 @@
 *.ps1 text
 *.cmd text
 
-# Unix launchers require LF in the working tree.
-mvnw text eol=lf
-src/main/launch/aquila-graph text eol=lf
-
 # Binary review archives are not subject to line-ending conversion.
 *.zip -text
 *.gz -text

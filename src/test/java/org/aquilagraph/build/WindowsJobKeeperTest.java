@@ -224,7 +224,7 @@ class WindowsJobKeeperTest {
     var context = new InvocationContext(root, root.resolve(".build-state/invocations").resolve(nonce), root, nonce, owner,
         ProcessIdentity.namespace());
     var record = context.properties();
-    record.setProperty("maven", root.resolve("mvnw").toString());
+    record.setProperty("maven", root.resolve("mvnw.cmd").toString());
     BuildFiles.write(context.directory().resolve("invocation.properties"), record);
     return BuildJournal.reserve(context, "maven-wrapper");
   }

@@ -74,6 +74,6 @@ class WindowsProcessIdentityProcessIT {
 
   private BuildRequest request() throws IOException {
     var root = directory.toRealPath();
-    return new BuildRequest(root, Path.of("").toRealPath(), root.resolve("mvnw"), BuildOperation.COMPILE, List.of());
+    return new BuildRequest(root, Path.of("").toRealPath(), root.resolve("mvnw.cmd"), BuildOperation.COMPILE, List.of());
   }
 }

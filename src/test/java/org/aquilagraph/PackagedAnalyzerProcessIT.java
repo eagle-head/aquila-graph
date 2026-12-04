@@ -103,7 +103,7 @@ class PackagedAnalyzerProcessIT {
 
   private List<ProcessHandle> awaitLaunchedTree(Thread worker, Set<ProcessHandle> baseline) throws Exception {
     var output = directory.resolve("process-output.txt");
-    var expected = System.getProperty("os.name").startsWith("Windows") ? 2 : 1;
+    var expected = 2;
     var deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
     while (worker.isAlive() && System.nanoTime() < deadline) {
       var actual = newDescendants(baseline);

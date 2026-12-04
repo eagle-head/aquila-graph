@@ -38,7 +38,6 @@ final class BuildJournal {
   private static final String GIT_INSPECTION = "git-inspection";
   private static final String COMMAND_LAUNCHER = "command-launcher";
   private static final String WINDOWS_JOB = "windows-job";
-  private static final String LINUX_SCOPE = "systemd-user-scope";
   private static final String RESOURCES_DIRECTORY = "resources";
   private static final String CLOSED_RECORD = "closed.properties";
   private final InvocationContext context;
@@ -76,12 +75,11 @@ final class BuildJournal {
     }
     intent.setProperty("intended.images", switch (kind) {
       case COMMAND_LAUNCHER -> "java,java.exe";
-      case MAVEN_WRAPPER -> "java,java.exe,cmd.exe,sh,dash,bash,mvn,mvnw,systemd-run,"
+      case MAVEN_WRAPPER -> "java.exe,cmd.exe,"
           + Path.of(BuildFiles.required(BuildFiles.read(context.directory().resolve(INVOCATION_RECORD)), "maven")).getFileName();
-      case GIT_INSPECTION -> "java,java.exe,git,git.exe,systemd-run";
+      case GIT_INSPECTION -> "java.exe,git.exe";
       case GIT_OBSERVATION -> "git,git.exe";
       case "job-keeper" -> "java,java.exe,cmd,cmd.exe";
-      case "group-control" -> "bash,systemctl";
       case PROCESS_OBSERVATION -> "powershell.exe,pwsh.exe";
       default -> throw new IllegalArgumentException("Unsupported managed process kind: " + kind);
     });
@@ -91,16 +89,12 @@ final class BuildJournal {
       case GIT_INSPECTION -> context.entry("GitInspection").toString();
       case GIT_OBSERVATION -> "git";
       case "job-keeper" -> context.entry("WindowsJobKeeper").toString();
-      case "group-control" -> "/usr/bin/systemctl";
       case PROCESS_OBSERVATION -> "powershell.exe";
       default -> throw new IllegalArgumentException("Unsupported managed process kind: " + kind);
     });
     intent.setProperty("created", Instant.now().toString());
     intent.setProperty("account",
         ProcessHandle.current().info().user().orElseThrow(() -> new IOException("The launch account cannot be observed")));
-    if (LINUX_SCOPE.equals(intent.getProperty(CONTAINMENT_KIND))) {
-      LinuxScope.registerInvocation(context, intent);
-    }
     BuildFiles.write(resourceDirectory.resolve(INTENT_RECORD), intent);
     return journal;
   }
@@ -126,13 +120,13 @@ final class BuildJournal {
     }
     var kind = BuildFiles.required(record, KIND);
     var legacy = !ownership.containsKey(OWNER_NAMESPACE);
-    if (!List.of(COMMAND_LAUNCHER, MAVEN_WRAPPER, GIT_INSPECTION, GIT_OBSERVATION, "group-control", PROCESS_OBSERVATION, "job-keeper")
+    if (!List.of(COMMAND_LAUNCHER, MAVEN_WRAPPER, GIT_INSPECTION, GIT_OBSERVATION, PROCESS_OBSERVATION, "job-keeper")
         .contains(kind) && !(legacy && "maven-launcher".equals(kind))) {
       throw new IOException("An unrecognized resource cannot authorize process closure");
     }
     var contained = List.of(MAVEN_WRAPPER, GIT_INSPECTION).contains(kind) && (!legacy || record.containsKey(CONTAINMENT_KIND));
     var containment = record.getProperty(CONTAINMENT_KIND, "");
-    if (contained ? !List.of(WINDOWS_JOB, LINUX_SCOPE).contains(containment) : !containment.isEmpty()) {
+    if (contained ? !WINDOWS_JOB.equals(containment) : !containment.isEmpty()) {
       throw new IOException("The reservation has an unsupported native containment kind");
     }
     if (record.containsKey(CONTAINMENT_PARENT)) {
@@ -411,7 +405,6 @@ final class BuildJournal {
       return;
     }
     closeResources(context, resources);
-    LinuxScope.closeInvocation(context);
   }
 
   private static void closeResources(InvocationContext context, Path resources) throws IOException {
@@ -446,10 +439,6 @@ final class BuildJournal {
   }
 
   static void requireClosed(InvocationContext context) throws IOException {
-    var invocation = BuildFiles.read(context.directory().resolve(INVOCATION_RECORD));
-    if (invocation.containsKey("containment.invocation.slice") && !LinuxScope.invocationClosed(context.directory(), invocation)) {
-      throw new IOException("The build owner has an unresolved native invocation slice: " + context.directory());
-    }
     var resources = context.directory().resolve(RESOURCES_DIRECTORY);
     if (Files.isDirectory(resources)) {
       try (var entries = Files.newDirectoryStream(resources)) {
@@ -512,11 +501,6 @@ final class BuildJournal {
           }
         }
       }
-      if (invocationRecord.containsKey("containment.invocation.slice")) {
-        if (!LinuxScope.invocationClosed(invocation, invocationRecord)) {
-          throw new IOException("Unresolved native invocation belongs to another process namespace: " + invocation);
-        }
-      }
       return;
     }
     var context = InvocationContext.read(root, name(invocation));
@@ -526,9 +510,7 @@ final class BuildJournal {
         unresolved |= !open(context, name(resource)).closed();
       }
     }
-    var nativePending = invocationRecord.containsKey("containment.invocation.slice")
-        && !LinuxScope.invocationClosed(invocation, invocationRecord);
-    if (!unresolved && !nativePending) {
+    if (!unresolved) {
       return;
     }
     if (!ProcessIdentity.namespace().equals(BuildFiles.required(invocationRecord, OWNER_NAMESPACE))) {
@@ -538,11 +520,10 @@ final class BuildJournal {
     if (context.owner().liveProcess().isPresent()) {
       throw new IOException("An earlier live owner still has unresolved resources; another mutation is refused");
     }
-    if (BuildRequest.windows() && unresolved && recoverAfterRestart(context, resources)) {
+    if (recoverAfterRestart(context, resources)) {
       return;
     }
     closeResources(context, resources);
-    LinuxScope.closeInvocation(context);
   }
 
   private static boolean recoverAfterRestart(InvocationContext context, Path resources) throws IOException {

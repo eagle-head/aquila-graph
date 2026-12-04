@@ -74,7 +74,6 @@ record InvocationContext(Path root, Path directory, Path toolRoot, String nonce,
   }
 
   static void requireIdentity(Properties expected, Properties record) throws IOException {
-    ProcessIdentity.requireNativeIdentity(expected, record, "owner.");
     var names = new ArrayList<>(List.of(ROOT_PROPERTY, TOOL_ROOT_PROPERTY, "nonce", "owner.pid", "owner.started"));
     if (expected.containsKey(OWNER_NAMESPACE)) {
       names.add(OWNER_NAMESPACE);

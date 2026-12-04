@@ -157,7 +157,7 @@ class ConsumerPreparationProcessIT {
 
   private BuildLease lease() throws IOException {
     var root = directory.toRealPath();
-    return BuildLease.acquire(new BuildRequest(root, Path.of("").toRealPath(), root.resolve("mvnw"), BuildOperation.PREPARE_CONSUMERS, List.of()));
+    return BuildLease.acquire(new BuildRequest(root, Path.of("").toRealPath(), root.resolve("mvnw.cmd"), BuildOperation.PREPARE_CONSUMERS, List.of()));
   }
 
   private CompilationRequest fixture() throws Exception {

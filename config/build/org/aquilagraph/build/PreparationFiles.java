@@ -132,7 +132,7 @@ final class PreparationFiles {
           requirePlain(entry);
         }
         for (var entry : paths) {
-          if (BuildRequest.windows() && Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
+          if (Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
             WindowsKernel.instance().deleteFile(entry);
           } else {
             Files.delete(entry);

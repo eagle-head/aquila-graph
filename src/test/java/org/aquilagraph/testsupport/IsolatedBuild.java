@@ -131,7 +131,7 @@ public final class IsolatedBuild {
   }
 
   public ProcessBuilder builder(String operation, String... flags) throws IOException {
-    return builder(tools.resolve(windows() ? "mvnw.cmd" : "mvnw"), operation, flags);
+    return builder(tools.resolve("mvnw.cmd"), operation, flags);
   }
 
   public ProcessBuilder powerShell(String operation, String... flags) {
@@ -181,7 +181,7 @@ public final class IsolatedBuild {
   public Result run(ProcessBuilder builder) throws Exception {
     var log = root.resolve("build-" + UUID.randomUUID() + ".log");
     // Native Maven and Java children write with the platform stdout encoding.
-    var encoding = windows() ? Charset.forName(System.getProperty("native.encoding")) : StandardCharsets.UTF_8;
+    var encoding = Charset.forName(System.getProperty("native.encoding"));
     try (var process = OwnedProcess.start(builder.redirectOutput(log.toFile()))) {
       if (!process.await(Duration.ofSeconds(90))) {
         throw new IOException("Isolated build exceeded 90 seconds: " + Files.readString(log, encoding));
@@ -191,12 +191,9 @@ public final class IsolatedBuild {
   }
 
   public static Path java() {
-    return Path.of(System.getProperty("java.home"), "bin", windows() ? "java.exe" : "java");
+    return Path.of(System.getProperty("java.home"), "bin", "java.exe");
   }
 
-  public static boolean windows() {
-    return System.getProperty("os.name").startsWith("Windows");
-  }
 
   public static String xml(String value) {
     return value.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;");

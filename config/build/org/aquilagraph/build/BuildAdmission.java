@@ -6,7 +6,7 @@ import java.lang.System.Logger.Level;
 
 /** Default and clean lifecycles admit only the exact live, leased native request. */
 public final class BuildAdmission {
-  private static final String NATIVE_ENTRY_GUIDANCE = "Use .\\Invoke-Build.ps1 <target> or make <target>";
+  private static final String NATIVE_ENTRY_GUIDANCE = "Use .\\Invoke-Build.ps1 <target>";
   private static final int LIFECYCLE_ARGUMENT_COUNT = 1;
   private BuildAdmission() {
   }
@@ -35,7 +35,7 @@ public final class BuildAdmission {
     var reservation = System.getenv("AQUILA_BUILD_RESERVATION");
     var wrapperReservation = System.getenv("AQUILA_BUILD_WRAPPER");
     if (nonce == null || reservation == null || wrapperReservation == null) {
-      throw new IOException("Unsupervised Maven lifecycle refused; use .\\Invoke-Build.ps1 <target> or make <target>");
+      throw new IOException("Unsupervised Maven lifecycle refused; use .\\Invoke-Build.ps1 <target>");
     }
     if (arguments.length != LIFECYCLE_ARGUMENT_COUNT || !("default".equals(arguments[0]) || "clean".equals(arguments[0]))) {
       throw new IOException("A default or clean lifecycle identity is required");

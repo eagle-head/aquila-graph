@@ -1714,7 +1714,6 @@ ${test.sources}</echo>
                 <copy todir="${project.build.directory}/aquila-graph">
                   <fileset dir="${project.basedir}/src/main/launch" />
                 </copy>
-                <chmod file="${project.build.directory}/aquila-graph/aquila-graph" perm="755" osfamily="unix" />
               </target>
             </configuration>
           </execution>

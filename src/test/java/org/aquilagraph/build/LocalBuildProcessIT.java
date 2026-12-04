@@ -53,7 +53,7 @@ class LocalBuildProcessIT {
   }
 
   @Test
-  void givenLiteralSelectorAndSpecialPath_whenWindowsOrLinuxWrapperRuns_thenMavenReceivesTheExactProperty() throws Exception {
+  void givenLiteralSelectorAndSpecialPath_whenWindowsWrapperRuns_thenMavenReceivesTheExactProperty() throws Exception {
     // Arrange
     var fixture = fixture();
     fixture.writePom("", "", """
@@ -65,7 +65,7 @@ class LocalBuildProcessIT {
     var value = "MissingTest#literal \"quote\" & pipe| redir> less< bang! percent%PATH% slash\\\"quote\\\" tail\\";
 
     // Act
-    var result = IsolatedBuild.windows() ? fixture.run(fixture.powerShell("test", "-Dtest=" + value)) : fixture.run("test", "-Dtest=" + value);
+    var result = fixture.run(fixture.powerShell("test", "-Dtest=" + value));
 
     // Assert
     assertNotEquals(0, result.exitCode(), result.output());
@@ -137,7 +137,7 @@ class LocalBuildProcessIT {
     for (var goal : List.of("initialize", "clean")) {
       for (var override : List.of("-Dexec.skip=true", "-Dexec.args=-version", "-Dexec.async=true", "-Dexec.successCodes=1")) {
         var builder = IsolatedBuild.isolate(new ProcessBuilder().directory(fixture.root().toFile()).redirectErrorStream(true));
-        WrapperCommand.configure(builder, fixture.tools().resolve(IsolatedBuild.windows() ? "mvnw.cmd" : "mvnw"), List.of(
+        WrapperCommand.configure(builder, fixture.tools().resolve("mvnw.cmd"), List.of(
             "-B", "--no-transfer-progress", "-Dmaven.repo.local=" + fixture.tools().resolve("target/maven-repository"), goal, override));
         results.add(fixture.run(builder));
       }
@@ -145,7 +145,7 @@ class LocalBuildProcessIT {
       stale.environment().put("AQUILA_BUILD_INVOCATION", UUID.randomUUID().toString());
       stale.environment().put("AQUILA_BUILD_RESERVATION", UUID.randomUUID().toString());
       stale.environment().put("AQUILA_BUILD_WRAPPER", UUID.randomUUID().toString());
-      WrapperCommand.configure(stale, fixture.tools().resolve(IsolatedBuild.windows() ? "mvnw.cmd" : "mvnw"),
+      WrapperCommand.configure(stale, fixture.tools().resolve("mvnw.cmd"),
           List.of("-B", "--no-transfer-progress", "-Dmaven.repo.local=" + fixture.tools().resolve("target/maven-repository"), goal));
       results.add(fixture.run(stale));
     }
@@ -155,7 +155,7 @@ class LocalBuildProcessIT {
     for (var result : results) {
       assertNotEquals(0, result.exitCode(), result.output());
       assertTrue(result.output().contains("admit-"), result.output());
-      assertTrue(result.output().contains("Use .\\Invoke-Build.ps1 <target> or make <target>"), result.output());
+      assertTrue(result.output().contains("Use .\\Invoke-Build.ps1 <target>"), result.output());
     }
     assertEquals("retained", Files.readString(marker));
     assertFalse(Files.exists(fixture.root().resolve("mutation-reached")));
@@ -228,7 +228,7 @@ class LocalBuildProcessIT {
     for (var stage : stages) {
       var fixture = fixture();
       var command = List.of(IsolatedBuild.java().toString(), "--enable-native-access=ALL-UNNAMED", "-cp", System.getProperty("java.class.path"), BuildLifecycleProbe.class.getName(),
-          fixture.root().toString(), fixture.tools().toString(), fixture.tools().resolve(IsolatedBuild.windows() ? "mvnw.cmd" : "mvnw").toString(), stage);
+          fixture.root().toString(), fixture.tools().toString(), fixture.tools().resolve("mvnw.cmd").toString(), stage);
       var log = fixture.root().resolve("probe.log");
       try (var process = OwnedProcess.start(IsolatedBuild.isolate(new ProcessBuilder(command).directory(fixture.tools().toFile()).redirectErrorStream(true).redirectOutput(log.toFile())))) {
         await(fixture.root().resolve("probe-stage.txt"), process, log);
@@ -264,17 +264,14 @@ class LocalBuildProcessIT {
         <echo file="${project.basedir}/mutation-reached">unexpected</echo>
         </target></configuration></execution></executions></plugin>
         """.formatted(fixture.version("maven-antrun-plugin.version")));
-    var wrapper = fixture.root().resolve(IsolatedBuild.windows() ? "changed-goals.cmd" : "changed-goals");
-    var words = List.of(fixture.tools().resolve(IsolatedBuild.windows() ? "mvnw.cmd" : "mvnw").toString(),
+    var wrapper = fixture.root().resolve("changed-goals.cmd");
+    var words = List.of(fixture.tools().resolve("mvnw.cmd").toString(),
         "-B", "--no-transfer-progress", "-Dmaven.repo.local=" + fixture.tools().resolve("target/maven-repository"), "initialize");
-    var command = new StringBuilder(IsolatedBuild.windows() ? "@echo off\r\ncall " : "#!/bin/sh\nexec ");
+    var command = new StringBuilder("@echo off\r\ncall ");
     for (var word : words) {
-      command.append(IsolatedBuild.windows() ? '"' + word + '"' : "'" + word.replace("'", "'\"'\"'") + "'").append(' ');
+      command.append('"' + word + '"').append(' ');
     }
-    Files.writeString(wrapper, command.append(IsolatedBuild.windows() ? "\r\nexit /b %errorlevel%\r\n" : "\n"));
-    if (!IsolatedBuild.windows()) {
-      assertTrue(wrapper.toFile().setExecutable(true));
-    }
+    Files.writeString(wrapper, command.append("\r\nexit /b %errorlevel%\r\n"));
 
     // Act
     var result = fixture.run(fixture.builder(wrapper, "compile"));
@@ -282,7 +279,7 @@ class LocalBuildProcessIT {
     // Assert
     assertNotEquals(0, result.exitCode(), result.output());
     assertTrue(result.output().contains("Effective Maven goals or lifecycle differ"), result.output());
-    assertTrue(result.output().contains("Use .\\Invoke-Build.ps1 <target> or make <target>"), result.output());
+    assertTrue(result.output().contains("Use .\\Invoke-Build.ps1 <target>"), result.output());
     assertEquals("retained", Files.readString(marker));
     assertFalse(Files.exists(fixture.root().resolve("mutation-reached")));
     assertClosed(fixture.root());
@@ -329,7 +326,7 @@ class LocalBuildProcessIT {
     var fixture = fixture();
     heldWork(fixture);
     var request = BuildRequest.parse(new String[]{"--root", fixture.root().toString(), "--tool-root", fixture.tools().toString(),
-        "--maven", fixture.tools().resolve(IsolatedBuild.windows() ? "mvnw.cmd" : "mvnw").toString(), "compile"});
+        "--maven", fixture.tools().resolve("mvnw.cmd").toString(), "compile"});
     var environment = new HashMap<>(System.getenv());
     environment.remove("MAVEN_BASEDIR");
     request.validateEnvironment(environment);
@@ -369,11 +366,8 @@ class LocalBuildProcessIT {
   void givenFailingWrapper_whenItsRealProcessExits_thenTheExactExitAndClosureReachTheCaller() throws Exception {
     // Arrange
     var fixture = fixture();
-    var wrapper = fixture.root().resolve(IsolatedBuild.windows() ? "failure.CMD" : "failure");
-    Files.writeString(wrapper, IsolatedBuild.windows() ? "@exit /b 17\n" : "#!/bin/sh\nexit 17\n");
-    if (!IsolatedBuild.windows()) {
-      assertTrue(wrapper.toFile().setExecutable(true));
-    }
+    var wrapper = fixture.root().resolve("failure.CMD");
+    Files.writeString(wrapper, "@exit /b 17\n");
 
     // Act
     var result = fixture.run(fixture.builder(wrapper, "compile"));
@@ -477,13 +471,10 @@ class LocalBuildProcessIT {
     var arguments = List.of(IsolatedBuild.java().toString(), launcher.toString(), fixture.root().toString(), IsolatedBuild.java().toString());
     var command = new StringBuilder();
     for (var argument : arguments) {
-      command.append(IsolatedBuild.windows() ? '"' + argument + '"' : "'" + argument.replace("'", "'\"'\"'") + "'").append(' ');
+      command.append('"' + argument + '"').append(' ');
     }
-    var wrapper = fixture.root().resolve(IsolatedBuild.windows() ? "orphaning-wrapper.cmd" : "orphaning-wrapper");
-    Files.writeString(wrapper, IsolatedBuild.windows() ? "@echo off\r\n" + command + "\r\nexit /b %errorlevel%\r\n" : "#!/bin/sh\nexec " + command + "\n");
-    if (!IsolatedBuild.windows()) {
-      assertTrue(wrapper.toFile().setExecutable(true));
-    }
+    var wrapper = fixture.root().resolve("orphaning-wrapper.cmd");
+    Files.writeString(wrapper, "@echo off\r\n" + command + "\r\nexit /b %errorlevel%\r\n");
     return wrapper;
   }
 
@@ -504,9 +495,6 @@ class LocalBuildProcessIT {
     }
     command.append("\nprintf 'clock\\0/\\0'\n");
     Files.writeString(hook, command);
-    if (!IsolatedBuild.windows()) {
-      assertTrue(hook.toFile().setExecutable(true));
-    }
     var hookCommand = "'" + hook.toString().replace('\\', '/').replace("'", "'\"'\"'") + "'";
     var configured = fixture.run(new ProcessBuilder("git", "-C", fixture.root().toString(), "config", "core.fsmonitor", hookCommand));
     assertEquals(0, configured.exitCode(), configured.output());
@@ -570,14 +558,9 @@ class LocalBuildProcessIT {
       var recovered = fixture.run("compile");
 
       // Assert
-      if (IsolatedBuild.windows()) {
-        assertNotEquals(0, recovered.exitCode(), recovered.output());
-        assertTrue(recovered.output().contains("All native Windows job handles were lost"), recovered.output());
-        assertFalse(Files.exists(closed));
-      } else {
-        assertEquals(0, recovered.exitCode(), recovered.output());
-        assertClosed(fixture.root());
-      }
+      assertNotEquals(0, recovered.exitCode(), recovered.output());
+      assertTrue(recovered.output().contains("All native Windows job handles were lost"), recovered.output());
+      assertFalse(Files.exists(closed));
     } finally {
       Files.write(contained, originalContained);
       Files.write(closed, originalClosed);

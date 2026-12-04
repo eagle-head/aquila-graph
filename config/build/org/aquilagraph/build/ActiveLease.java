@@ -56,7 +56,6 @@ final class ActiveLease {
 
   static void require(InvocationContext context) throws IOException {
     var claim = BuildFiles.read(context.root().resolve(".build-state/active-owner.properties"));
-    ProcessIdentity.requireNativeIdentity(context.properties(), claim, "owner.");
     if (!context.namespace().equals(ProcessIdentity.namespace())
         || !context.namespace().equals(BuildFiles.required(claim, "owner.namespace"))) {
       throw new IOException("The active filesystem claim belongs to another process namespace");
