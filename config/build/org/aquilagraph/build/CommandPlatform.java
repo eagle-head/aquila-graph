@@ -33,12 +33,10 @@ interface CommandPlatform extends Closeable {
 
     @Override
     public Process start(ProcessBuilder builder) throws IOException, InterruptedException {
-      if (BuildRequest.windows()) {
-        WindowsBootSession.capture(context);
-        job = Optional.of(WindowsJobObject.create(BuildFiles.read(command.directory().resolve("intent.properties"))));
-        keeper = Optional.of(WindowsJobKeeper.reserve(context, command));
-        keeper.orElseThrow().start();
-      }
+      WindowsBootSession.capture(context);
+      job = Optional.of(WindowsJobObject.create(BuildFiles.read(command.directory().resolve("intent.properties"))));
+      keeper = Optional.of(WindowsJobKeeper.reserve(context, command));
+      keeper.orElseThrow().start();
       return builder.start();
     }
 

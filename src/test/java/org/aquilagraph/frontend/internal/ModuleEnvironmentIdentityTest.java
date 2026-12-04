@@ -221,7 +221,7 @@ class ModuleEnvironmentIdentityTest {
   void givenNativeArchiveNamesInAModuleDirectory_whenProducedAndDecoded_thenExactObservedMemberSpellingSurvives() throws IOException {
     // Arrange
     var modules = Files.createDirectory(directory.resolve("module-path"));
-    var nativeMember = "\\".equals(directory.getFileSystem().getSeparator()) ? "captured-member.jar" : "captured\\member.jar";
+    var nativeMember = "captured-member.jar";
     Files.move(archive(nativeMember, Optional.of("captured.module")), modules.resolve(nativeMember));
     Files.move(archive("ordinary.jar", Optional.of("control.module")), modules.resolve("ordinary.jar"));
     var source = snapshot("module consumer.sample { requires captured.module; requires control.module; }");

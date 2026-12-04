@@ -43,8 +43,7 @@ final class PackagedAnalyzerProcess {
 
   private Result launch(ClosedReader closedReader, List<String> javaOptions, Map<String, String> environment, Path sourceRoot,
       Optional<JvmStartBarrier> barrier, String... options) throws IOException, InterruptedException {
-    var windows = System.getProperty("os.name").startsWith("Windows");
-    var launcher = Path.of("target/aquila-graph", windows ? "aquila-graph.cmd" : "aquila-graph").toAbsolutePath().normalize();
+    var launcher = Path.of("target/aquila-graph", "aquila-graph.cmd").toAbsolutePath().normalize();
     var temporaryDirectory = Files.createDirectories(directory.resolve("process-tmp"));
     var vmArguments = new ArrayList<>(List.of("-Xms64m", "-Xmx512m", "-Djava.io.tmpdir=" + temporaryDirectory));
     vmArguments.addAll(javaOptions);
@@ -53,9 +52,7 @@ final class PackagedAnalyzerProcess {
     Files.write(argumentFile, vmArguments.stream().map(argument -> "\"" + argument.replace('\\', '/').replace("\"", "\\\"") + "\"").toList(),
         StandardCharsets.UTF_8);
     var command = new ArrayList<String>();
-    if (windows) {
-      command.addAll(List.of("cmd.exe", "/d", "/c"));
-    }
+    command.addAll(List.of("cmd.exe", "/d", "/c"));
     command.addAll(List.of(launcher.toString(), sourceRoot.toString()));
     command.addAll(List.of(options));
     var outputFile = directory.resolve("process-output.txt");

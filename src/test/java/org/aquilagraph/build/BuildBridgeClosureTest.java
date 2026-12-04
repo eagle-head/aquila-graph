@@ -25,7 +25,7 @@ class BuildBridgeClosureTest {
   void givenConcurrentClaimRefusalAndFailedUnpublishedCleanup_whenAcquiring_thenTheRefusalRetainsItsCleanupFailure() throws Exception {
     // Arrange
     var root = directory.toRealPath();
-    var request = new BuildRequest(root, root, root.resolve("mvnw"), BuildOperation.TEST, List.of());
+    var request = new BuildRequest(root, root, root.resolve("mvnw.cmd"), BuildOperation.TEST, List.of());
     var refusal = new FileAlreadyExistsException("active-owner.properties");
 
     // Act
@@ -115,7 +115,7 @@ class BuildBridgeClosureTest {
     var context = new InvocationContext(root, root.resolve(".build-state/invocations").resolve(nonce), root, nonce,
         ProcessIdentity.observe(ProcessHandle.current()), ProcessIdentity.namespace());
     var record = context.properties();
-    record.setProperty("maven", root.resolve("mvnw").toString());
+    record.setProperty("maven", root.resolve("mvnw.cmd").toString());
     BuildFiles.write(context.directory().resolve("invocation.properties"), record);
     return context;
   }

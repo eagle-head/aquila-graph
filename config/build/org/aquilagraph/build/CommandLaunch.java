@@ -64,7 +64,7 @@ final class CommandLaunch implements AutoCloseable {
       if (state != State.RESERVED) {
         throw new IllegalStateException("A reserved launch can create only one process");
       }
-      var java = Path.of(System.getProperty("java.home"), "bin", BuildRequest.windows() ? "java.exe" : "java");
+      var java = Path.of(System.getProperty("java.home"), "bin", "java.exe");
       var builder = new ProcessBuilder(java.toString(), "--enable-native-access=ALL-UNNAMED", context.entry("CommandChild").toString(),
           context.root().toString(), context.nonce(), journal.reservation()).directory(context.root().toFile());
       for (var name : List.of("AQUILA_BUILD_INVOCATION", "AQUILA_BUILD_RESERVATION", "AQUILA_BUILD_WRAPPER", "AQUILA_BUILD_WRAPPER_COMMAND",

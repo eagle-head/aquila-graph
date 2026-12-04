@@ -26,7 +26,7 @@ class ProcessInventoryProcessIT {
   void givenLiveUnacknowledgedAndAbsentReservations_whenNativeInventoryRuns_thenItFindsOnlyTheExactLiveChild() throws Exception {
     // Arrange
     var root = directory.toRealPath();
-    var request = new BuildRequest(root, Path.of("").toRealPath(), Path.of("").toRealPath().resolve(IsolatedBuild.windows() ? "mvnw.cmd" : "mvnw"),
+    var request = new BuildRequest(root, Path.of("").toRealPath(), Path.of("").toRealPath().resolve("mvnw.cmd"),
         BuildOperation.COMPILE, List.of());
     try (var lease = BuildLease.acquire(request)) {
       var live = BuildJournal.reserve(lease.context(), "command-launcher");

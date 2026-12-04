@@ -128,10 +128,7 @@ to find the corresponding trace. No profile recording is started implicitly.
 
 ## Local service operation
 
-The Java workload runs natively on Windows with JDK 25. Following the explicit
-Docker decision, infrastructure runs as Linux containers under Docker Desktop.
-The repository also requires Linux support; this Windows operation alone is not
-Linux-host acceptance evidence.
+The Java workload runs natively on Windows with JDK 25. Docker Desktop runs the telemetry services.
 
 From the repository root:
 
@@ -219,8 +216,7 @@ observing a CLI/library workload.
 
 ## Validation responsibilities
 
-- Run `./Invoke-Build.ps1 quality` and `./Invoke-Build.ps1 coverage` on Windows
-  (`make quality` and `make coverage` on Linux). The adapter is part of the product
+- Run `.\Invoke-Build.ps1 quality` and `.\Invoke-Build.ps1 coverage` on Windows. The adapter is part of the product
   quality and coverage surface.
 - Isolated checks compare admitted AST identities, parent/child spans,
   correlated logs/JFR events, bounded metric attributes, concurrent execution

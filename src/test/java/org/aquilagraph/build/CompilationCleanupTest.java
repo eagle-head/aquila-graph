@@ -53,9 +53,7 @@ class CompilationCleanupTest {
   }
 
   private static String protection(Path file) throws IOException {
-    return BuildRequest.windows()
-        ? "dos.readOnly=" + Files.readAttributes(file, DosFileAttributes.class).isReadOnly()
-        : "posix.permissions=" + Files.getPosixFilePermissions(file).stream().sorted().toList();
+    return "dos.readOnly=" + Files.readAttributes(file, DosFileAttributes.class).isReadOnly();
   }
 
   @Test

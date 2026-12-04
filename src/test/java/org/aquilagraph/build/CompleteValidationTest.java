@@ -25,7 +25,7 @@ class CompleteValidationTest {
     Files.writeString(root.resolve("target/jacoco.exec"), "old execution data");
     Files.writeString(root.resolve("target/site/jacoco/index.html"), "old report");
     Files.writeString(root.resolve("target/surefire-reports/TEST-old.xml"), "old test report");
-    var request = new BuildRequest(root, root, root.resolve("mvnw"), BuildOperation.VERIFY_ALL, List.of());
+    var request = new BuildRequest(root, root, root.resolve("mvnw.cmd"), BuildOperation.VERIFY_ALL, List.of());
     try (var lease = BuildLease.acquire(request)) {
       // Act
       CompleteValidation.prepare(lease.context());
@@ -47,7 +47,7 @@ class CompleteValidationTest {
     var root = directory.toRealPath();
     var source = Files.createDirectories(root.resolve("src/main/java")).resolve("Example.java");
     Files.writeString(source, "final class Example { }\n");
-    var request = new BuildRequest(root, root, root.resolve("mvnw"), BuildOperation.VERIFY_ALL, List.of());
+    var request = new BuildRequest(root, root, root.resolve("mvnw.cmd"), BuildOperation.VERIFY_ALL, List.of());
     try (var lease = BuildLease.acquire(request)) {
       var complete = CompleteValidation.prepare(lease.context());
       var original = BuildFiles.read(CompleteValidation.directory(lease.context()).resolve("result.properties"));

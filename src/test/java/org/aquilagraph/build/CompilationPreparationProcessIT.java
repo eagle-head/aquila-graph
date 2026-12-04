@@ -85,9 +85,7 @@ class CompilationPreparationProcessIT {
   }
 
   private static String protection(Path file) throws IOException {
-    return IsolatedBuild.windows()
-        ? "dos.readOnly=" + Files.readAttributes(file, DosFileAttributes.class).isReadOnly()
-        : "posix.permissions=" + Files.getPosixFilePermissions(file).stream().sorted().toList();
+    return "dos.readOnly=" + Files.readAttributes(file, DosFileAttributes.class).isReadOnly();
   }
 
   @Test
@@ -213,55 +211,40 @@ class CompilationPreparationProcessIT {
   }
 
   @Test
-  @EnabledOnOs({OS.LINUX, OS.WINDOWS})
+  @EnabledOnOs(OS.WINDOWS)
   void givenAliasedCompilerArtifacts_whenNativePreparationRebuilds_thenUnrelatedBytesRemainAndRecoveryConsumesFreshClasses() throws Exception {
     // Arrange
     var fixture = fixture();
     var value = 109;
     for (var name : List.of("compiler.args", "compiler.log")) {
-      for (var symbolic : IsolatedBuild.windows() ? List.of(false) : List.of(true, false)) {
-        writeSubject(fixture, value);
-        var state = Files.createDirectories(fixture.root().resolve("target/compilation/production"));
-        var artifact = state.resolve(name);
-        Files.deleteIfExists(artifact);
-        var marker = fixture.root().resolve("unrelated-" + name + "-" + symbolic);
-        Files.writeString(marker, "Unrelated compiler artifact remains intact.");
-        if (symbolic) {
-          Files.createSymbolicLink(artifact, marker);
-        } else {
-          Files.createLink(artifact, marker);
-        }
-        try {
-          // Act
-          var result = nativeCompile(fixture);
+      writeSubject(fixture, value);
+      var state = Files.createDirectories(fixture.root().resolve("target/compilation/production"));
+      var artifact = state.resolve(name);
+      Files.deleteIfExists(artifact);
+      var marker = fixture.root().resolve("unrelated-" + name);
+      Files.writeString(marker, "Unrelated compiler artifact remains intact.");
+      Files.createLink(artifact, marker);
+      try {
+        // Act
+        var result = nativeCompile(fixture);
 
-          // Assert
-          assertEquals("Unrelated compiler artifact remains intact.", Files.readString(marker));
-          if (symbolic) {
-            assertNotEquals(0, result.exitCode(), result.output());
-            assertTrue(result.output().contains("Preparation does not follow symbolic links"), result.output());
-            assertFalse(Files.exists(state.resolve("success.properties")));
-            Files.delete(artifact);
-            var recovery = nativeCompile(fixture);
-            assertEquals(0, recovery.exitCode(), recovery.output());
-          } else {
-            assertEquals(0, result.exitCode(), result.output());
-            assertFalse(Files.isSameFile(artifact, marker));
-          }
-          assertEquals(Integer.toString(value), readSubject(fixture));
-          assertClosed(fixture.root());
-        } finally {
-          if (Files.isSymbolicLink(artifact) || (Files.exists(artifact) && Files.isSameFile(artifact, marker))) {
-            Files.delete(artifact);
-          }
+        // Assert
+        assertEquals("Unrelated compiler artifact remains intact.", Files.readString(marker));
+        assertEquals(0, result.exitCode(), result.output());
+        assertFalse(Files.isSameFile(artifact, marker));
+        assertEquals(Integer.toString(value), readSubject(fixture));
+        assertClosed(fixture.root());
+      } finally {
+        if (Files.isSymbolicLink(artifact) || (Files.exists(artifact) && Files.isSameFile(artifact, marker))) {
+          Files.delete(artifact);
         }
-        value += 2;
       }
+      value += 2;
     }
   }
 
   @Test
-  @EnabledOnOs({OS.LINUX, OS.WINDOWS})
+  @EnabledOnOs(OS.WINDOWS)
   void givenAliasedResourceStaging_whenEitherNativeBatchPrepares_thenItRefusesBeforeDeletingOrFilteringUnrelatedFiles() throws Exception {
     // Arrange
     var fixture = fixture();
@@ -278,19 +261,15 @@ class CompilationPreparationProcessIT {
         var marker = outside.resolve("preserved.txt");
         Files.writeString(marker, "unrelated content remains intact");
         var alias = nested ? Files.createDirectory(staging).resolve("alias") : staging;
-        if (IsolatedBuild.windows()) {
-          var linked = fixture.run(new ProcessBuilder("cmd.exe", "/c", "mklink", "/J", alias.toString(), outside.toString()));
-          assertEquals(0, linked.exitCode(), linked.output());
-        } else {
-          Files.createSymbolicLink(alias, outside);
-        }
+        var linked = fixture.run(new ProcessBuilder("cmd.exe", "/c", "mklink", "/J", alias.toString(), outside.toString()));
+        assertEquals(0, linked.exitCode(), linked.output());
         try {
           // Act
           var refused = fixture.run("production".equals(batch) ? "compile" : "test");
 
           // Assert
           assertNotEquals(0, refused.exitCode(), refused.output());
-          var rootDiagnostic = IsolatedBuild.windows() ? "Preparation does not mutate aliased paths" : "Preparation does not follow symbolic links";
+          var rootDiagnostic = "Preparation does not mutate aliased paths";
           assertTrue(refused.output().contains(nested ? "Preparation requires regular files and directories" : rootDiagnostic), refused.output());
           assertEquals("unrelated content remains intact", Files.readString(marker));
           assertClosed(fixture.root());
@@ -351,7 +330,7 @@ class CompilationPreparationProcessIT {
   }
 
   private static IsolatedBuild.Result nativeCompile(IsolatedBuild fixture) throws Exception {
-    return IsolatedBuild.windows() ? fixture.run(fixture.powerShell("compile")) : fixture.run("compile");
+    return fixture.run(fixture.powerShell("compile"));
   }
 
   private static String readSubject(IsolatedBuild fixture) throws Exception {

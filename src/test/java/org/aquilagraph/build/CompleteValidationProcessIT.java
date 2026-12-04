@@ -9,8 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.UUID;
-import org.aquilagraph.testsupport.IsolatedBuild;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.CleanupMode;
@@ -27,8 +25,7 @@ class CompleteValidationProcessIT {
     // Arrange
     var fixture = new CompleteBuildFixture(directory);
     fixture.requireDocker();
-    var endpoint = IsolatedBuild.windows() ? "tcp://127.0.0.1:1"
-        : "unix:///tmp/aquila-graph-unavailable-" + UUID.randomUUID() + ".sock";
+    var endpoint = "tcp://127.0.0.1:1";
     var builder = fixture.build().builder("verify-all");
     builder.environment().remove("DOCKER_CONTEXT");
     builder.environment().put("DOCKER_HOST", endpoint);

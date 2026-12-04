@@ -147,7 +147,7 @@ class CommandLaunchTest {
 
     private Fixture(Path directory, Platform platform) throws IOException {
       var root = directory.toRealPath();
-      lease = BuildLease.acquire(new BuildRequest(root, Path.of("").toRealPath(), root.resolve("mvnw"), BuildOperation.TEST, List.of()));
+      lease = BuildLease.acquire(new BuildRequest(root, Path.of("").toRealPath(), root.resolve("mvnw.cmd"), BuildOperation.TEST, List.of()));
       journal = BuildJournal.reserve(lease.context(), "command-launcher");
       command = NativeJournalFixtures.windowsGroup(lease.context(), "maven-wrapper");
       journal.recordCommand(command.reservation());

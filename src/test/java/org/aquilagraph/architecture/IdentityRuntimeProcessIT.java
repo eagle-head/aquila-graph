@@ -16,7 +16,7 @@ class IdentityRuntimeProcessIT {
   void givenActualIdentityValues_whenJavaBaseOnlyProcessRunsWithoutNullnessDefinitions_thenCaptureAndQualificationSucceed()
       throws IOException, InterruptedException {
     // Arrange
-    var executable = Path.of(System.getProperty("java.home"), "bin", System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java");
+    var executable = Path.of(System.getProperty("java.home"), "bin", "java.exe");
     var classPath = Path.of("target", "test-classes").toString();
     var process = new ProcessBuilder(executable.toString(), "--limit-modules", "java.base", "--module-path",
         Path.of("target", "classes", "org.aquilagraph.identity").toString(), "--add-modules", "org.aquilagraph.identity", "-cp", classPath,

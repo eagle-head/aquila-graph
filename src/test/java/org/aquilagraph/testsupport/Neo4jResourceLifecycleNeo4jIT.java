@@ -159,7 +159,7 @@ class Neo4jResourceLifecycleNeo4jIT {
 
   private Process launch(Path output, String mode, String... arguments) throws IOException {
     Files.createDirectories(output);
-    var executable = Path.of(System.getProperty("java.home"), "bin", System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java");
+    var executable = Path.of(System.getProperty("java.home"), "bin", "java.exe");
     var roots = new LinkedHashSet<>(Arrays.asList(System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"))
         .split(Pattern.quote(File.pathSeparator))));
     for (var module : List.of("identity", "source", "cfg", "frontend", "application", "repository", "cli")) {

@@ -22,9 +22,7 @@ through the `**/package-info*` pattern.
 
 ## Required Toolchain
 
-Required build and validation platforms are Windows and Linux, as defined by the
-[repository platform rule](../AGENTS.md#supported-validation-platforms). macOS is
-outside the project objectives and acceptance scope.
+Build and validation run on native Windows under the [repository platform rule](../AGENTS.md#supported-validation-platforms).
 
 - JDK 25, selected through Maven Toolchains when the Maven runtime does not already match.
 - Maven 3.9.16, provided by the checked-in Maven Wrapper.
@@ -92,38 +90,37 @@ a whole-suite runtime certification of isolation.
 
 ## Commands
 
-The Makefile and PowerShell script use the checked-in Wrapper, which enforces the Maven version and
+The PowerShell script uses the checked-in Wrapper, which enforces the Maven version and
 distribution checksum:
 
-| Purpose | Linux | Windows PowerShell |
-| --- | --- | --- |
-| Install the consumable library locally | `make install-library` | `.\Invoke-Build.ps1 install-library` |
-| Compile | `make compile` | `.\Invoke-Build.ps1 compile` |
-| Run development `*Test` tests when verification is requested | `make test` | `.\Invoke-Build.ps1 test` |
-| Produce unit-test coverage reports | `make coverage` | `.\Invoke-Build.ps1 coverage` |
-| Format production Java | `make format` | `.\Invoke-Build.ps1 format` |
-| Check production Java formatting | `make format-check` | `.\Invoke-Build.ps1 format-check` |
-| Check LF in Git text and reachable commits | `make line-endings-check` | `.\Invoke-Build.ps1 line-endings-check` |
-| Compile tests and run static quality gates without test execution | `make quality` | `.\Invoke-Build.ps1 quality` |
-| Run supply-chain and quality gates without test execution | `make supply-chain-check` | `.\Invoke-Build.ps1 supply-chain-check` |
+| Purpose | Windows PowerShell |
+| --- | --- |
+| Install the consumable library locally | `.\Invoke-Build.ps1 install-library` |
+| Compile | `.\Invoke-Build.ps1 compile` |
+| Run development `*Test` tests when verification is requested | `.\Invoke-Build.ps1 test` |
+| Produce unit-test coverage reports | `.\Invoke-Build.ps1 coverage` |
+| Format production Java | `.\Invoke-Build.ps1 format` |
+| Check production Java formatting | `.\Invoke-Build.ps1 format-check` |
+| Check LF in Git text and reachable commits | `.\Invoke-Build.ps1 line-endings-check` |
+| Compile tests and run static quality gates without test execution | `.\Invoke-Build.ps1 quality` |
+| Run supply-chain and quality gates without test execution | `.\Invoke-Build.ps1 supply-chain-check` |
 
 The following commands remain available for a later explicit decision. Their
 presence is not authorization to execute them during development or task closure.
 
-| Deferred scope | Linux | Windows PowerShell |
-| --- | --- | --- |
-| Packaged/native process integrations | `make integration-test` | `.\Invoke-Build.ps1 integration-test` |
-| All real integrations, including Neo4j | `make integration-test-neo4j` | `.\Invoke-Build.ps1 integration-test-neo4j` |
-| Focused process integrations | `make check-process` | `.\Invoke-Build.ps1 check-process` |
-| Focused persistence integrations | `make check-persistence` | `.\Invoke-Build.ps1 check-persistence` |
-| Focused resource lifecycle integrations | `make check-lifecycle` | `.\Invoke-Build.ps1 check-lifecycle` |
-| Fresh complete unit/integration/static composition | `make verify-all` | `.\Invoke-Build.ps1 verify-all` |
+| Deferred scope | Windows PowerShell |
+| --- | --- |
+| Packaged/native process integrations | `.\Invoke-Build.ps1 integration-test` |
+| All real integrations, including Neo4j | `.\Invoke-Build.ps1 integration-test-neo4j` |
+| Focused process integrations | `.\Invoke-Build.ps1 check-process` |
+| Focused persistence integrations | `.\Invoke-Build.ps1 check-persistence` |
+| Focused resource lifecycle integrations | `.\Invoke-Build.ps1 check-lifecycle` |
+| Fresh complete unit/integration/static composition | `.\Invoke-Build.ps1 verify-all` |
 
 Surefire runs the `*Test` group during Maven's `test` phase. `test` and `coverage`
 stop at that phase and do not dispatch Failsafe. Focused unit selection accepts
 comma-separated explicit simple or qualified class names ending in `Test`, with
 optional `#method` selectors. For example, use
-`make test MAVEN_FLAGS='-B --no-transfer-progress -Dtest=BuildRequestTest'` or
 `.\Invoke-Build.ps1 test -MavenFlags @('-B', '--no-transfer-progress', '-Dtest=BuildRequestTest')`.
 Class wildcards, regex selectors and `*IT` names are refused because Surefire's
 [`test` parameter](https://maven.apache.org/surefire/maven-surefire-plugin/test-mojo.html#test)
@@ -148,7 +145,6 @@ and artifacts locally without executing tests; see [library consumption](library
 
 The [database integration runbook](../deployment/neo4j/testing.md) defines portable memory limits, disposable volumes, explicit preservation, logs, and lifecycle verification. Maven starts with a 128 MiB heap and a 1 GiB maximum through [`.mvn/jvm.config`](../.mvn/jvm.config). Forked compilers have a 1 GiB maximum. Surefire and Failsafe use a 128 MiB initial heap and a 2 GiB maximum; packaged CLI test consumers use a 512 MiB maximum, and the independent retained-AST query consumer uses 1 GiB. These budgets are independent of the container's total memory limit.
 
-Use fresh compiled outputs when switching operating systems in one checkout.
 For the resource settings of the opt-in profile with 16 unit-test forks and three
 integration forks, see the
 [high-capacity local execution procedure](../deployment/neo4j/testing.md#high-capacity-local-execution).
@@ -210,14 +206,13 @@ forks; it does not retain earlier execution data. The pinned
 [JaCoCo file output implementation](https://github.com/jacoco/jacoco/blob/v0.8.15/org.jacoco.agent.rt/src/org/jacoco/agent/rt/internal/output/FileOutput.java)
 locks the shared output while each agent writes. Inspect the report from
 the successful current run; an older report left by a failed run is not current
-validation. These entry points are defined in [`Invoke-Build.ps1`](../Invoke-Build.ps1)
-and [`Makefile`](../Makefile), with the agent configured in [`pom.xml`](../pom.xml).
+validation. The entry point is defined in [`Invoke-Build.ps1`](../Invoke-Build.ps1) with the agent configured in [`pom.xml`](../pom.xml).
 
 ## Validation After Removals
 
 After removals, validate the complete active isolated scope at the later
 development acceptance step. Use focused checks for intermediate corrections.
-`make coverage` on Linux or `.\Invoke-Build.ps1 coverage` on Windows runs
+`.\Invoke-Build.ps1 coverage` on Windows runs
 that complete scope with fresh JaCoCo reports, so a separate unit run is redundant.
 Preserve static quality gates and their separate results. A removal does not
 expand the user's current execution authorization.
@@ -232,32 +227,12 @@ check still requires an honest failed result and a correction within its scope.
 
 ## Local Build Process Identity
 
-New Linux process records identify a birth by PID, boot identity and native
-start ticks. Wall-clock start time remains diagnostic metadata; it is not the
-comparison key when native birth evidence is present. Invocation ownership,
-source-launch acknowledgments and resource journals preserve these coordinates
-through the shared [ProcessIdentity](../config/build/org/aquilagraph/build/ProcessIdentity.java)
-reader/writer. Missing or malformed native fields fail closed. Epoch-only records
-remain readable with their original exact timestamp comparison; native birth
-evidence is never inferred for an older record. If a legacy Linux timestamp
-differs while its PID is live, the ambiguous identity refuses verification;
-it cannot certify process exit. Windows retains its existing PID/creation-time
-identity.
-
-The Linux [start-time field](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html)
-is measured from boot in clock ticks. The kernel's
-[boot identity](https://www.kernel.org/doc/html/latest/admin-guide/sysctl/kernel.html#random)
-remains fixed after its first retrieval. These coordinates avoid the per-JVM boot
-epoch conversion used by [OpenJDK's Linux ProcessHandle implementation](https://github.com/openjdk/jdk25u/blob/master/src/java.base/linux/native/libjava/ProcessHandleImpl_linux.c).
-The [native reader](../config/build/org/aquilagraph/build/LinuxProcessStart.java)
-validates the recorded PID and handles parentheses in the process command.
-
-[ProcessIdentityTest](../src/test/java/org/aquilagraph/build/ProcessIdentityTest.java)
-and [LinuxProcessStartTest](../src/test/java/org/aquilagraph/build/LinuxProcessStartTest.java)
-cover exact birth comparison, persistence, refusal and controlled native-file
-inputs. [LinuxProcessIdentityProcessIT](../src/test/java/org/aquilagraph/build/LinuxProcessIdentityProcessIT.java)
-observes the live Linux owner with controlled shifted JVM metadata; it remains a
-separately authorized process integration, not isolated evidence of a real host.
+Windows build records identify each process by PID and creation time. The
+[process identity reader](../config/build/org/aquilagraph/build/ProcessIdentity.java)
+checks both before treating a live process as the recorded owner. A
+[Windows job](../config/build/org/aquilagraph/build/WindowsJobObject.java) contains the
+launched command and its descendants. [Identity tests](../src/test/java/org/aquilagraph/build/ProcessIdentityTest.java)
+cover identity comparison and persistence.
 
 ## Identity API Verification
 
@@ -325,8 +300,7 @@ domain behavior, persistence, and implementation acceptance require their own ev
 The generated Eclipse projects under `target/editor/` attach canonical sources
 through repository-relative linked resources. Named modules use Eclipse project
 references for module dependencies. The test and build projects use linked
-resources for class folders and the owned Maven cache, so Windows and Linux
-preparation can share the same editor model. The
+resources for class folders and the owned Maven cache. The
 [`validate-editor-model` execution](../pom.xml) runs after product compilation
 in test and quality lifecycles. [Editor model validation](../config/build/org/aquilagraph/build/EditorModelValidation.java)
 rejects missing source owners, unresolved sources or dependencies, host-specific
@@ -365,8 +339,7 @@ tracked with CRLF are normalized too. The [.editorconfig](../.editorconfig)
 leaves `end_of_line` unspecified; each developer may choose the working-tree
 style in local Git and editor settings. For example,
 `git config --local core.autocrlf true` selects CRLF on checkout, while
-`git config --local core.autocrlf input` keeps LF on checkout. The Unix Maven wrapper is fixed to LF
-because it must run as a shell script. Git converts text when files enter the
+`git config --local core.autocrlf input` keeps LF on checkout. Git converts text when files enter the
 index and when they are checked out, not during push.
 
 Checkstyle still requires a final newline in Java source, accepting the local

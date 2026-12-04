@@ -2,8 +2,7 @@
 
 ## Commands and portable resource budgets
 
-Run `make integration-test-neo4j` on Linux, or
-`.\Invoke-Build.ps1 integration-test-neo4j` on Windows. Docker must be available.
+Run `.\Invoke-Build.ps1 integration-test-neo4j` on Windows. Docker must be available.
 The tests start their own pinned Community Neo4j with a generated password and
 a dynamically allocated Bolt port. Existing application connection variables do
 not redirect the tests to a development database.
@@ -16,7 +15,7 @@ cannot hide excess memory consumption in additional swap. Transaction logs rotat
 at 32 MiB and retain two files subject to Neo4j checkpoint requirements. Docker
 stdout/stderr logs rotate at 10 MiB with two files. These are test-instance
 settings; the persistent development Compose service has its own lifecycle.
-The pinned Linux JVM trims unused native heap every 10 seconds. This returns
+The pinned container JVM trims unused native heap every 10 seconds. This returns
 free native allocator pages; it does not release live objects or replace the
 heap, page-cache, direct-buffer, and container limits.
 
@@ -67,12 +66,10 @@ Run unit tests with fresh JaCoCo coverage on Windows:
 .\Invoke-Build.ps1 coverage -MavenFlags @('-B', '--no-transfer-progress', '-Phigh-capacity-tests')
 ```
 
-On Linux, use
-`make coverage MAVEN_FLAGS='-B --no-transfer-progress -Phigh-capacity-tests'`.
 This target runs the complete unit suite and generates a new JaCoCo report,
 following the [coverage freshness contract](../../docs/build-quality.md#coverage-freshness).
 
-Run the complete integration group only during final validation. The profile uses
+Run the complete integration group only when explicitly authorized. The profile uses
 three Failsafe forks and does not reuse a JVM across test classes. Each class's
 JUnit root store closes its managed database before its fork completes. The
 resource-lifecycle class runs its child database journeys sequentially in its own
@@ -80,13 +77,9 @@ JVM. Database classes can therefore run with up to three isolated databases at
 once. Their combined container memory limit is 24 GiB; the three test JVMs add up
 to 6 GiB of maximum heap, before Maven, native memory, and child consumers. Use
 `.\Invoke-Build.ps1 integration-test-neo4j -MavenFlags @('-B', '--no-transfer-progress', '-Phigh-capacity-tests')`
-on Windows or `make integration-test-neo4j MAVEN_FLAGS='-B --no-transfer-progress -Phigh-capacity-tests'`
-on Linux for that final group.
+on Windows for that group.
 
-For the local 64 GiB Windows host, the initial experimental WSL budget is 20
-logical processors and 28 GiB. These are global WSL settings, applied at VM
-restart; they are not repository defaults or exclusive CPU reservations. Account
-for up to three active databases and the test JVMs. Sample Windows available physical memory throughout
+On the local 64 GiB Windows host, account for up to three active databases and the test JVMs. Sample Windows available physical memory throughout
 execution and retain at least 8 GiB. If that margin cannot be maintained, stop the
 owned run, verify resource cleanup, and reduce concurrency before repeating it.
 Do not overlap unit and integration campaigns in the same checkout.
@@ -135,12 +128,6 @@ $env:AQUILA_GRAPH_TEST_PRESERVE_DATA = 'true'
 Remove-Item Env:AQUILA_GRAPH_TEST_PRESERVE_DATA
 ```
 
-On Linux:
-
-```sh
-AQUILA_GRAPH_TEST_PRESERVE_DATA=true make integration-test-neo4j
-```
-
 To attach the preserved volume to a new managed instance, also set
 `AQUILA_GRAPH_TEST_PRESERVED_DATA` to the descriptor's path. Preservation must
 remain explicitly enabled. Resumption validates the volume's ownership label,
@@ -153,19 +140,11 @@ After the retained data is no longer needed, remove the exact named volume with
 so. This operation is separate from normal test cleanup and never prunes unrelated
 Docker resources.
 
-## Windows, native Linux, and repeated execution
-
-The same container settings and Java lifecycle apply to Docker Desktop and native
-Linux Docker engines. WSL memory reclamation settings belong to the Windows host;
-the test command does not edit them or shut down WSL.
+## Repeated execution on Windows
 
 Repeat integration runs within the same host or CI job when checking accumulation.
 Compare Docker container and volume inventories, owned Java processes, and resource
-identities before and after each run. Distinguish retained logs, cached images,
-Linux filesystem cache, and Docker Desktop's VHDX allocation from live database
-resources. A VHDX need not shrink after every run even when its internal space is
-free. On Windows, measure the host's WSL memory separately from the database
-container and the Windows JVMs.
+identities before and after each run. Compare live database resources with retained logs, cached images and Docker Desktop disk allocation. Measure Windows host memory and container memory separately.
 
 [`Neo4jResourceLifecycleNeo4jIT`](../../src/test/java/org/aquilagraph/testsupport/Neo4jResourceLifecycleNeo4jIT.java)
 drives real child processes and Docker observations for success, failure, forced
@@ -175,7 +154,6 @@ query suites; they do not replace those behavioral gates.
 
 ## References
 
-- [WSL resource settings](https://learn.microsoft.com/en-us/windows/wsl/wsl-config#main-wsl-settings).
 - [Failsafe fork configuration](https://maven.apache.org/surefire/maven-failsafe-plugin/integration-test-mojo.html#forkCount).
 - [Docker automatic removal](https://docs.docker.com/reference/cli/docker/container/run/#clean-up---rm).
 - [Docker memory constraints](https://docs.docker.com/engine/containers/resource_constraints/).
@@ -183,5 +161,4 @@ query suites; they do not replace those behavioral gates.
 - [Neo4j memory configuration](https://neo4j.com/docs/operations-manual/current/performance/memory-configuration/).
 - [JVM direct-buffer limit](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html#advanced-runtime-options-for-java).
 - [Neo4j transaction logging and checkpoint-dependent pruning](https://neo4j.com/docs/operations-manual/current/database-internals/transaction-logs/).
-- [Docker Desktop WSL backend](https://docs.docker.com/desktop/features/wsl/).
 - [Microsoft virtual disk compaction](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/compact-vdisk).

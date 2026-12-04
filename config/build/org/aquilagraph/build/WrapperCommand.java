@@ -16,7 +16,7 @@ final class WrapperCommand {
   static void configure(ProcessBuilder builder, Path executable, List<String> arguments) {
     var result = new ArrayList<String>();
     var name = executable.toString().toLowerCase(Locale.ROOT);
-    if (BuildRequest.windows() && (name.endsWith(".cmd") || name.endsWith(".bat"))) {
+    if ((name.endsWith(".cmd") || name.endsWith(".bat"))) {
       var command = new StringBuilder(quote(executable.toString()));
       for (var argument : arguments) {
         command.append(' ').append(quote(argument));

@@ -8,24 +8,23 @@ For stage metrics, structured logs, traces, JFR correlation, and the local Docke
 
 ## Build and run
 
-Use JDK 25 and the checked-in Maven Wrapper. Toolchain requirements and all build targets are defined in the [build quality guide](docs/build-quality.md#required-toolchain).
+Build and run Aquila Graph on native Windows with JDK 25 and the checked-in Maven Wrapper. The [build quality guide](docs/build-quality.md#required-toolchain) lists the toolchain requirements and build targets.
 
 From the repository root:
 
-| Purpose | Windows PowerShell | Linux |
-| --- | --- | --- |
-| Build the CLI distribution | `.\Invoke-Build.ps1 prepare-consumers` | `make prepare-consumers` |
-| Run unit tests | `.\Invoke-Build.ps1 test` | `make test` |
-| Package and run process integration tests | `.\Invoke-Build.ps1 integration-test` | `make integration-test` |
-| Run all integration tests with a disposable Neo4j | `.\Invoke-Build.ps1 integration-test-neo4j` | `make integration-test-neo4j` |
-| Run static quality gates | `.\Invoke-Build.ps1 quality` | `make quality` |
+| Purpose | Windows PowerShell |
+| --- | --- |
+| Build the CLI distribution | `.\Invoke-Build.ps1 prepare-consumers` |
+| Run unit tests | `.\Invoke-Build.ps1 test` |
+| Package and run process integration tests | `.\Invoke-Build.ps1 integration-test` |
+| Run all integration tests with a disposable Neo4j | `.\Invoke-Build.ps1 integration-test-neo4j` |
+| Run static quality gates | `.\Invoke-Build.ps1 quality` |
 
 After building the CLI distribution, analyze the [port parser](src/test/resources/method-flow/parsing/PortParser.java) from the repository root. The example analyzes one Java source file and reports `Completion: COMPLETE`.
 
 | Platform | Command |
 | --- | --- |
 | Windows PowerShell | `.\target\aquila-graph\aquila-graph.cmd src/test/resources/method-flow/parsing --release 25` |
-| Linux | `./target/aquila-graph/aquila-graph src/test/resources/method-flow/parsing --release 25` |
 
 The command accepts one source root, optional `--release 25`, and optional `--persist`. Java 25 is the default. Persistence requires the credentials and database setup in the [Neo4j runbook](deployment/neo4j/README.md).
 

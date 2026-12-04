@@ -241,7 +241,7 @@ class ModuleBoundaryProcessIT {
 
   private ProcessResult run(Compilation client, List<String> options) throws Exception {
     assertEquals(0, client.exitCode(), client.diagnostics());
-    var executable = Path.of(System.getProperty("java.home"), "bin", System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java");
+    var executable = Path.of(System.getProperty("java.home"), "bin", "java.exe");
     var command = new ArrayList<>(List.of(executable.toString(), "-Xmx512m"));
     command.addAll(options);
     command.addAll(List.of("--module-path", DISTRIBUTION + File.pathSeparator + client.classes(), "--module", CONSUMER + "/" + CONSUMER + ".Client"));

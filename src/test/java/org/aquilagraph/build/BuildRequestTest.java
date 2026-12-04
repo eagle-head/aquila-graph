@@ -173,7 +173,7 @@ class BuildRequestTest {
     var failures = new ArrayList<IllegalArgumentException>();
     for (var selector : selectors) {
       failures.add(assertThrows(IllegalArgumentException.class,
-          () -> new BuildRequest(directory, directory, Path.of("mvnw"), BuildOperation.TEST, List.of("-Dtest=" + selector))));
+          () -> new BuildRequest(directory, directory, Path.of("mvnw.cmd"), BuildOperation.TEST, List.of("-Dtest=" + selector))));
     }
 
     // Assert
@@ -187,7 +187,7 @@ class BuildRequestTest {
     var selector = "-Dtest=FirstTest,org.example.RepositoryTest#givenFailure*+givenEmpty*,LiteralTest#literal & \"quoted\" $value";
 
     // Act
-    var request = new BuildRequest(directory, directory, Path.of("mvnw"), BuildOperation.TEST, List.of(selector));
+    var request = new BuildRequest(directory, directory, Path.of("mvnw.cmd"), BuildOperation.TEST, List.of(selector));
 
     // Assert
     assertTrue(request.mavenArguments().contains(selector));
@@ -212,7 +212,7 @@ class BuildRequestTest {
   @Test
   void givenAmbientGoalOrJvmProperty_whenEnvironmentIsValidated_thenUnmodeledInfluenceIsVisible() {
     // Arrange
-    var request = new BuildRequest(directory, directory, Path.of("mvnw"), BuildOperation.COMPILE, List.of());
+    var request = new BuildRequest(directory, directory, Path.of("mvnw.cmd"), BuildOperation.COMPILE, List.of());
 
     // Act
     var goal = assertThrows(IllegalArgumentException.class, () -> request.validateEnvironment(Map.of("MAVEN_ARGS", "clean")));
@@ -232,7 +232,7 @@ class BuildRequestTest {
     // Arrange
     Files.createDirectories(directory.resolve(".mvn"));
     Files.writeString(directory.resolve(".mvn/maven.config"), "clean\n");
-    var request = new BuildRequest(directory, directory, Path.of("mvnw"), BuildOperation.COMPILE, List.of());
+    var request = new BuildRequest(directory, directory, Path.of("mvnw.cmd"), BuildOperation.COMPILE, List.of());
 
     // Act
     var failure = assertThrows(IllegalArgumentException.class, () -> request.validateEnvironment(Map.of()));
