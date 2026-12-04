@@ -7,7 +7,7 @@ Bolt only on local port `7687`.
 
 The service is configured with an 8 GiB container memory limit with no additional swap and a
 two-CPU quota. Neo4j starts with a 512 MiB heap, can grow its heap to 5 GiB, and
-has separate 512 MiB page-cache and direct-buffer budgets. The Linux JVM trims
+has separate 512 MiB page-cache and direct-buffer budgets. The container JVM trims
 unused native heap every 10 seconds. Transaction memory is capped at 4 GiB.
 Transaction logs rotate at 32 MiB with two retained files
 subject to checkpoint requirements; Docker logs rotate at 10 MiB with two files.

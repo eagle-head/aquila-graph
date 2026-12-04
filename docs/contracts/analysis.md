@@ -46,7 +46,7 @@ Resource scopes retain a primary failure and its suppressed cleanup failures. A 
 
 ## Command line results
 
-The [packaged CLI](../../README.md#build-and-run) accepts `<source-root> [--release <feature>] [--persist]` on Windows and Linux.
+The [packaged CLI](../../README.md#build-and-run) accepts `<source-root> [--release <feature>] [--persist]` on Windows.
 
 Admit exactly one root and at most one of each option. Missing, malformed, overflowing, unsupported, or duplicate release values, duplicate persistence, unknown options, wrong root count, and invalid platform paths produce usage rejection before analysis. Direct Java null arguments and unmatched failures remain abrupt.[5]
 

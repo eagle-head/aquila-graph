@@ -19,8 +19,6 @@ On Windows, install into the product's local repository with
 .\Invoke-Build.ps1 install-library -MavenFlags @('-B', '--no-transfer-progress', '-Daquila.library.repository=D:\Projects\aquila-graph\lab\.cache\maven')
 ```
 
-On Linux use `make install-library`, optionally supplying an absolute destination
-with `MAVEN_FLAGS='-B --no-transfer-progress -Daquila.library.repository=/absolute/path'`.
 Installation packages artifacts without executing tests; acceptance uses the
 separate quality and coverage targets. Installation is local, not a publication
 to Maven Central. SNAPSHOT artifacts are mutable. Preserve the source revision,

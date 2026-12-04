@@ -44,15 +44,9 @@ These instructions apply to the entire directory tree rooted at this file. More 
 
 ## Supported Validation Platforms
 
-- Windows and Linux are the project's required build, integration, and acceptance platforms.
-- macOS is outside the project's objectives, implementation commitments, validation campaigns, and acceptance criteria because no macOS machine is available.
-- Do not add macOS obligations, retain macOS as pending verification, or block a task or epic on missing macOS evidence. Generic non-Windows code and command compatibility do not establish a macOS support commitment.
-- Reintroduce macOS only after an explicit user decision confirms an actual available host and defines the intended scope. Update the owning contracts before making or verifying any macOS claim.
-
-## Platform-Specific Build Commands
-
-- When showing repository build commands, use `make <target>` for Linux and `.\Invoke-Build.ps1 <target>` for Windows.
-- Use the [build quality guide](docs/build-quality.md#commands) for the available targets and their validation responsibilities.
+- Aquila Graph is developed exclusively for native Windows. Use Windows for all development, builds, execution, tests, integration campaigns, verification, and acceptance.
+- This policy applies to every epic and task, including pending, suspended, or blocked work. Only the user can add another operating system by explicit decision. Update this agreement and the build guide when that happens.
+- Use `.\Invoke-Build.ps1 <target>` from PowerShell. The [build quality guide](docs/build-quality.md#commands) defines the targets and verification scope.
 
 ## Validation After Removals
 
