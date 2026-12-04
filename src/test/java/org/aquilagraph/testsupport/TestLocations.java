@@ -1,13 +1,12 @@
 package org.aquilagraph.testsupport;
 
-import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import org.aquilagraph.identity.api.CapturedLocation;
 import org.aquilagraph.identity.api.CapturedLocation.Syntax;
 
 /** Converts host paths used by test fixtures into explicitly captured values. */
 public final class TestLocations {
-  private static final Syntax HOST_SYNTAX = "\\".equals(FileSystems.getDefault().getSeparator()) ? Syntax.WINDOWS : Syntax.POSIX;
+  private static final Syntax HOST_SYNTAX = Syntax.WINDOWS;
 
   private TestLocations() {}
 

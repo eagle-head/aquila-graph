@@ -1,6 +1,5 @@
 package org.aquilagraph.frontend.internal;
 
-import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import org.aquilagraph.identity.api.CapturedLocation;
 import org.aquilagraph.identity.api.CapturedLocation.Syntax;
@@ -14,7 +13,7 @@ enum NativeLocations {
   }
 
   static Path toNative(CapturedLocation location) {
-    if (!location.isAbsolute() || location.syntax() != syntax(FileSystems.getDefault().getSeparator())) {
+    if (!location.isAbsolute() || location.syntax() != Syntax.WINDOWS) {
       throw new IllegalArgumentException("Compiler dependencies require an absolute location in the host syntax: " + location.spelling());
     }
     var path = Path.of(location.spelling());
